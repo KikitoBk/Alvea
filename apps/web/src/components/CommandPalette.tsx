@@ -1,10 +1,27 @@
 import { Command } from 'cmdk';
-import { House, Plus, Search } from 'lucide-react';
+import { House, Plus, RotateCcw, Search } from 'lucide-react';
+import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import type { Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { Hexagon, Kbd, TypeIcon } from './ui';
+
+/** Lowercase and strip accents: "reinit" finds "Réinitialiser". */
+const normalize = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+/** Every word typed must appear somewhere; words found at the start of the title rank higher. */
+function filter(value: string, search: string): number {
+  const haystack = normalize(value);
+  const words = normalize(search).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 1;
+  if (!words.every((w) => haystack.includes(w))) return 0;
+  return haystack.startsWith(words[0]!) ? 1 : 0.5;
+}
 
 /** Ctrl+K / ⌘K: go anywhere, find any object, run an action. */
 export function CommandPalette({
@@ -21,6 +38,7 @@ export function CommandPalette({
   const goToSpace = useUi((s) => s.goToSpace);
   const select = useUi((s) => s.select);
   const objects = useObjectIndex();
+  const db = usePowerSync();
   const spaceById = new Map(spaces.map((s) => [s.id, s]));
 
   useEffect(() => {
@@ -34,9 +52,9 @@ export function CommandPalette({
     return () => window.removeEventListener('keydown', onKey);
   }, [setOpen]);
 
-  const run = (action: () => void) => {
-    action();
+  const run = (action: () => void | Promise<void>) => {
     setOpen(false);
+    void action();
   };
 
   return (
@@ -44,6 +62,7 @@ export function CommandPalette({
       open={open}
       onOpenChange={setOpen}
       label="Palette de commandes"
+      filter={filter}
       className="overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl shadow-black/60"
     >
       <div className="flex items-center gap-2 border-b border-line px-3">
@@ -64,6 +83,19 @@ export function CommandPalette({
           </Item>
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil
+          </Item>
+          <Item
+            value="action réinitialiser données démo effacer"
+            onSelect={() =>
+              run(async () => {
+                if (!window.confirm('Effacer toutes les données de cet appareil et recréer les données de démonstration ?')) return;
+                await db.disconnectAndClear();
+                localStorage.removeItem('alvea.ui');
+                window.location.reload();
+              })
+            }
+          >
+            <RotateCcw size={14} className="text-ink-muted" /> Réinitialiser les données de cet appareil
           </Item>
         </Command.Group>
 

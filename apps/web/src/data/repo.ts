@@ -99,6 +99,28 @@ export async function restoreObject(db: PowerSyncDatabase, id: Id): Promise<void
   });
 }
 
+/**
+ * Saves view-owned data, such as positions on a canvas. This is not object
+ * history, so no activity row. The id is derived from (view, object) so two
+ * devices placing the same object end up updating one row, not two.
+ */
+export async function setViewLayouts(
+  db: PowerSyncDatabase,
+  viewId: Id,
+  layouts: ReadonlyArray<{ objectId: Id; layout: unknown }>,
+): Promise<void> {
+  if (layouts.length === 0) return;
+  await db.writeTransaction(async (tx) => {
+    for (const { objectId, layout } of layouts) {
+      const id = `${viewId}.${objectId}`;
+      const json = JSON.stringify(layout);
+      const exists = await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [id]);
+      if (exists) await tx.execute('UPDATE view_items SET layout = ? WHERE id = ?', [json, id]);
+      else await tx.execute('INSERT INTO view_items (id, view_id, object_id, layout) VALUES (?, ?, ?, ?)', [id, viewId, objectId, json]);
+    }
+  });
+}
+
 export async function createRelation(db: PowerSyncDatabase, fromId: Id, toId: Id, typeId: Id): Promise<void> {
   if (fromId === toId) return;
   const at = nowIso();

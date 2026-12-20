@@ -41,6 +41,27 @@
   }
 }
 
+:root {
+  /* One muted hue per object type, for graph nodes and canvas accents.
+     Plain variables: Tailwind drops @theme variables no utility uses. */
+  --color-type-project: #f0a73a;
+  --color-type-task: #6d9fd6;
+  --color-type-feature: #66b77f;
+  --color-type-bug: #e2634f;
+  --color-type-milestone: #d9ad45;
+  --color-type-document: #c9bfb4;
+  --color-type-decision: #ad8fd6;
+  --color-type-design: #dc86b4;
+  --color-type-component: #7cc4c0;
+  --color-type-repository: #93a3b5;
+  --color-type-file: #a59c92;
+  --color-type-asset: #a59c92;
+  --color-type-collection: #c9a26b;
+  --color-type-media_item: #d98a5f;
+  --color-type-model3d: #8fb8de;
+
+}
+
 @layer base {
   html,
   body,
@@ -114,4 +135,69 @@
   color: var(--color-ink-faint);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/* React Flow, themed with Alvéa tokens (canvas and graph views) */
+.react-flow {
+  --xy-background-color: var(--color-bg);
+  --xy-background-pattern-color: #2a2622;
+  --xy-edge-stroke: var(--color-line-strong);
+  --xy-edge-stroke-selected: var(--color-amber);
+  --xy-edge-stroke-width: 1.25;
+  --xy-connectionline-stroke: var(--color-amber);
+  --xy-connectionline-stroke-width: 1.5;
+  --xy-handle-background-color: var(--color-amber);
+  --xy-handle-border-color: var(--color-bg);
+  --xy-minimap-background-color: var(--color-surface);
+  --xy-minimap-mask-background-color: rgb(18 17 16 / 0.7);
+  --xy-minimap-mask-stroke-color: var(--color-line-strong);
+  --xy-minimap-node-background-color: var(--color-surface-3);
+  --xy-controls-button-background-color: var(--color-surface-2);
+  --xy-controls-button-background-color-hover: var(--color-surface-3);
+  --xy-controls-button-color: var(--color-ink-muted);
+  --xy-controls-button-color-hover: var(--color-ink);
+  --xy-controls-button-border-color: var(--color-line);
+  --xy-controls-box-shadow: none;
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__attribution a {
+  color: var(--color-ink-faint);
+}
+.react-flow__controls {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.react-flow__minimap {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.react-flow__node {
+  font-family: var(--font-sans);
+}
+/* Canvas handles show on hover only. */
+.alv-card .react-flow__handle {
+  width: 10px;
+  height: 10px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.alv-card:hover .react-flow__handle,
+.react-flow__node.selected .alv-card .react-flow__handle,
+.react-flow.connecting .react-flow__handle {
+  opacity: 1;
+}
+/* Graph: a single invisible handle at the centre of each node, so edges run centre to centre. */
+.alv-graph-handle.react-flow__handle {
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }

@@ -10,10 +10,12 @@ Première tranche du noyau, qui tourne entièrement dans le navigateur, sans com
 - base SQLite locale (PowerSync, sans synchronisation pour l'instant) : tout fonctionne hors ligne et persiste ;
 - navigation par alvéoles et Accueil (vue sur toutes les alvéoles) ;
 - vues Table et Kanban sur les mêmes objets, glisser-déposer dans le Kanban ;
+- **vue Graphe** : tous les objets et leurs relations, regroupés en alvéoles hexagonales (par espace ou par type) ; survoler un objet fait ressortir ses voisins et le nom des liens ;
+- **vue Canvas** : les objets en cartes, placés librement (positions enregistrées par vue), reliés par leurs relations ; tirer un lien d'une carte à une autre crée une vraie relation, double-cliquer crée une tâche ;
 - panneau de contexte : propriétés, relations (dans les deux sens), historique ;
-- palette Ctrl+K : recherche d'objets, d'alvéoles et d'actions.
+- palette Ctrl+K : recherche d'objets, d'alvéoles et d'actions (sans tenir compte des accents), dont « Réinitialiser les données de cet appareil ».
 
-Au premier lancement, l'app crée deux alvéoles (« Personnel » et « Alvéa ») et la feuille de route v1 sous forme de vraies tâches.
+Au premier lancement, l'app crée deux alvéoles (« Personnel » et « Alvéa ») avec la feuille de route de la spécification : projet, jalons, fonctionnalités, tâches, décision et document, tous reliés. L'Accueil s'ouvre sur le graphe global.
 
 ## Lancer
 
@@ -40,7 +42,7 @@ Les tests de bout en bout ont besoin d'un navigateur : `pnpm --filter @alvea/web
 packages/model   modèle de données pur : types, types de base, requêtes, patchs (aucune dépendance UI ou stockage)
 apps/web         l'application (React + Vite)
   src/data       base locale : schéma, conversion lignes ↔ modèle, écritures, lectures réactives, adaptateur de sync
-  src/views      moteurs de vues (Table, Kanban)
+  src/views      moteurs de vues (Table, Kanban, canvas/, graph/)
   src/components interface partagée (barre latérale, panneau de contexte, palette, éditeurs de propriétés)
   e2e            tests Playwright
 docs/decisions   décisions d'architecture
@@ -49,7 +51,7 @@ docs/decisions   décisions d'architecture
 ## Suite prévue
 
 1. Adaptateur Supabase + PowerSync Cloud (synchronisation, connexion GitHub).
-2. Vues liste, canvas, graphe, dashboard ; vues configurables (filtres, tri, colonnes).
+2. Vues liste et dashboard ; vues configurables (filtres, tri, colonnes) ; notes libres sur le canvas.
 3. Documents (éditeur par blocs), puis fichiers, 3D, collections, intégration GitHub.
 4. Penpot en v2, collaboration temps réel en v3.
 

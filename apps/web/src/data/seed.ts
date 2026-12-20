@@ -21,7 +21,29 @@ export async function seedIfEmpty(db: PowerSyncDatabase): Promise<void> {
     await upsertBaseTypes(tx);
     const anySpace = await tx.getOptional('SELECT id FROM spaces LIMIT 1');
     if (!anySpace) await createStarterContent(tx);
+    else await addMissingViews(tx);
   });
+}
+
+/**
+ * Databases created by an earlier version get the views added since then.
+ * A view is matched by renderer: a space that already has a graph keeps its own.
+ */
+async function addMissingViews(tx: Transaction) {
+  const spaces = await tx.getAll<{ id: string }>('SELECT id FROM spaces');
+  for (const spaceId of [null, ...spaces.map((s) => s.id)]) {
+    const where = spaceId === null ? 'space_id IS NULL' : 'space_id = ?';
+    const params = spaceId === null ? [] : [spaceId];
+    const existing = await tx.getAll<{ renderer: string; position: number }>(`SELECT renderer, position FROM views WHERE ${where}`, params);
+    const renderers = new Set(existing.map((v) => v.renderer));
+    let position = Math.max(-1, ...existing.map((v) => v.position ?? 0)) + 1;
+    const wanted = spaceId === null ? HOME_VIEWS : DEFAULT_VIEWS;
+    for (const v of wanted) {
+      if (renderers.has(v.renderer)) continue;
+      await insertViews(tx, spaceId, [v], position++);
+      renderers.add(v.renderer);
+    }
+  }
 }
 
 async function upsertBaseTypes(tx: Transaction) {
@@ -60,14 +82,24 @@ interface ViewSeed {
 const DEFAULT_VIEWS: ViewSeed[] = [
   { name: 'Tâches', renderer: 'table', query: { typeKeys: ['task'] } },
   { name: 'Tableau', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
+  { name: 'Canvas', renderer: 'canvas', query: {} },
+  { name: 'Graphe', renderer: 'graph', query: {} },
   { name: 'Tous les objets', renderer: 'table', query: {}, config: { columns: ['status'] } },
 ];
 
-async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewSeed[]) {
-  for (const [position, v] of seeds.entries()) {
+/** Home opens on the graph of everything: the whole environment at a glance. */
+const HOME_VIEWS: ViewSeed[] = [
+  { name: 'Graphe global', renderer: 'graph', query: {} },
+  { name: 'Toutes les tâches', renderer: 'table', query: { typeKeys: ['task'], sort: [{ field: 'status', direction: 'asc' }] } },
+  { name: 'Tableau global', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
+  { name: 'Canvas global', renderer: 'canvas', query: {} },
+];
+
+async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewSeed[], firstPosition = 0) {
+  for (const [i, v] of seeds.entries()) {
     await tx.execute(
       'INSERT INTO views (id, space_id, name, renderer, query, config, position) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [newId(), spaceId, v.name, v.renderer, JSON.stringify(v.query), JSON.stringify(v.config ?? {}), position],
+      [newId(), spaceId, v.name, v.renderer, JSON.stringify(v.query), JSON.stringify(v.config ?? {}), firstPosition + i],
     );
   }
 }
@@ -87,24 +119,21 @@ async function createStarterContent(tx: Transaction) {
   const at = new Date().toISOString();
 
   // Home: views across every space.
-  await insertViews(tx, null, [
-    { name: 'Toutes les tâches', renderer: 'table', query: { typeKeys: ['task'], sort: [{ field: 'status', direction: 'asc' }] } },
-    { name: 'Tableau global', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
-  ]);
+  await insertViews(tx, null, HOME_VIEWS);
 
-  await createSpace(tx, 'personal', 'Personnel', 'P', at);
+  const personal = await createSpace(tx, 'personal', 'Personnel', 'P', at);
   const alvea = await createSpace(tx, 'group', 'Alvéa', 'A', at);
 
   // Staggered timestamps keep the creation order (the roadmap order) stable.
   const base = Date.parse(at);
   let tick = 0;
-  const insert = async (typeKey: string, title: string, properties: Record<string, unknown> = {}) => {
+  const insert = async (typeKey: string, title: string, properties: Record<string, unknown> = {}, spaceId = alvea) => {
     const id = newId();
     const created = new Date(base + tick++).toISOString();
     await tx.execute(
       `INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at)
        VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)`,
-      [id, alvea, baseTypeId(typeKey), title, JSON.stringify(properties), created, created],
+      [id, spaceId, baseTypeId(typeKey), title, JSON.stringify(properties), created, created],
     );
     await tx.execute(
       'INSERT INTO activity (id, object_id, user_id, action, diff, at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -122,27 +151,63 @@ async function createStarterContent(tx: Transaction) {
     ]);
 
   // The v1 roadmap of the spec, as real tasks of the Alvéa project.
-  const project = await insert('project', 'Alvéa v1 — noyau complet', { status: 'active' });
+  const project = await insert('project', 'Projet Alvéa', { status: 'active' });
   const decision = await insert('decision', 'Stack v1 : PWA + SQLite locale + Supabase/PowerSync', { status: 'accepted' });
   await relate(decision, project, 'belongs_to');
 
-  const roadmap: Array<[string, string, string?]> = [
-    ['Socle : monorepo, Supabase, connexion GitHub, base locale', 'in_progress', 'high'],
-    ['Modèle : types, objets, relations, espaces, historique', 'in_progress', 'high'],
-    ['Interface de base : alvéoles, Home, Ctrl+K, panneau de contexte', 'review', 'high'],
-    ['Vues : table, liste, Kanban, canvas, graphe, dashboard', 'todo', 'medium'],
-    ['Documentation : éditeur par blocs, pages, mentions', 'todo', 'medium'],
-    ['Projets : tâches, jalons, décisions, dépendances', 'todo', 'medium'],
-    ['Fichiers et 3D', 'todo', 'low'],
-    ['Collections perso et intégrations médias', 'todo', 'low'],
-    ['Intégration GitHub', 'todo', 'medium'],
-    ['Finitions PWA : installation, hors ligne complet, mobile', 'todo', 'low'],
+  const spec = await insert('document', 'Spécification v2', { tags: ['spec'] });
+  await relate(project, spec, 'documented_by');
+  await relate(decision, spec, 'documented_by');
+
+  const milestones = {
+    v1: await insert('milestone', 'v1 — noyau complet', { status: 'in_progress' }),
+    v2: await insert('milestone', 'v2 — Penpot', { status: 'todo' }),
+    v3: await insert('milestone', 'v3 — collaboration', { status: 'todo' }),
+  };
+  for (const m of Object.values(milestones)) await relate(m, project, 'belongs_to');
+  await relate(milestones.v1, milestones.v2, 'blocks');
+  await relate(milestones.v2, milestones.v3, 'blocks');
+
+  const features = {
+    views: await insert('feature', 'Une donnée, plusieurs vues', { status: 'in_progress', priority: 'high' }),
+    graph: await insert('feature', 'Graphe des relations', { status: 'in_progress', priority: 'high' }),
+    offline: await insert('feature', 'Hors ligne et synchronisation', { status: 'todo', priority: 'high' }),
+    penpot: await insert('feature', 'Mode Création UI (Penpot)', { status: 'todo', priority: 'medium' }),
+    realtime: await insert('feature', 'Édition simultanée', { status: 'todo', priority: 'low' }),
+  };
+  for (const f of Object.values(features)) await relate(f, spec, 'documented_by');
+  await relate(features.penpot, milestones.v2, 'belongs_to');
+  await relate(features.realtime, milestones.v3, 'belongs_to');
+  await relate(features.offline, decision, 'uses');
+
+  // The v1 roadmap of the spec, as real tasks of the Alvéa project.
+  const roadmap: Array<[string, string, string, keyof typeof features | null]> = [
+    ['Socle : monorepo, Supabase, connexion GitHub, base locale', 'in_progress', 'high', 'offline'],
+    ['Modèle : types, objets, relations, espaces, historique', 'in_progress', 'high', 'views'],
+    ['Interface de base : alvéoles, Home, Ctrl+K, panneau de contexte', 'review', 'high', 'views'],
+    ['Vues : table, liste, Kanban, canvas, graphe, dashboard', 'in_progress', 'high', 'graph'],
+    ['Documentation : éditeur par blocs, pages, mentions', 'todo', 'medium', null],
+    ['Projets : tâches, jalons, décisions, dépendances', 'todo', 'medium', null],
+    ['Fichiers et 3D', 'todo', 'low', null],
+    ['Collections perso et intégrations médias', 'todo', 'low', null],
+    ['Intégration GitHub', 'todo', 'medium', null],
+    ['Finitions PWA : installation, hors ligne complet, mobile', 'todo', 'low', 'offline'],
   ];
   let previous: string | null = null;
-  for (const [title, status, priority] of roadmap) {
-    const task = await insert('task', title, { status, ...(priority ? { priority } : {}) });
-    await relate(task, project, 'belongs_to');
+  for (const [title, status, priority, feature] of roadmap) {
+    const task = await insert('task', title, { status, priority });
+    await relate(task, milestones.v1, 'belongs_to');
+    if (feature) await relate(task, features[feature], 'implements');
     if (previous) await relate(previous, task, 'blocks');
     previous = task;
   }
+
+  // Personal space: a few objects, one of them linked across spaces.
+  const ideas = await insert('document', 'Idées pour Alvéa', {}, personal);
+  await relate(ideas, project, 'linked_to');
+  const games = await insert('collection', 'Jeux vidéo', {}, personal);
+  const reading = await insert('collection', 'Lectures', {}, personal);
+  const errands = await insert('task', 'Trier les notes de la semaine', { status: 'todo', priority: 'low' }, personal);
+  await relate(errands, ideas, 'uses');
+  await relate(games, reading, 'linked_to');
 }

@@ -19,7 +19,9 @@
     "@journeyapps/wa-sqlite": "^2.0.11",
     "@powersync/react": "^2.3.1",
     "@powersync/web": "^2.7.2",
+    "@xyflow/react": "^13.1.0",
     "cmdk": "^1.1.1",
+    "d3-force": "^3.0.1",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -28,6 +30,7 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/d3-force": "^3.0.10",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

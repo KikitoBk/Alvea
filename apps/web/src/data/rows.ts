@@ -100,3 +100,8 @@ export const toActivity = (r: WithId<ActivityRow>): Activity => ({
   diff: parseJson(r.diff, {}),
   at: r.at ?? '',
 });
+
+/** View-owned data of one object (canvas position…). null when missing or broken. */
+export function toViewLayout<T>(layout: string | null): T | null {
+  return parseJson<T | null>(layout, null);
+}

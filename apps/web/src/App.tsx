@@ -1,7 +1,7 @@
 import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import type { PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
-import { Columns3, LayoutGrid, Plus, Table2 } from 'lucide-react';
+import { Columns3, LayoutGrid, Network, Plus, Table2, Frame } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CommandPalette } from './components/CommandPalette';
 import { ContextPanel } from './components/ContextPanel';
@@ -11,6 +11,8 @@ import { openDatabase } from './data/db';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
 import { createObject } from './data/repo';
 import { spaceKey, useUi } from './state/ui';
+import { CanvasView } from './views/canvas/CanvasView';
+import { GraphView } from './views/graph/GraphView';
 import { KanbanView } from './views/KanbanView';
 import { TableView } from './views/TableView';
 import { defaultTypeFor } from './views/viewModel';
@@ -54,6 +56,8 @@ function Splash({ children }: { children: React.ReactNode }) {
 const RENDERER_ICONS: Partial<Record<ViewRenderer, typeof Table2>> = {
   table: Table2,
   kanban: Columns3,
+  canvas: Frame,
+  graph: Network,
 };
 
 function Workspace() {
@@ -77,13 +81,21 @@ function Workspace() {
   /** New objects go to the current space; from Home, to the first group space. */
   const create = async (properties: PropertyValues = {}, typeKey?: string) => {
     const target = space ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
+    // Views over every type (canvas, graph) create tasks; typed views create their type.
     const type = typeKey ? types.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
-    if (!target || !type) return;
+    if (!target || !type) return undefined;
     const id = await createObject(db, { spaceId: target.id, type, title: '', properties });
     select(id);
+    return id;
   };
 
-  const ViewComponent = view?.renderer === 'kanban' ? KanbanView : TableView;
+  const viewProps = view && {
+    view,
+    objects,
+    types,
+    spaces: spaceMap,
+    showSpace: currentSpaceId === null,
+  };
 
   return (
     <div className="flex h-full">
@@ -129,16 +141,16 @@ function Workspace() {
 
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1">
-            {view ? (
-              <ViewComponent
-                key={view.id}
-                view={view}
-                objects={objects}
-                types={types}
-                spaces={spaceMap}
-                showSpace={currentSpaceId === null}
-                onCreate={(props?: PropertyValues) => create(props ?? {})}
-              />
+            {viewProps ? (
+              view.renderer === 'kanban' ? (
+                <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
+              ) : view.renderer === 'canvas' ? (
+                <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
+              ) : view.renderer === 'graph' ? (
+                <GraphView key={view.id} {...viewProps} />
+              ) : (
+                <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
+              )
             ) : (
               <p className="p-6 text-ink-faint">Aucune vue dans cette alvéole.</p>
             )}

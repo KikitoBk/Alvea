@@ -7,7 +7,7 @@
 3. **Les types sont des données.** Ajouter un type ou une propriété ne demande aucune migration de schéma. Les types de base ont des id fixes (`type.task`) et sont mis à jour à chaque démarrage (`seed.ts`).
 4. **Local d'abord.** L'interface lit et écrit uniquement la base SQLite locale. Rien n'attend le réseau. Les ids sont générés côté client.
 5. **Adaptateurs.** Tout service externe (sync, auth, stockage, Git, médias, Penpot) passe par une interface dans `apps/web/src/data` (ex. `SyncAdapter`). Passer à un serveur perso = changer d'adaptateur.
-6. **Historique.** Toute écriture passe par `src/data/repo.ts`, qui ajoute une ligne `activity` dans la même transaction.
+6. **Historique.** Toute écriture passe par `src/data/repo.ts`. Une modification d'objet ou de relation ajoute une ligne `activity` dans la même transaction ; les données propres à une vue (positions sur un canvas) n'en ajoutent pas.
 7. **Outils spécialisés intégrés, pas réimplémentés** (Penpot, moteur 3D, GitHub).
 8. **Gratuit obligatoire**, open source préféré.
 

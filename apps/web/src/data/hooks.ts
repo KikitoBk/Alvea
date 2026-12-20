@@ -2,7 +2,7 @@ import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
 import type { AlvObject, Id, ObjectType, Relation, RelationType, Space, ViewDef } from '@alvea/model';
-import { toActivity, toObject, toObjectType, toRelation, toRelationType, toSpace, toView } from './rows';
+import { toActivity, toObject, toObjectType, toRelation, toRelationType, toSpace, toView, toViewLayout } from './rows';
 
 /**
  * Reactive reads. Each hook re-renders when its tables change, whoever made
@@ -65,6 +65,30 @@ export function useViews(spaceId: Id | null): ViewDef[] {
 export function useRelationsOf(objectId: Id | null): Relation[] {
   const { data } = useQuery('SELECT * FROM relations WHERE from_id = ?1 OR to_id = ?1 ORDER BY created_at', [objectId ?? '']);
   return useMemo(() => data.map(toRelation), [data]);
+}
+
+/** Every relation; views keep those whose two ends they display. */
+export function useAllRelations(): Relation[] {
+  const { data } = useQuery('SELECT * FROM relations');
+  return useMemo(() => data.map(toRelation), [data]);
+}
+
+/** View-owned data (canvas positions…), keyed by object id. null until loaded. */
+export function useViewLayouts<T>(viewId: Id): Map<Id, T> | null {
+  const { data, isLoading } = useQuery<{ object_id: string; layout: string | null }>(
+    'SELECT object_id, layout FROM view_items WHERE view_id = ?',
+    [viewId],
+  );
+  return useMemo(() => {
+    if (isLoading) return null;
+    const map = new Map<Id, T>();
+    for (const row of data) {
+      // A missing or broken layout just means the object gets auto-placed again.
+      const layout = toViewLayout<T>(row.layout);
+      if (layout) map.set(row.object_id, layout);
+    }
+    return map;
+  }, [data, isLoading]);
 }
 
 /** Lightweight index of every live object, for relation pickers and search. */

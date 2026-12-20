@@ -11,6 +11,9 @@ export function viewTypes(view: ViewDef, types: TypeIndex): ObjectType[] {
 
 /** The type new objects get when created from this view. */
 export function defaultTypeFor(view: ViewDef, types: TypeIndex): ObjectType | undefined {
+  // A view over every type (canvas, graph, "Tous les objets") creates tasks.
+  const keys = view.query.typeKeys;
+  if (!keys || keys.length === 0) return types.byKey.get('task');
   return viewTypes(view, types)[0] ?? types.byKey.get('task');
 }
 
