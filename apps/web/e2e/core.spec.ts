@@ -104,3 +104,23 @@ test('the reset action wipes local data and recreates the demo', async ({ page }
   await expect(page.getByTestId('table-row')).toHaveCount(10);
   await expect(page.locator('input[value="Titre modifié"]')).toHaveCount(0);
 });
+
+test('the theme is chosen in the palette and remembered on this device', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'ambre');
+  await expect(page.getByTestId('graph-node').first()).toBeVisible();
+
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Chercher/).fill('miel');
+  await page.getByRole('option', { name: /Thème Miel brut/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miel');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'miel');
+  await expect(page.getByTestId('graph-node').first()).toBeVisible();
+
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Chercher/).fill('ambre');
+  await page.getByRole('option', { name: /Thème Ambre vivant/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'ambre');
+});

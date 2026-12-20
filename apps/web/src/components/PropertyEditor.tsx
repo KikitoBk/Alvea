@@ -38,7 +38,7 @@ export function PropertyEditor({
           aria-label={def.label}
           // An empty date shows nothing until hovered or focused, instead of "mm/dd/yyyy" on every row.
           data-empty={typeof value !== 'string' || value === ''}
-          className="h-7 w-full min-w-0 rounded-lg bg-transparent px-1.5 text-ink-muted transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none data-[empty=true]:text-transparent data-[empty=true]:hover:text-ink-faint data-[empty=true]:focus:text-ink-muted"
+          className="h-7 w-full min-w-0 rounded-lg bg-transparent px-1.5 text-ink-muted transition-colors hover:bg-ink/[0.06] focus:bg-ink/[0.08] focus:outline-none data-[empty=true]:text-transparent data-[empty=true]:hover:text-ink-faint data-[empty=true]:focus:text-ink-muted"
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value || null)}
         />
@@ -116,7 +116,7 @@ export function TextInput({
           e.currentTarget.blur();
         }
       }}
-      className={`h-7 w-full min-w-0 rounded-lg bg-transparent px-1.5 transition-colors placeholder:text-ink-faint hover:bg-white/[0.06] focus:bg-white/[0.08] focus:ring-1 focus:ring-amber/30 focus:outline-none ${className}`}
+      className={`h-7 w-full min-w-0 rounded-lg bg-transparent px-1.5 transition-colors placeholder:text-ink-faint hover:bg-ink/[0.06] focus:bg-ink/[0.08] focus:ring-1 focus:ring-amber/30 focus:outline-none ${className}`}
     />
   );
 }
@@ -154,7 +154,7 @@ function SelectMenu({
           e.stopPropagation();
           setOpen((o) => !o);
         }}
-        className="flex h-7 w-full items-center rounded-lg px-1 transition-colors hover:bg-white/[0.06]"
+        className="flex h-7 w-full items-center rounded-lg px-1 transition-colors hover:bg-ink/[0.06]"
       >
         {current ? <Badge tone={current.tone}>{current.label}</Badge> : <span className="text-ink-faint">—</span>}
       </button>
@@ -169,7 +169,7 @@ function SelectMenu({
                 type="button"
                 role="option"
                 aria-selected={o.value === value}
-                className={`flex w-full items-center rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.07] ${o.value === value ? 'bg-white/[0.07]' : ''}`}
+                className={`flex w-full items-center rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.07] ${o.value === value ? 'bg-ink/[0.07]' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onChange(o.value);
@@ -184,7 +184,7 @@ function SelectMenu({
             <li className="mt-1 border-t border-line pt-1">
               <button
                 type="button"
-                className="w-full rounded-lg px-2 py-1.5 text-left text-ink-muted hover:bg-white/[0.07]"
+                className="w-full rounded-lg px-2 py-1.5 text-left text-ink-muted hover:bg-ink/[0.07]"
                 onClick={(e) => {
                   e.stopPropagation();
                   onChange(null);

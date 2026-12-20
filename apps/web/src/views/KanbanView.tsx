@@ -24,11 +24,11 @@ const NONE = '__none__';
 
 const DOT: Record<string, string> = {
   neutral: 'bg-ink-faint',
-  accent: 'bg-amber shadow-[0_0_10px_var(--color-amber)]',
-  info: 'bg-info shadow-[0_0_10px_var(--color-info)]',
-  success: 'bg-success shadow-[0_0_10px_var(--color-success)]',
-  warning: 'bg-warning shadow-[0_0_10px_var(--color-warning)]',
-  danger: 'bg-danger shadow-[0_0_10px_var(--color-danger)]',
+  accent: 'dot-accent',
+  info: 'bg-info',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-danger',
 };
 const dotFor = (tone: string | undefined) => DOT[tone ?? 'neutral'] ?? DOT.neutral;
 
@@ -124,16 +124,18 @@ function Column({
       data-testid="kanban-column"
       data-value={group.value ?? ''}
       className={`flex w-[300px] shrink-0 flex-col rounded-[26px] transition-colors ${
-        isOver ? 'bg-amber/[0.08] shadow-[inset_0_0_0_1.5px_rgb(255_181_71/0.45)]' : 'bg-transparent'
+        isOver ? 'is-drop' : 'bg-transparent'
       }`}
     >
-      <header className="flex items-baseline gap-2.5 px-3 pt-2 pb-3">
-        <span className={`size-2.5 self-center rounded-full ${dotFor(group.option?.tone)}`} aria-hidden />
-        <h2 className="font-display text-[24px] leading-none font-bold tracking-[-0.02em] [font-stretch:85%]">
+      {/* The status colour is a dot or a stroke under the heading, depending on the theme. */}
+      <header className="kanban-head flex gap-2.5 px-3 pt-2 pb-3">
+        <span className={`kanban-dot size-2.5 shrink-0 rounded-full ${dotFor(group.option?.tone)}`} aria-hidden />
+        <h2 className="kanban-title font-display leading-none">
           {group.option ? group.option.label : `Sans ${def.label.toLowerCase()}`}
         </h2>
-        <span className="font-display text-[24px] leading-none font-light text-ink-faint tabular-nums">{group.objects.length}</span>
+        <span className="kanban-count font-display leading-none text-ink-faint tabular-nums">{group.objects.length}</span>
       </header>
+      <span className={`kanban-stroke mx-3 -mt-2 mb-4 h-[5px] w-14 rounded-full ${dotFor(group.option?.tone)}`} aria-hidden />
       <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pb-2.5">
         {group.objects.map((o) => (
           <DraggableCard key={o.id} object={o} types={types} spaces={spaces} showSpace={showSpace} />
@@ -141,7 +143,7 @@ function Column({
         <button
           type="button"
           onClick={onCreate}
-          className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-left text-ink-faint transition-colors hover:bg-white/[0.05] hover:text-ink-muted"
+          className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-left text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted"
         >
           <Plus size={13} /> Ajouter
         </button>
@@ -177,14 +179,17 @@ function Card({
   const type = types.byId.get(object.typeId);
   const priorityDef = type?.properties.find((p) => p.key === 'priority');
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
+  // Themes may set high-priority cards apart (Miel brut pours them in ink).
+  const heavy = priority?.value === 'high';
   const due = typeof object.properties.due === 'string' ? object.properties.due : null;
 
   return (
     <article
       data-testid="kanban-card"
       onClick={() => select(object.id)}
-      className={`glass-lite cursor-grab rounded-[18px] p-3.5 transition-[border-color,box-shadow] active:cursor-grabbing ${
-        selected ? '!border-amber/70 shadow-[0_0_0_1px_rgb(255_181_71/0.35),0_0_24px_-6px_rgb(255_170_55/0.55)]' : 'hover:!border-white/20'
+      data-priority={priority?.value}
+      className={`glass-lite ${heavy ? 'card-heavy on-ink' : ''} cursor-grab rounded-[18px] p-3.5 transition-[border-color,box-shadow] active:cursor-grabbing ${
+        selected ? 'is-picked' : 'hover:!border-(--card-hover-border)'
       } ${overlay ? 'rotate-2 shadow-2xl' : ''}`}
     >
       <div className="flex items-start gap-2">

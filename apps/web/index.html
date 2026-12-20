@@ -3,7 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#121110" />
+    <meta name="theme-color" content="#0d0906" />
+    <script>
+      // Set the theme before the first paint (same key as src/state/ui.ts).
+      try {
+        if (localStorage.getItem('alvea.theme') === 'miel') document.documentElement.dataset.theme = 'miel';
+      } catch {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Alvéa</title>
   </head>

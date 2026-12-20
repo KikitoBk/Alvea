@@ -95,22 +95,14 @@ function CombCell({
         aria-label={label}
         aria-current={active ? 'page' : undefined}
         className={`comb-cell relative flex size-full items-center justify-center transition-[transform,filter] duration-200 hover:scale-[1.06] focus-visible:scale-[1.06] ${
-          active ? 'text-[#2b1605]' : 'liquid text-ink-muted hover:text-wax'
+          active ? 'comb-cell--active text-on-amber' : 'liquid text-ink-muted hover:text-(--comb-hover)'
         }`}
-        style={
-          active
-            ? {
-                background:
-                  'radial-gradient(90% 70% at 35% 20%, #fff0d0 0%, rgb(255 240 208 / 0) 45%), linear-gradient(170deg, #ffc96f 0%, #f59e2b 55%, #b4561a 100%)',
-              }
-            : undefined
-        }
       >
         <svg viewBox="0 0 100 115.47" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
           <polygon
             points="50,1 99,29.3 99,86.2 50,114.5 1,86.2 1,29.3"
             fill="none"
-            stroke={active ? 'rgb(255 245 225 / 0.8)' : 'rgb(255 236 210 / 0.28)'}
+            style={{ stroke: active ? 'var(--comb-stroke-active)' : 'var(--comb-stroke)' }}
             strokeWidth="1.6"
             vectorEffect="non-scaling-stroke"
           />

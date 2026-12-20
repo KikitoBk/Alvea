@@ -25,12 +25,12 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   return (
     <aside
       data-testid="context-panel"
-      className="liquid liquid-dense fixed top-[88px] right-4 bottom-4 z-30 flex w-[404px] max-w-[calc(100vw-32px)] animate-slide-in flex-col overflow-hidden rounded-[30px] max-md:top-4 max-md:bottom-[100px]"
+      className="liquid liquid-dense panel-slab on-ink fixed top-[88px] right-4 bottom-4 z-30 flex w-[404px] max-w-[calc(100vw-32px)] animate-slide-in flex-col overflow-hidden rounded-[30px] max-md:top-4 max-md:bottom-[100px]"
       aria-label="Contexte de l'objet"
     >
       <header className="flex items-center gap-2 px-5 pt-4 text-[12.5px] text-ink-muted">
         <span
-          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 font-medium ring-1 ring-white/[0.08] ring-inset"
+          className="inline-flex items-center gap-1.5 rounded-full bg-ink/[0.06] px-2.5 py-1 font-medium ring-1 ring-ink/10 ring-inset"
           style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}
         >
           <TypeIcon name={type?.icon ?? 'box'} size={13} />
@@ -46,7 +46,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
           type="button"
           aria-label="Fermer"
           onClick={() => select(null)}
-          className="ml-auto rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.07] hover:text-ink"
+          className="ml-auto rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink"
         >
           <X size={16} />
         </button>
@@ -55,7 +55,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
       <div className="flex-1 overflow-y-auto">
         <TitleEditor key={object.id} object={object} type={type} />
 
-        <section className="mx-3 mb-4 rounded-2xl bg-black/[0.15] px-3 py-2 ring-1 ring-white/[0.05] ring-inset">
+        <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
           {type?.properties.length === 0 && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
           {type?.properties.map((def) => (
             <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
@@ -148,7 +148,7 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
           <p className="mb-1 text-[12.5px] text-ink-faint first-letter:uppercase">{label}</p>
           <ul className="flex flex-col gap-0.5">
             {lines.map(({ relation, other }) => (
-              <li key={relation.id} className="group flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-white/[0.05]">
+              <li key={relation.id} className="group flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink/[0.05]">
                 <span className="shrink-0" style={{ color: `var(--color-type-${types.byId.get(other!.typeId)?.key ?? 'file'})` }}>
                   <TypeIcon name={types.byId.get(other!.typeId)?.icon ?? 'box'} />
                 </span>
@@ -184,7 +184,7 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="mt-1 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-ink-faint transition-colors hover:bg-white/[0.05] hover:text-amber-strong"
+          className="mt-1 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-amber-strong"
         >
           <Plus size={13} /> Ajouter une relation
         </button>
@@ -219,7 +219,7 @@ function RelationPicker({
           aria-label="Type de relation"
           value={typeId}
           onChange={(e) => setTypeId(e.target.value)}
-          className="h-8 rounded-lg bg-black/30 px-2 ring-1 ring-white/10 ring-inset"
+          className="h-8 rounded-lg bg-field px-2 ring-1 ring-ink/12 ring-inset"
         >
           {relationTypes.map((r) => (
             <option key={r.id} value={r.id}>
@@ -234,7 +234,7 @@ function RelationPicker({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && onCancel()}
-          className="h-8 min-w-0 flex-1 rounded-lg bg-black/30 px-2.5 ring-1 ring-white/10 ring-inset placeholder:text-ink-faint focus:ring-amber/40 focus:outline-none"
+          className="h-8 min-w-0 flex-1 rounded-lg bg-field px-2.5 ring-1 ring-ink/12 ring-inset placeholder:text-ink-faint focus:ring-amber/40 focus:outline-none"
         />
       </div>
       <ul className="mt-1.5 max-h-48 overflow-y-auto">
@@ -243,7 +243,7 @@ function RelationPicker({
             <button
               type="button"
               onClick={() => onPick(typeId, o.id)}
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.07]"
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.07]"
             >
               <TypeIcon name={types.byId.get(o.typeId)?.icon ?? 'box'} className="shrink-0 text-ink-faint" />
               <span className="truncate">{o.title || 'Sans titre'}</span>
@@ -301,7 +301,7 @@ function ActivitySection({ objectId, type }: { objectId: string; type: ObjectTyp
       <ol className="relative flex flex-col gap-2 border-l border-line pl-3.5">
         {entries.map((e) => (
           <li key={e.id} className="relative grid grid-cols-[1fr_auto] gap-2 text-[12.5px]">
-            <span className="absolute top-1.5 -left-[18px] size-[7px] rounded-full bg-amber/70 ring-2 ring-[#1d140c]" aria-hidden />
+            <span className="absolute top-1.5 -left-[18px] size-[7px] rounded-full bg-amber/70 ring-2 ring-(--panel-bg)" aria-hidden />
             <span className="text-ink-muted">{describe(e, type)}</span>
             <time dateTime={e.at} className="text-ink-faint">
               {ago(e.at)}

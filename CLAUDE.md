@@ -25,7 +25,8 @@ Avant d'ajouter une fonctionnalité : quelle donnée ? nouvel objet, relation ou
   - rayons selon la hiérarchie : 22 px pour les panneaux, 12–16 px pour les contrôles et cartes, pleine pour les puces ;
   - typo : Instrument Sans pour l'interface, Bricolage Grotesque (`font-display`) pour les titres ; pas de petites capitales, pas de métadonnées séparées par « · », pas de police à chasse fixe hors code ;
   - l'hexagone sert à la navigation et aux espaces, jamais autour des boutons.
-- Proposition « Ambre vivant » (décision 0004, branche `design/ambre-vivant`) : scène pleine page sans cadres, nom de l'alvéole en très grand derrière le contenu, `liquid` (verre avec réfraction sur Chromium via `LiquidLens`), navigation en rayon de miel (`CombDock`), barre-lentille en haut. Les vues pleine page cadrent leur contenu avec `STAGE_PADDING`.
+- « Ambre vivant » (décision 0004, thème par défaut) : scène pleine page sans cadres, nom de l'alvéole en très grand derrière le contenu, `liquid` (verre avec réfraction sur Chromium via `LiquidLens`), navigation en rayon de miel (`CombDock`), barre-lentille en haut. Les vues pleine page cadrent leur contenu avec `STAGE_PADDING`.
+- Thèmes (décision 0005) : « Ambre vivant » (défaut) et « Miel brut » (le miel en fond, l'encre comme seul accent), au choix dans la palette, mémorisé par appareil (`alvea.theme`). Un thème = un bloc `html[data-theme="…"]` en fin de `styles.css`. Aucune couleur en dur dans les composants : jetons, variables de composants (`--hex-*`, `--node-*`…) ou classes d'état communes (`ui-active`, `is-picked`, `card-heavy`, `panel-slab`…). Tout changement visuel se vérifie dans les deux thèmes.
 
 ## Commandes
 

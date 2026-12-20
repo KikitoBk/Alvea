@@ -43,8 +43,8 @@ export function TypeIcon({ name, size = 14, className }: { name: string; size?: 
 }
 
 const TONES: Record<OptionTone, string> = {
-  neutral: 'bg-white/[0.06] text-ink-muted ring-white/10',
-  accent: 'bg-amber/15 text-amber-strong ring-amber/30',
+  neutral: 'bg-ink/[0.07] text-ink-muted ring-ink/12',
+  accent: 'tone-accent',
   info: 'bg-info/12 text-info ring-info/25',
   success: 'bg-success/12 text-success ring-success/25',
   warning: 'bg-warning/12 text-warning ring-warning/25',
@@ -53,7 +53,7 @@ const TONES: Record<OptionTone, string> = {
 
 const DOTS: Record<OptionTone, string> = {
   neutral: 'bg-ink-faint',
-  accent: 'bg-amber shadow-[0_0_6px_var(--color-amber)]',
+  accent: 'dot-accent',
   info: 'bg-info',
   success: 'bg-success',
   warning: 'bg-warning',
@@ -93,32 +93,32 @@ export function Hexagon({
   return (
     <span
       className="relative inline-flex shrink-0 items-center justify-center"
-      style={{ width: size, height: size, filter: lit ? 'drop-shadow(0 0 8px rgb(255 170 55 / 0.45))' : undefined }}
+      style={{ width: size, height: size, filter: lit ? 'var(--hex-lit-filter)' : undefined }}
     >
       <svg viewBox="0 0 32 32" className="absolute inset-0 size-full overflow-visible" aria-hidden>
         <defs>
           <linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0.4" y2="1">
             {accent ? (
               <>
-                <stop offset="0" stopColor="#ffd590" />
-                <stop offset="0.55" stopColor="#f59e2b" />
-                <stop offset="1" stopColor="#b85a1c" />
+                <stop offset="0" style={{ stopColor: 'var(--hex-accent-0)' }} />
+                <stop offset="0.55" style={{ stopColor: 'var(--hex-accent-1)' }} />
+                <stop offset="1" style={{ stopColor: 'var(--hex-accent-2)' }} />
               </>
             ) : active ? (
               <>
-                <stop offset="0" stopColor="rgb(255 200 120 / 0.42)" />
-                <stop offset="1" stopColor="rgb(200 100 42 / 0.22)" />
+                <stop offset="0" style={{ stopColor: 'var(--hex-active-0)' }} />
+                <stop offset="1" style={{ stopColor: 'var(--hex-active-1)' }} />
               </>
             ) : (
               <>
-                <stop offset="0" stopColor="rgb(255 226 186 / 0.14)" />
-                <stop offset="1" stopColor="rgb(255 226 186 / 0.03)" />
+                <stop offset="0" style={{ stopColor: 'var(--hex-idle-0)' }} />
+                <stop offset="1" style={{ stopColor: 'var(--hex-idle-1)' }} />
               </>
             )}
           </linearGradient>
           <linearGradient id={`${id}-edge`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={lit ? '#ffe2b0' : 'rgb(255 236 210 / 0.45)'} />
-            <stop offset="1" stopColor={lit ? '#f59e2b' : 'rgb(255 222 178 / 0.08)'} />
+            <stop offset="0" style={{ stopColor: lit ? 'var(--hex-lit-edge-0)' : 'var(--hex-edge-0)' }} />
+            <stop offset="1" style={{ stopColor: lit ? 'var(--hex-lit-edge-1)' : 'var(--hex-edge-1)' }} />
           </linearGradient>
         </defs>
         <polygon
@@ -130,7 +130,7 @@ export function Hexagon({
         />
       </svg>
       <span
-        className={`relative text-[11px] font-semibold ${accent ? 'text-[#2b1605]' : active ? 'text-wax' : 'text-ink-muted'}`}
+        className={`relative text-[11px] font-semibold ${accent ? 'text-on-amber' : active ? 'text-(--hex-active-text)' : 'text-ink-muted'}`}
       >
         {children}
       </span>
@@ -140,7 +140,7 @@ export function Hexagon({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-md bg-white/[0.07] px-1.5 text-[11px] leading-[18px] font-medium text-ink-muted ring-1 ring-white/10 ring-inset">
+    <kbd className="rounded-md bg-ink/[0.07] px-1.5 text-[11px] leading-[18px] font-medium text-ink-muted ring-1 ring-ink/12 ring-inset">
       {children}
     </kbd>
   );

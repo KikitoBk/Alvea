@@ -12,11 +12,38 @@ interface UiState {
   viewBySpace: Record<string, Id>;
   selectedId: Id | null;
   paletteOpen: boolean;
+  /** Visual theme of this device. Not data: it never leaves the browser. */
+  theme: Theme;
 
   goToSpace(spaceId: Id | null): void;
   openView(spaceId: Id | null, viewId: Id): void;
   select(objectId: Id | null): void;
   setPaletteOpen(open: boolean): void;
+  setTheme(theme: Theme): void;
+}
+
+export const THEMES = [
+  { id: 'ambre', name: 'Ambre vivant' },
+  { id: 'miel', name: 'Miel brut' },
+] as const;
+export type Theme = (typeof THEMES)[number]['id'];
+
+/** Read before the first render by index.html too, so the page never flashes the wrong theme. */
+const THEME_KEY = 'alvea.theme';
+
+function loadTheme(): Theme {
+  try {
+    const raw = localStorage.getItem(THEME_KEY);
+    if (THEMES.some((t) => t.id === raw)) return raw as Theme;
+  } catch {
+    // Storage unavailable: default theme.
+  }
+  return 'ambre';
+}
+
+export function applyTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'miel' ? '#ffad1f' : '#0d0906');
 }
 
 const STORAGE_KEY = 'alvea.ui';
@@ -37,13 +64,25 @@ export const useUi = create<UiState>((set) => ({
   ...loadPersisted(),
   selectedId: null,
   paletteOpen: false,
+  theme: loadTheme(),
 
   goToSpace: (spaceId) => set({ spaceId }),
   openView: (spaceId, viewId) =>
     set((s) => ({ spaceId, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } })),
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  setTheme: (theme) => {
+    applyTheme(theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // The theme just won't be remembered.
+    }
+    set({ theme });
+  },
 }));
+
+applyTheme(useUi.getState().theme);
 
 useUi.subscribe((s) => {
   try {

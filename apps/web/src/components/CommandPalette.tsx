@@ -1,10 +1,10 @@
 import { Command } from 'cmdk';
-import { House, Plus, RotateCcw, Search } from 'lucide-react';
+import { Check, House, Palette, Plus, RotateCcw, Search } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import type { Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
-import { useUi } from '../state/ui';
+import { THEMES, useUi } from '../state/ui';
 import { Hexagon, Kbd, TypeIcon } from './ui';
 
 /** Lowercase and strip accents: "reinit" finds "Réinitialiser". */
@@ -37,6 +37,8 @@ export function CommandPalette({
   const setOpen = useUi((s) => s.setPaletteOpen);
   const goToSpace = useUi((s) => s.goToSpace);
   const select = useUi((s) => s.select);
+  const theme = useUi((s) => s.theme);
+  const setTheme = useUi((s) => s.setTheme);
   const objects = useObjectIndex();
   const db = usePowerSync();
   const spaceById = new Map(spaces.map((s) => [s.id, s]));
@@ -97,6 +99,15 @@ export function CommandPalette({
           >
             <RotateCcw size={14} className="text-ink-muted" /> Réinitialiser les données de cet appareil
           </Item>
+        </Command.Group>
+
+        <Command.Group heading="Apparence">
+          {THEMES.map((t) => (
+            <Item key={t.id} value={`thème apparence couleurs ${t.name}`} onSelect={() => run(() => setTheme(t.id))}>
+              <Palette size={14} className="text-ink-muted" /> Thème {t.name}
+              {t.id === theme && <Check size={14} className="ml-auto text-amber" aria-label="actif" />}
+            </Item>
+          ))}
         </Command.Group>
 
         <Command.Group heading="Alvéoles">

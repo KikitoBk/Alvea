@@ -26,6 +26,11 @@
   --color-honey: #f59e2b;
   --color-copper: #c8642a;
   --color-wax: #ffe7c2;
+  /* Text on a solid accent (active comb cell, main button). */
+  --color-on-amber: #2b1605;
+  /* Input fields and recessed wells inside panels. */
+  --color-field: rgb(0 0 0 / 0.3);
+  --color-well: rgb(0 0 0 / 0.15);
 
   --color-success: #82d6a3;
   --color-danger: #ff7a66;
@@ -55,6 +60,39 @@
 }
 
 :root {
+  /* Component variables: each theme sets its own (see "Themes" at the end). */
+  --hex-lit-filter: drop-shadow(0 0 8px rgb(255 170 55 / 0.45));
+  --hex-accent-0: #ffd590;
+  --hex-accent-1: #f59e2b;
+  --hex-accent-2: #b85a1c;
+  --hex-active-0: rgb(255 200 120 / 0.42);
+  --hex-active-1: rgb(200 100 42 / 0.22);
+  --hex-active-text: var(--color-wax);
+  --hex-idle-0: rgb(255 226 186 / 0.14);
+  --hex-idle-1: rgb(255 226 186 / 0.03);
+  --hex-edge-0: rgb(255 236 210 / 0.45);
+  --hex-edge-1: rgb(255 222 178 / 0.08);
+  --hex-lit-edge-0: #ffe2b0;
+  --hex-lit-edge-1: #f59e2b;
+  --comb-stroke: rgb(255 236 210 / 0.28);
+  --comb-stroke-active: rgb(255 245 225 / 0.8);
+  --comb-hover: var(--color-wax);
+  --panel-bg: #1d140c;
+  --card-hover-border: rgb(255 255 255 / 0.2);
+  --card-bar-glow: 10px;
+  --node-0: rgb(58 40 26 / 0.92);
+  --node-1: rgb(26 17 10 / 0.95);
+  --node-pool: 0.45;
+  --node-sheen: rgb(255 243 223 / 0.5);
+  --node-shadow: rgb(0 0 0 / 0.35);
+  --node-stroke-opacity: 0.75;
+  --node-sel-filter: drop-shadow(0 0 14px rgb(255 170 55 / 0.7));
+  --node-label-halo: 0 1px 6px rgb(13 9 6 / 0.95);
+  --node-label-sel: var(--color-wax);
+  --zone-fill-opacity: 0.045;
+  --zone-stroke-opacity: 0.4;
+  --zone-dash: none;
+
   /* One hue per object type, for graph nodes and canvas accents.
      Plain variables: Tailwind drops @theme variables no utility uses. */
   --color-type-project: #ffb547;
@@ -441,4 +479,495 @@ html[data-lens] .liquid {
 }
 html[data-lens] .liquid.liquid-dense {
   backdrop-filter: url(#alv-lens) blur(22px) saturate(180%);
+}
+
+/* ---------------------------------------------------------------------------
+ * Component states shared by every theme (Ambre vivant values here)
+ * ------------------------------------------------------------------------- */
+
+/* Active option in a segmented control. */
+.ui-active {
+  color: var(--color-wax);
+  background: rgb(255 181 71 / 0.15);
+  box-shadow: inset 0 0 0 1px rgb(255 181 71 / 0.3);
+}
+/* "accent" select values. */
+.tone-accent {
+  color: var(--color-amber-strong);
+  background: rgb(255 181 71 / 0.15);
+  --tw-ring-color: rgb(255 181 71 / 0.3);
+}
+.dot-accent {
+  background: var(--color-amber);
+  box-shadow: 0 0 6px var(--color-amber);
+}
+.comb-cell--active {
+  background:
+    radial-gradient(90% 70% at 35% 20%, #fff0d0 0%, rgb(255 240 208 / 0) 45%),
+    linear-gradient(170deg, #ffc96f 0%, #f59e2b 55%, #b4561a 100%);
+}
+.lens-title {
+  font-weight: 600;
+  color: var(--color-wax);
+}
+/* The view lens slides as one piece. */
+.view-lens {
+  background: linear-gradient(180deg, rgb(255 181 71 / 0.25), rgb(255 181 71 / 0.1));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 181 71 / 0.35),
+    inset 0 1px 0 rgb(255 235 200 / 0.35),
+    0 0 18px -4px rgb(255 170 55 / 0.6);
+  transition:
+    left 300ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    right 300ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+/* Kanban column heading: dot + title + count on one line. */
+.kanban-head {
+  align-items: baseline;
+}
+.kanban-dot {
+  align-self: center;
+}
+.kanban-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-stretch: 85%;
+}
+.kanban-count {
+  font-size: 24px;
+  font-weight: 300;
+}
+.kanban-stroke {
+  display: none;
+}
+.is-drop {
+  background: rgb(255 181 71 / 0.08);
+  box-shadow: inset 0 0 0 1.5px rgb(255 181 71 / 0.45);
+}
+.is-picked.is-picked {
+  border-color: rgb(255 181 71 / 0.7);
+  box-shadow:
+    0 0 0 1px rgb(255 181 71 / 0.35),
+    0 0 28px -6px rgb(255 170 55 / 0.55);
+}
+.edge-chip {
+  border-radius: 999px;
+  color: var(--color-amber-strong);
+  background: rgb(43 26 12 / 0.9);
+  box-shadow: inset 0 0 0 1px rgb(255 181 71 / 0.4);
+}
+.graph-zone-label {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* ===========================================================================
+ * Themes
+ * Ambre vivant is the default above. Others override tokens, materials and
+ * the component variables under html[data-theme]. These rules are unlayered,
+ * so they win over the Tailwind utilities.
+ * ========================================================================= */
+
+/* ---- Miel brut: the honey is the ground, ink is the only accent. -------- */
+
+html[data-theme="miel"] {
+  --color-bg: #ffad1f;
+  --color-surface: rgb(255 248 236 / 0.32);
+  --color-surface-2: rgb(255 248 236 / 0.48);
+  --color-surface-3: rgb(255 248 236 / 0.66);
+  --color-line: rgb(40 18 2 / 0.12);
+  --color-line-strong: rgb(40 18 2 / 0.24);
+  --color-ink: #1c0f05;
+  --color-ink-muted: #4f3217;
+  --color-ink-faint: #7d5226;
+  --color-amber: #1c0f05;
+  --color-amber-strong: #2e1706;
+  --color-amber-soft: rgb(28 15 5 / 0.1);
+  --color-honey: #ffad1f;
+  --color-copper: #e2650c;
+  --color-wax: #ffc94a;
+  --color-on-amber: #ffc94a;
+  --color-field: rgb(255 255 255 / 0.6);
+  --color-well: rgb(255 255 255 / 0.35);
+  --color-success: #136b37;
+  --color-danger: #a8221a;
+  --color-warning: #7a4a00;
+  --color-info: #144f99;
+
+  --color-type-project: #8a3500;
+  --color-type-task: #144f99;
+  --color-type-feature: #136b37;
+  --color-type-bug: #a8221a;
+  --color-type-milestone: #6b4400;
+  --color-type-document: #4f3217;
+  --color-type-decision: #5b2fa6;
+  --color-type-design: #a02763;
+  --color-type-component: #0d6660;
+  --color-type-repository: #34506e;
+  --color-type-file: #5e4430;
+  --color-type-asset: #5e4430;
+  --color-type-collection: #7a4a10;
+  --color-type-media_item: #a8420f;
+  --color-type-model3d: #22629e;
+
+  --hex-lit-filter: drop-shadow(0 4px 6px rgb(90 30 0 / 0.35));
+  --hex-accent-0: #3a1d07;
+  --hex-accent-1: #241104;
+  --hex-accent-2: #140a03;
+  --hex-active-0: #2e1706;
+  --hex-active-1: #140a03;
+  --hex-active-text: var(--color-wax);
+  --hex-idle-0: rgb(255 255 255 / 0.7);
+  --hex-idle-1: rgb(255 240 210 / 0.35);
+  --hex-edge-0: #ffffff;
+  --hex-edge-1: rgb(150 60 0 / 0.25);
+  --hex-lit-edge-0: rgb(255 210 120 / 0.6);
+  --hex-lit-edge-1: rgb(255 210 120 / 0.1);
+  --comb-stroke: rgb(255 255 255 / 0.85);
+  --comb-stroke-active: rgb(255 210 120 / 0.5);
+  --comb-hover: var(--color-ink);
+  --card-hover-border: #ffffff;
+  --card-bar-glow: 0px;
+  --node-0: rgb(255 250 240 / 0.95);
+  --node-1: rgb(255 233 194 / 0.88);
+  --node-pool: 0.18;
+  --node-sheen: #ffffff;
+  --node-shadow: rgb(122 44 0 / 0.28);
+  --node-stroke-opacity: 0.55;
+  --node-sel-filter: none;
+  --node-label-halo: 0 0 6px rgb(255 215 120 / 0.9);
+  --node-label-sel: var(--color-ink);
+  --zone-fill-opacity: 0.06;
+  --zone-stroke-opacity: 0.5;
+  --zone-dash: 2 6;
+  color-scheme: light;
+}
+html[data-theme="miel"] body {
+  color-scheme: light;
+}
+html[data-theme="miel"] ::selection {
+  background: rgb(28 15 5 / 0.85);
+  color: #ffc94a;
+}
+html[data-theme="miel"] :focus-visible {
+  outline: 2px solid var(--color-ink);
+}
+html[data-theme="miel"] input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: none;
+  opacity: 0.55;
+}
+html[data-theme="miel"] ::-webkit-scrollbar-thumb {
+  background: rgb(40 18 2 / 0.22);
+  background-clip: padding-box;
+}
+
+/* Materials: clear glass on honey; the one solid accent is a drop of ink. */
+html[data-theme="miel"] .glass {
+  background:
+    radial-gradient(120% 80% at 12% -15%, rgb(255 255 255 / 0.55), transparent 55%),
+    linear-gradient(165deg, rgb(255 250 240 / 0.42), rgb(255 236 200 / 0.22));
+  backdrop-filter: blur(22px) saturate(150%);
+  border-color: rgb(255 255 255 / 0.55);
+  box-shadow:
+    inset 0 1.5px 0 0 rgb(255 255 255 / 0.85),
+    inset 0 -1px 0 0 rgb(150 70 0 / 0.18),
+    0 30px 60px -30px rgb(120 45 0 / 0.55);
+}
+html[data-theme="miel"] .glass-strong {
+  background:
+    radial-gradient(120% 70% at 10% -10%, rgb(255 255 255 / 0.7), transparent 60%),
+    rgb(255 246 230 / 0.9);
+  border-color: rgb(255 255 255 / 0.7);
+  box-shadow:
+    inset 0 1.5px 0 0 rgb(255 255 255 / 0.9),
+    0 24px 70px -20px rgb(110 40 0 / 0.55);
+}
+html[data-theme="miel"] .glass-lite {
+  background:
+    radial-gradient(140% 90% at 0% 0%, rgb(255 255 255 / 0.65), transparent 55%),
+    linear-gradient(170deg, rgb(255 249 238 / 0.82), rgb(255 238 208 / 0.72));
+  border-color: rgb(255 255 255 / 0.65);
+  box-shadow:
+    inset 0 1.5px 0 0 rgb(255 255 255 / 0.9),
+    inset 0 -1px 0 0 rgb(160 80 0 / 0.12),
+    0 12px 28px -16px rgb(120 45 0 / 0.55);
+}
+html[data-theme="miel"] .btn-amber,
+html[data-theme="miel"] .view-lens {
+  color: var(--color-wax);
+  background:
+    radial-gradient(90% 70% at 30% 15%, rgb(255 210 120 / 0.35), transparent 60%),
+    linear-gradient(180deg, #3a1d07, #140a03);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 220 150 / 0.4),
+    0 10px 24px -8px rgb(60 20 0 / 0.6);
+}
+html[data-theme="miel"] .liquid {
+  background:
+    radial-gradient(130% 90% at 18% -20%, rgb(255 255 255 / 0.6), transparent 55%),
+    linear-gradient(160deg, rgb(255 250 240 / 0.35), rgb(255 230 190 / 0.18));
+  box-shadow:
+    inset 0 1.5px 0 0 rgb(255 255 255 / 0.9),
+    inset 1px 0 0 0 rgb(255 255 255 / 0.4),
+    inset 0 -1.5px 0 0 rgb(150 60 0 / 0.25),
+    inset 0 0 24px 0 rgb(255 255 255 / 0.18),
+    0 22px 50px -20px rgb(110 40 0 / 0.6);
+}
+
+/* The honey field. */
+html[data-theme="miel"] .ambient {
+  background:
+    radial-gradient(ellipse 70% 60% at 22% 18%, #ffe08a 0%, transparent 70%),
+    radial-gradient(ellipse 80% 70% at 85% 95%, #e2650c 0%, transparent 70%),
+    radial-gradient(ellipse 60% 50% at 100% 0%, #ff9a10 0%, transparent 70%),
+    linear-gradient(160deg, #ffc83d 0%, #ffad1f 45%, #f58a0f 100%);
+}
+html[data-theme="miel"] .ambient__glow--amber {
+  width: 60vmax;
+  height: 60vmax;
+  left: -10vmax;
+  top: -24vmax;
+  background: radial-gradient(circle, rgb(255 250 220 / 0.55) 0%, rgb(255 240 190 / 0.18) 35%, transparent 65%);
+}
+html[data-theme="miel"] .ambient__glow--copper {
+  width: 70vmax;
+  height: 70vmax;
+  right: -28vmax;
+  bottom: -38vmax;
+  background: radial-gradient(circle, rgb(190 70 5 / 0.45) 0%, rgb(190 70 5 / 0.12) 40%, transparent 68%);
+}
+html[data-theme="miel"] .ambient__glow--wax {
+  display: none;
+}
+html[data-theme="miel"] .ambient__lattice {
+  opacity: 0.1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0 56 16.2v32.3L28 64.7 0 48.5V16.2zM28 64.7v32.3M0 48.5l-28 16.2M56 48.5l28 16.2' fill='none' stroke='%235a2a00' stroke-width='1.2'/%3E%3C/svg%3E");
+  mask-image: radial-gradient(ellipse 75% 70% at 45% 40%, #000 0%, transparent 100%);
+}
+html[data-theme="miel"] .ambient__grain {
+  opacity: 0.09;
+  mix-blend-mode: multiply;
+}
+/* The alvéole's name, cut out of the honey in a deeper tone. */
+html[data-theme="miel"] .space-title {
+  bottom: -0.2em;
+  font-stretch: 100%;
+  font-size: clamp(140px, 23vw, 420px);
+  line-height: 0.85;
+  letter-spacing: -0.055em;
+  color: #f08a0c;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  text-shadow:
+    0 -2px 0 rgb(255 230 160 / 0.9),
+    0 3px 0 rgb(150 55 0 / 0.35);
+  opacity: 1;
+}
+
+/* Command palette and React Flow. */
+html[data-theme="miel"] [cmdk-overlay] {
+  background: rgb(120 45 0 / 0.25);
+}
+html[data-theme="miel"] [cmdk-item][data-selected="true"] {
+  background: var(--color-ink);
+  box-shadow: none;
+  color: var(--color-wax);
+}
+html[data-theme="miel"] [cmdk-item][data-selected="true"] * {
+  color: var(--color-wax) !important;
+}
+html[data-theme="miel"] .react-flow {
+  --xy-background-pattern-color: rgb(90 40 0 / 0.22);
+  --xy-edge-stroke: rgb(40 18 2 / 0.4);
+  --xy-handle-border-color: var(--color-wax);
+  --xy-minimap-background-color: rgb(255 246 230 / 0.6);
+  --xy-minimap-mask-background-color: rgb(255 173 31 / 0.55);
+  --xy-minimap-mask-stroke-color: rgb(40 18 2 / 0.4);
+  --xy-minimap-node-background-color: rgb(40 18 2 / 0.35);
+  --xy-controls-button-background-color-hover: rgb(40 18 2 / 0.08);
+  --xy-controls-button-border-color: rgb(40 18 2 / 0.1);
+}
+
+/* Component states: active things are poured in ink. */
+html[data-theme="miel"] .ui-active,
+html[data-theme="miel"] .tone-accent {
+  color: var(--color-wax);
+  background: var(--color-ink);
+  box-shadow: none;
+  --tw-ring-color: var(--color-ink);
+}
+html[data-theme="miel"] .dot-accent {
+  box-shadow: none;
+}
+html[data-theme="miel"] .comb-cell--active {
+  background:
+    radial-gradient(90% 70% at 35% 20%, rgb(255 210 120 / 0.4) 0%, rgb(255 210 120 / 0) 45%),
+    linear-gradient(170deg, #3a1d07 0%, #140a03 100%);
+}
+html[data-theme="miel"] .lens-title {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+/* The ink drop stretches: the leading edge goes first, the trailing edge catches up. */
+html[data-theme="miel"] .view-lens[data-forward="true"] {
+  transition:
+    right 260ms cubic-bezier(0.3, 0.9, 0.3, 1),
+    left 520ms cubic-bezier(0.5, 0, 0.2, 1) 60ms;
+}
+html[data-theme="miel"] .view-lens[data-forward="false"] {
+  transition:
+    left 260ms cubic-bezier(0.3, 0.9, 0.3, 1),
+    right 520ms cubic-bezier(0.5, 0, 0.2, 1) 60ms;
+}
+/* Poster-size column headings, count as an exponent, status as a stroke. */
+html[data-theme="miel"] .kanban-head {
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 4px;
+  padding-bottom: 16px;
+}
+html[data-theme="miel"] .kanban-dot {
+  display: none;
+}
+html[data-theme="miel"] .kanban-title {
+  font-size: 46px;
+  line-height: 0.9;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  font-stretch: 100%;
+}
+html[data-theme="miel"] .kanban-count {
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 700;
+}
+html[data-theme="miel"] .kanban-stroke {
+  display: block;
+}
+html[data-theme="miel"] .is-drop {
+  background: rgb(255 255 255 / 0.25);
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+}
+html[data-theme="miel"] .is-picked.is-picked {
+  border-color: var(--color-ink);
+  box-shadow:
+    0 0 0 2px var(--color-ink),
+    0 18px 36px -14px rgb(90 30 0 / 0.6);
+}
+html[data-theme="miel"] .edge-chip {
+  color: var(--color-wax);
+  background: var(--color-ink);
+  box-shadow: none;
+  font-weight: 500;
+}
+html[data-theme="miel"] .graph-zone-label {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+html[data-theme="miel"] .alv-slat > td {
+  background: linear-gradient(180deg, rgb(255 250 240 / 0.62), rgb(255 238 208 / 0.5));
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.8), inset 0 -1px 0 rgb(150 60 0 / 0.12);
+}
+html[data-theme="miel"] .alv-slat:hover > td {
+  background: linear-gradient(180deg, rgb(255 252 245 / 0.82), rgb(255 242 216 / 0.72));
+}
+html[data-theme="miel"] .alv-slat.is-selected > td {
+  background: linear-gradient(180deg, #2e1706, #160a02);
+  box-shadow: inset 0 1px 0 rgb(255 215 140 / 0.35);
+}
+
+/* Ink: what matters most (the open object, urgent cards, the selected row).
+   `.on-ink` flips the tokens for its subtree, so components inside need no variant. */
+html[data-theme="miel"] .on-ink {
+  --color-ink: #fff1d6;
+  --color-ink-muted: #ecc98c;
+  --color-ink-faint: #b48a52;
+  --color-amber: #ffc94a;
+  --color-amber-strong: #ffd978;
+  --color-amber-soft: rgb(255 201 74 / 0.16);
+  --color-wax: #1c0f05;
+  --color-on-amber: #1c0f05;
+  --color-line: rgb(255 220 150 / 0.13);
+  --color-line-strong: rgb(255 220 150 / 0.26);
+  --color-surface: rgb(255 220 150 / 0.06);
+  --color-surface-2: rgb(255 220 150 / 0.1);
+  --color-surface-3: rgb(255 220 150 / 0.15);
+  --color-field: rgb(255 220 150 / 0.12);
+  --color-well: rgb(255 220 150 / 0.07);
+  --color-success: #84e0a8;
+  --color-danger: #ff8d7a;
+  --color-warning: #ffd36b;
+  --color-info: #9ccaff;
+  --color-type-project: #ffb547;
+  --color-type-task: #9ccaff;
+  --color-type-feature: #84e0a8;
+  --color-type-bug: #ff8d7a;
+  --color-type-milestone: #ffd36b;
+  --color-type-document: #ecc98c;
+  --color-type-decision: #c9aeff;
+  --color-type-design: #ff9ccc;
+  --color-type-component: #84dcd6;
+  --color-type-repository: #afc2d8;
+  --color-type-file: #ecc98c;
+  --color-type-asset: #ecc98c;
+  --color-type-collection: #ffc978;
+  --color-type-media_item: #ffa06b;
+  --color-type-model3d: #9fd0ff;
+  --panel-bg: #1f0f04;
+  --card-hover-border: #ffc94a;
+  color: var(--color-ink);
+  color-scheme: dark;
+}
+html[data-theme="miel"] .on-ink .btn-amber {
+  color: #1c0f05;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 55%),
+    linear-gradient(180deg, #ffd36b, #f59e0b);
+}
+html[data-theme="miel"] .on-ink .glass-strong {
+  background: rgb(38 20 7 / 0.96);
+  border-color: rgb(255 220 150 / 0.18);
+  box-shadow: inset 0 1px 0 rgb(255 220 150 / 0.2), 0 24px 60px -20px rgb(0 0 0 / 0.6);
+}
+html[data-theme="miel"] .on-ink ::selection {
+  background: #ffc94a;
+  color: #1c0f05;
+}
+/* color-scheme: dark already draws the native icon light. */
+html[data-theme="miel"] .on-ink input[type="date"]::-webkit-calendar-picker-indicator {
+  filter: none;
+  opacity: 0.6;
+}
+/* The selected graph node turns to ink. */
+html[data-theme="miel"] .graph-node.is-selected {
+  --node-0: #3a1d07;
+  --node-1: #140a03;
+  --node-pool: 0;
+  --node-sheen: rgb(255 255 255 / 0.35);
+  --node-sel-icon: var(--color-wax);
+}
+/* Urgent cards: a slab of ink, no blur, a honey glint on the top edge. */
+html[data-theme="miel"] .card-heavy {
+  background:
+    radial-gradient(130% 90% at 0% 0%, rgb(255 190 80 / 0.16), transparent 55%),
+    linear-gradient(170deg, #2e1706, #160a02);
+  border-color: rgb(255 200 110 / 0.22);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 215 140 / 0.35),
+    0 16px 30px -14px rgb(80 25 0 / 0.75);
+}
+/* The open object's panel: dark liquid glass; at the rim the honey bends through. */
+html[data-theme="miel"] .panel-slab {
+  background:
+    radial-gradient(120% 60% at 15% -10%, rgb(255 190 80 / 0.2), transparent 55%),
+    linear-gradient(170deg, rgb(46 23 6 / 0.9), rgb(20 10 2 / 0.93));
+  box-shadow:
+    inset 0 1.5px 0 0 rgb(255 215 140 / 0.45),
+    inset 0 0 0 1px rgb(255 200 110 / 0.16),
+    0 40px 80px -30px rgb(80 25 0 / 0.8);
+}
+html[data-theme="miel"][data-lens] .liquid.panel-slab {
+  backdrop-filter: url(#alv-lens) blur(16px) saturate(140%);
 }

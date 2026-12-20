@@ -139,8 +139,8 @@ function Workspace() {
 
       {/* Lens bar: one floating capsule for views, count and the main action. */}
       <header className="liquid fixed top-4 left-1/2 z-20 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full p-1.5 pl-5">
-        <span className="font-display shrink-0 text-[15px] font-semibold text-wax max-sm:hidden">{space ? space.name : 'Accueil'}</span>
-        <span className="mx-1 h-5 w-px shrink-0 bg-white/10 max-sm:hidden" aria-hidden />
+        <span className="lens-title font-display shrink-0 text-[15px] max-sm:hidden">{space ? space.name : 'Accueil'}</span>
+        <span className="mx-1 h-5 w-px shrink-0 bg-ink/15 max-sm:hidden" aria-hidden />
         <ViewSwitcher views={views} activeId={view?.id} onOpen={(id) => openView(currentSpaceId, id)} />
         <span className="shrink-0 px-2 text-[12.5px] text-ink-faint tabular-nums max-2xl:hidden">
           {objects.length} objet{objects.length > 1 ? 's' : ''}
@@ -178,20 +178,32 @@ function Ambient() {
 /** Segmented control; the amber lens slides to the view you pick. */
 function ViewSwitcher({ views, activeId, onOpen }: { views: ViewDef[]; activeId: string | undefined; onOpen: (id: string) => void }) {
   const refs = useRef(new Map<string, HTMLButtonElement>());
-  const [lens, setLens] = useState<{ left: number; width: number } | null>(null);
+  const [lens, setLens] = useState<{ left: number; right: number; forward: boolean } | null>(null);
 
   useLayoutEffect(() => {
     const el = activeId ? refs.current.get(activeId) : undefined;
-    setLens(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+    const nav = el?.parentElement;
+    if (el && nav && (el.offsetLeft < nav.scrollLeft || el.offsetLeft + el.offsetWidth > nav.scrollLeft + nav.clientWidth)) {
+      nav.scrollTo({ left: el.offsetLeft - 16 });
+    }
+    setLens((prev) => {
+      if (!el || !nav) return null;
+      const left = el.offsetLeft;
+      // `right` of an absolute child in a scroller counts from the visible box, not the content.
+      const right = nav.clientWidth - left - el.offsetWidth;
+      return { left, right, forward: prev ? left > prev.left : true };
+    });
   }, [activeId, views]);
 
   return (
     <nav className="relative flex min-w-0 items-center overflow-x-auto rounded-full [scrollbar-width:none]" aria-label="Vues">
       {lens && (
+        // How the lens moves is up to the theme (it can stretch: see `.view-lens`).
         <span
           aria-hidden
-          className="absolute top-0 bottom-0 rounded-full bg-gradient-to-b from-amber/25 to-amber/10 shadow-[inset_0_1px_0_rgb(255_235_200/0.35),0_0_18px_-4px_rgb(255_170_55/0.6)] ring-1 ring-amber/35 transition-[left,width] duration-300 ease-[cubic-bezier(0.2,0.9,0.25,1)] ring-inset"
-          style={{ left: lens.left, width: lens.width }}
+          data-forward={lens.forward}
+          className="view-lens absolute top-0 bottom-0 rounded-full"
+          style={{ left: lens.left, right: lens.right }}
         />
       )}
       {views.map((v) => {
