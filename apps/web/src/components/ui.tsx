@@ -43,8 +43,8 @@ export function TypeIcon({ name, size = 14, className }: { name: string; size?: 
 }
 
 const TONES: Record<OptionTone, string> = {
-  neutral: 'bg-white/[0.06] text-ink-muted ring-white/10',
-  accent: 'bg-amber/15 text-amber-strong ring-amber/30',
+  neutral: 'bg-ink/[0.07] text-ink-muted ring-ink/12',
+  accent: 'bg-ink text-wax ring-ink',
   info: 'bg-info/12 text-info ring-info/25',
   success: 'bg-success/12 text-success ring-success/25',
   warning: 'bg-warning/12 text-warning ring-warning/25',
@@ -53,7 +53,7 @@ const TONES: Record<OptionTone, string> = {
 
 const DOTS: Record<OptionTone, string> = {
   neutral: 'bg-ink-faint',
-  accent: 'bg-amber shadow-[0_0_6px_var(--color-amber)]',
+  accent: 'bg-wax',
   info: 'bg-info',
   success: 'bg-success',
   warning: 'bg-warning',
@@ -93,32 +93,31 @@ export function Hexagon({
   return (
     <span
       className="relative inline-flex shrink-0 items-center justify-center"
-      style={{ width: size, height: size, filter: lit ? 'drop-shadow(0 0 8px rgb(255 170 55 / 0.45))' : undefined }}
+      style={{ width: size, height: size, filter: lit ? 'drop-shadow(0 4px 6px rgb(90 30 0 / 0.35))' : undefined }}
     >
       <svg viewBox="0 0 32 32" className="absolute inset-0 size-full overflow-visible" aria-hidden>
         <defs>
           <linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0.4" y2="1">
             {accent ? (
               <>
-                <stop offset="0" stopColor="#ffd590" />
-                <stop offset="0.55" stopColor="#f59e2b" />
-                <stop offset="1" stopColor="#b85a1c" />
+                <stop offset="0" stopColor="#3a1d07" />
+                <stop offset="1" stopColor="#140a03" />
               </>
             ) : active ? (
               <>
-                <stop offset="0" stopColor="rgb(255 200 120 / 0.42)" />
-                <stop offset="1" stopColor="rgb(200 100 42 / 0.22)" />
+                <stop offset="0" stopColor="#2e1706" />
+                <stop offset="1" stopColor="#140a03" />
               </>
             ) : (
               <>
-                <stop offset="0" stopColor="rgb(255 226 186 / 0.14)" />
-                <stop offset="1" stopColor="rgb(255 226 186 / 0.03)" />
+                <stop offset="0" stopColor="rgb(255 255 255 / 0.7)" />
+                <stop offset="1" stopColor="rgb(255 240 210 / 0.35)" />
               </>
             )}
           </linearGradient>
           <linearGradient id={`${id}-edge`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={lit ? '#ffe2b0' : 'rgb(255 236 210 / 0.45)'} />
-            <stop offset="1" stopColor={lit ? '#f59e2b' : 'rgb(255 222 178 / 0.08)'} />
+            <stop offset="0" stopColor={lit ? 'rgb(255 210 120 / 0.6)' : '#ffffff'} />
+            <stop offset="1" stopColor={lit ? 'rgb(255 210 120 / 0.1)' : 'rgb(150 60 0 / 0.25)'} />
           </linearGradient>
         </defs>
         <polygon
@@ -130,7 +129,7 @@ export function Hexagon({
         />
       </svg>
       <span
-        className={`relative text-[11px] font-semibold ${accent ? 'text-[#2b1605]' : active ? 'text-wax' : 'text-ink-muted'}`}
+        className={`relative text-[11px] font-semibold ${accent ? 'text-wax' : active ? 'text-wax' : 'text-ink-muted'}`}
       >
         {children}
       </span>
@@ -140,7 +139,7 @@ export function Hexagon({
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-md bg-white/[0.07] px-1.5 text-[11px] leading-[18px] font-medium text-ink-muted ring-1 ring-white/10 ring-inset">
+    <kbd className="rounded-md bg-ink/[0.07] px-1.5 text-[11px] leading-[18px] font-medium text-ink-muted ring-1 ring-ink/12 ring-inset">
       {children}
     </kbd>
   );
@@ -150,7 +149,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 export function SectionTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
     <h3 className="mb-2 flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-muted">
-      <span className="text-amber/80">{icon}</span>
+      <span className="text-ink">{icon}</span>
       {children}
     </h3>
   );

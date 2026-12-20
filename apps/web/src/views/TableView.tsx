@@ -56,7 +56,7 @@ export function TableView({
                 key={o.id}
                 data-testid="table-row"
                 onClick={() => select(o.id)}
-                className={`alv-slat group cursor-default ${selected ? 'is-selected' : ''}`}
+                className={`alv-slat group cursor-default ${selected ? 'is-selected on-ink' : ''}`}
               >
                 <td
                   className={`py-1 pr-2 pl-4 `}
@@ -93,7 +93,7 @@ export function TableView({
       <button
         type="button"
         onClick={onCreate}
-        className="flex w-full items-center gap-2 px-5 py-3 text-left text-ink-faint transition-colors hover:bg-white/[0.035] hover:text-ink-muted"
+        className="flex w-full items-center gap-2 px-5 py-3 text-left text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink-muted"
       >
         <Plus size={14} /> Nouvelle ligne
       </button>

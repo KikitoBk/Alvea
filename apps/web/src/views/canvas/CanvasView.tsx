@@ -293,7 +293,7 @@ function RelationMenu({
             type="button"
             role="menuitem"
             onClick={() => onPick(t.id)}
-            className="block w-full rounded-lg px-2 py-1.5 text-left first-letter:uppercase hover:bg-white/[0.08]"
+            className="block w-full rounded-lg px-2 py-1.5 text-left first-letter:uppercase hover:bg-ink/[0.07]"
           >
             {t.label}
           </button>
@@ -312,20 +312,24 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
   const due = typeof object.properties.due === 'string' ? object.properties.due : null;
   const color = `var(--color-type-${type?.key ?? 'file'})`;
+  // Same rule as the board: high priority is poured in ink.
+  const heavy = priority?.value === 'high';
 
   return (
     <div
       data-testid="canvas-card"
-      className={`alv-card glass-lite relative rounded-2xl transition-[border-color,box-shadow] ${
+      className={`alv-card ${heavy ? 'ink-slab on-ink' : 'glass-lite'} relative rounded-2xl transition-[border-color,box-shadow] ${
         isOpen || selected
-          ? '!border-amber/70 shadow-[0_0_0_1px_rgb(255_181_71/0.3),0_0_34px_-6px_rgb(255_170_55/0.55)]'
-          : 'hover:!border-white/20'
+          ? '!border-ink shadow-[0_0_0_2px_var(--color-ink),0_18px_36px_-14px_rgb(90_30_0/0.6)]'
+          : heavy
+            ? 'hover:!border-amber'
+            : 'hover:!border-white'
       }`}
       style={{ width: CARD_WIDTH }}
     >
       <span
         className="absolute inset-y-3 left-0 w-[3px] rounded-r"
-        style={{ background: color, boxShadow: `0 0 10px ${color}` }}
+        style={{ background: color }}
         aria-hidden
       />
       <Handle type="target" position={Position.Left} />
@@ -416,7 +420,7 @@ function RelationEdgeView({ id, source, target, markerEnd, selected, data }: Edg
       {lit && data?.label && (
         <EdgeLabelRenderer>
           <span
-            className="nodrag nopan pointer-events-none absolute rounded-full bg-[#2b1a0c]/90 px-2 py-0.5 text-[11px] text-amber-strong ring-1 ring-amber/40"
+            className="nodrag nopan pointer-events-none absolute rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-medium text-wax"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {data.label}

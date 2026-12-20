@@ -25,7 +25,8 @@ Avant d'ajouter une fonctionnalité : quelle donnée ? nouvel objet, relation ou
   - rayons selon la hiérarchie : 22 px pour les panneaux, 12–16 px pour les contrôles et cartes, pleine pour les puces ;
   - typo : Instrument Sans pour l'interface, Bricolage Grotesque (`font-display`) pour les titres ; pas de petites capitales, pas de métadonnées séparées par « · », pas de police à chasse fixe hors code ;
   - l'hexagone sert à la navigation et aux espaces, jamais autour des boutons.
-- Proposition « Ambre vivant » (décision 0004, branche `design/ambre-vivant`) : scène pleine page sans cadres, nom de l'alvéole en très grand derrière le contenu, `liquid` (verre avec réfraction sur Chromium via `LiquidLens`), navigation en rayon de miel (`CombDock`), barre-lentille en haut. Les vues pleine page cadrent leur contenu avec `STAGE_PADDING`.
+- « Ambre vivant » (décision 0004, sur `main`) : scène pleine page sans cadres, nom de l'alvéole en très grand derrière le contenu, `liquid` (verre avec réfraction sur Chromium via `LiquidLens`), navigation en rayon de miel (`CombDock`), barre-lentille en haut. Les vues pleine page cadrent leur contenu avec `STAGE_PADDING`.
+- Proposition « Miel brut » (décision 0005, branche `design/miel-brut`) : le miel est le fond, l'encre est le seul accent (tout ce qui est actif est coulé en encre). `.on-ink` inverse les jetons pour un sous-arbre (panneau de contexte, cartes de priorité haute, ligne sélectionnée) ; `ink-slab` et `liquid-ink` sont les matières sombres. Aucune couleur blanche ou noire en dur dans les composants.
 
 ## Commandes
 

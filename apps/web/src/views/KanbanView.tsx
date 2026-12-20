@@ -24,11 +24,11 @@ const NONE = '__none__';
 
 const DOT: Record<string, string> = {
   neutral: 'bg-ink-faint',
-  accent: 'bg-amber shadow-[0_0_10px_var(--color-amber)]',
-  info: 'bg-info shadow-[0_0_10px_var(--color-info)]',
-  success: 'bg-success shadow-[0_0_10px_var(--color-success)]',
-  warning: 'bg-warning shadow-[0_0_10px_var(--color-warning)]',
-  danger: 'bg-danger shadow-[0_0_10px_var(--color-danger)]',
+  accent: 'bg-ink',
+  info: 'bg-info',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-danger',
 };
 const dotFor = (tone: string | undefined) => DOT[tone ?? 'neutral'] ?? DOT.neutral;
 
@@ -124,16 +124,17 @@ function Column({
       data-testid="kanban-column"
       data-value={group.value ?? ''}
       className={`flex w-[300px] shrink-0 flex-col rounded-[26px] transition-colors ${
-        isOver ? 'bg-amber/[0.08] shadow-[inset_0_0_0_1.5px_rgb(255_181_71/0.45)]' : 'bg-transparent'
+        isOver ? 'bg-white/25 shadow-[inset_0_0_0_2px_var(--color-ink)]' : 'bg-transparent'
       }`}
     >
-      <header className="flex items-baseline gap-2.5 px-3 pt-2 pb-3">
-        <span className={`size-2.5 self-center rounded-full ${dotFor(group.option?.tone)}`} aria-hidden />
-        <h2 className="font-display text-[24px] leading-none font-bold tracking-[-0.02em] [font-stretch:85%]">
+      <header className="flex items-start gap-1.5 px-3 pt-1 pb-4">
+        <h2 className="font-display text-[46px] leading-[0.9] font-extrabold tracking-[-0.045em]">
           {group.option ? group.option.label : `Sans ${def.label.toLowerCase()}`}
         </h2>
-        <span className="font-display text-[24px] leading-none font-light text-ink-faint tabular-nums">{group.objects.length}</span>
+        <span className="font-display mt-0.5 text-[20px] leading-none font-bold text-ink-faint tabular-nums">{group.objects.length}</span>
       </header>
+      {/* The status colour, as a stroke under the heading. */}
+      <span className={`mx-3 -mt-2 mb-4 h-[5px] w-14 rounded-full ${dotFor(group.option?.tone)}`} aria-hidden />
       <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pb-2.5">
         {group.objects.map((o) => (
           <DraggableCard key={o.id} object={o} types={types} spaces={spaces} showSpace={showSpace} />
@@ -141,7 +142,7 @@ function Column({
         <button
           type="button"
           onClick={onCreate}
-          className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-left text-ink-faint transition-colors hover:bg-white/[0.05] hover:text-ink-muted"
+          className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-left text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink-muted"
         >
           <Plus size={13} /> Ajouter
         </button>
@@ -177,14 +178,17 @@ function Card({
   const type = types.byId.get(object.typeId);
   const priorityDef = type?.properties.find((p) => p.key === 'priority');
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
+  // High priority is poured in ink: the urgent work reads at a glance down a column.
+  const heavy = priority?.value === 'high';
   const due = typeof object.properties.due === 'string' ? object.properties.due : null;
 
   return (
     <article
       data-testid="kanban-card"
       onClick={() => select(object.id)}
-      className={`glass-lite cursor-grab rounded-[18px] p-3.5 transition-[border-color,box-shadow] active:cursor-grabbing ${
-        selected ? '!border-amber/70 shadow-[0_0_0_1px_rgb(255_181_71/0.35),0_0_24px_-6px_rgb(255_170_55/0.55)]' : 'hover:!border-white/20'
+      data-priority={priority?.value}
+      className={`${heavy ? 'ink-slab on-ink' : 'glass-lite'} cursor-grab rounded-[18px] p-3.5 transition-[border-color,box-shadow] active:cursor-grabbing ${
+        selected ? '!border-ink shadow-[0_0_0_2px_var(--color-ink),0_18px_36px_-14px_rgb(90_30_0/0.6)]' : heavy ? 'hover:!border-amber' : 'hover:!border-white'
       } ${overlay ? 'rotate-2 shadow-2xl' : ''}`}
     >
       <div className="flex items-start gap-2">

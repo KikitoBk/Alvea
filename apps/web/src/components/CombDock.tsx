@@ -95,13 +95,13 @@ function CombCell({
         aria-label={label}
         aria-current={active ? 'page' : undefined}
         className={`comb-cell relative flex size-full items-center justify-center transition-[transform,filter] duration-200 hover:scale-[1.06] focus-visible:scale-[1.06] ${
-          active ? 'text-[#2b1605]' : 'liquid text-ink-muted hover:text-wax'
+          active ? 'text-wax' : 'liquid text-ink-muted hover:text-ink'
         }`}
         style={
           active
             ? {
                 background:
-                  'radial-gradient(90% 70% at 35% 20%, #fff0d0 0%, rgb(255 240 208 / 0) 45%), linear-gradient(170deg, #ffc96f 0%, #f59e2b 55%, #b4561a 100%)',
+                  'radial-gradient(90% 70% at 35% 20%, rgb(255 210 120 / 0.4) 0%, rgb(255 210 120 / 0) 45%), linear-gradient(170deg, #3a1d07 0%, #140a03 100%)',
               }
             : undefined
         }
@@ -110,7 +110,7 @@ function CombCell({
           <polygon
             points="50,1 99,29.3 99,86.2 50,114.5 1,86.2 1,29.3"
             fill="none"
-            stroke={active ? 'rgb(255 245 225 / 0.8)' : 'rgb(255 236 210 / 0.28)'}
+            stroke={active ? 'rgb(255 210 120 / 0.5)' : 'rgb(255 255 255 / 0.85)'}
             strokeWidth="1.6"
             vectorEffect="non-scaling-stroke"
           />
