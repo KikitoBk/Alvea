@@ -5,7 +5,7 @@ import { useActivity, useDb, useObject, useObjectIndex, useRelationTypes, useRel
 import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
 import { useUi } from '../state/ui';
 import { PropertyEditor } from './PropertyEditor';
-import { Hexagon, TypeIcon } from './ui';
+import { Hexagon, SectionTitle, TypeIcon } from './ui';
 
 /**
  * The context of an object: its properties, everything it is related to and
@@ -25,28 +25,40 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   return (
     <aside
       data-testid="context-panel"
-      className="flex w-[360px] shrink-0 animate-slide-in flex-col border-l border-line bg-surface"
+      className="glass flex w-[380px] shrink-0 animate-slide-in flex-col overflow-hidden rounded-[22px] max-xl:glass-strong max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-20 max-xl:w-[min(380px,100%)]"
       aria-label="Contexte de l'objet"
     >
-      <header className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-ink-muted">
-        <TypeIcon name={type?.icon ?? 'box'} />
-        <span>{type?.name ?? 'Objet'}</span>
+      <header className="flex items-center gap-2 px-5 pt-4 text-[12.5px] text-ink-muted">
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 font-medium ring-1 ring-white/[0.08] ring-inset"
+          style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}
+        >
+          <TypeIcon name={type?.icon ?? 'box'} size={13} />
+          <span className="text-ink">{type?.name ?? 'Objet'}</span>
+        </span>
         {space && (
-          <span className="ml-1 inline-flex items-center gap-1.5 text-ink-faint">
-            · <Hexagon size={16}>{space.icon}</Hexagon> {space.name}
+          <span className="inline-flex items-center gap-1.5 text-ink-faint">
+            dans <Hexagon size={16}>{space.icon}</Hexagon>
+            <span className="text-ink-muted">{space.name}</span>
           </span>
         )}
-        <button type="button" aria-label="Fermer" onClick={() => select(null)} className="ml-auto rounded p-1 hover:bg-surface-3">
-          <X size={15} />
+        <button
+          type="button"
+          aria-label="Fermer"
+          onClick={() => select(null)}
+          className="ml-auto rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.07] hover:text-ink"
+        >
+          <X size={16} />
         </button>
       </header>
 
       <div className="flex-1 overflow-y-auto">
         <TitleEditor key={object.id} object={object} type={type} />
 
-        <section className="px-4 pb-4">
+        <section className="mx-3 mb-4 rounded-2xl bg-black/[0.15] px-3 py-2 ring-1 ring-white/[0.05] ring-inset">
+          {type?.properties.length === 0 && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
           {type?.properties.map((def) => (
-            <div key={def.key} className="grid grid-cols-[110px_1fr] items-center gap-2">
+            <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
               <span className="text-ink-faint">{def.label}</span>
               <PropertyEditor
                 def={def}
@@ -61,14 +73,14 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
         <ActivitySection objectId={object.id} type={type} />
       </div>
 
-      <footer className="border-t border-line px-4 py-2.5">
+      <footer className="border-t border-line px-4 py-3">
         <button
           type="button"
           onClick={() => {
             void deleteObject(db, object.id);
             select(null);
           }}
-          className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-ink-faint hover:bg-danger/10 hover:text-danger"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-ink-faint transition-colors hover:bg-danger/10 hover:text-danger"
         >
           <Trash size={13} /> Mettre à la corbeille
         </button>
@@ -94,7 +106,7 @@ function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | u
         }
       }}
       placeholder="Sans titre"
-      className="w-full resize-none bg-transparent px-4 pt-4 pb-2 text-[17px] leading-snug font-semibold placeholder:text-ink-faint focus:outline-none"
+      className="font-display w-full resize-none bg-transparent px-5 pt-3 pb-2 text-[21px] leading-tight font-semibold placeholder:text-ink-faint focus:outline-none"
     />
   );
 }
@@ -128,18 +140,18 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
   }, [relations, relationTypes, index, object.id]);
 
   return (
-    <section className="border-t border-line px-4 py-3" data-testid="relations">
-      <h3 className="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-ink-faint uppercase">
-        <LinkIcon size={12} /> Relations
-      </h3>
+    <section className="px-5 pt-1 pb-4" data-testid="relations">
+      <SectionTitle icon={<LinkIcon size={13} />}>Relations</SectionTitle>
       {groups.length === 0 && !adding && <p className="text-ink-faint">Aucune relation.</p>}
       {groups.map(([label, lines]) => (
         <div key={label} className="mb-2">
-          <p className="mb-1 text-ink-muted first-letter:uppercase">{label}</p>
+          <p className="mb-1 text-[12.5px] text-ink-faint first-letter:uppercase">{label}</p>
           <ul className="flex flex-col gap-0.5">
             {lines.map(({ relation, other }) => (
-              <li key={relation.id} className="group flex items-center gap-2 rounded px-1.5 py-1 hover:bg-surface-2">
-                <TypeIcon name={types.byId.get(other!.typeId)?.icon ?? 'box'} className="shrink-0 text-ink-faint" />
+              <li key={relation.id} className="group flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-white/[0.05]">
+                <span className="shrink-0" style={{ color: `var(--color-type-${types.byId.get(other!.typeId)?.key ?? 'file'})` }}>
+                  <TypeIcon name={types.byId.get(other!.typeId)?.icon ?? 'box'} />
+                </span>
                 <button type="button" onClick={() => select(other!.id)} className="truncate text-left hover:text-amber-strong">
                   {other!.title || 'Sans titre'}
                 </button>
@@ -172,7 +184,7 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="mt-1 inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-ink-faint hover:bg-surface-2 hover:text-ink-muted"
+          className="mt-1 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-ink-faint transition-colors hover:bg-white/[0.05] hover:text-amber-strong"
         >
           <Plus size={13} /> Ajouter une relation
         </button>
@@ -201,13 +213,13 @@ function RelationPicker({
   const matches = candidates.filter((o) => o.title.toLocaleLowerCase('fr').includes(needle)).slice(0, 8);
 
   return (
-    <div className="mt-2 rounded-md border border-line-strong bg-surface-2 p-2">
+    <div className="glass-strong mt-2 animate-pop rounded-xl p-2">
       <div className="flex gap-2">
         <select
           aria-label="Type de relation"
           value={typeId}
           onChange={(e) => setTypeId(e.target.value)}
-          className="h-7 rounded border border-line bg-surface-3 px-1.5"
+          className="h-8 rounded-lg bg-black/30 px-2 ring-1 ring-white/10 ring-inset"
         >
           {relationTypes.map((r) => (
             <option key={r.id} value={r.id}>
@@ -222,7 +234,7 @@ function RelationPicker({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => e.key === 'Escape' && onCancel()}
-          className="h-7 min-w-0 flex-1 rounded border border-line bg-surface-3 px-2 focus:outline-none"
+          className="h-8 min-w-0 flex-1 rounded-lg bg-black/30 px-2.5 ring-1 ring-white/10 ring-inset placeholder:text-ink-faint focus:ring-amber/40 focus:outline-none"
         />
       </div>
       <ul className="mt-1.5 max-h-48 overflow-y-auto">
@@ -231,7 +243,7 @@ function RelationPicker({
             <button
               type="button"
               onClick={() => onPick(typeId, o.id)}
-              className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-surface-3"
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.07]"
             >
               <TypeIcon name={types.byId.get(o.typeId)?.icon ?? 'box'} className="shrink-0 text-ink-faint" />
               <span className="truncate">{o.title || 'Sans titre'}</span>
@@ -284,13 +296,12 @@ function ago(iso: string): string {
 function ActivitySection({ objectId, type }: { objectId: string; type: ObjectType | undefined }) {
   const entries = useActivity(objectId);
   return (
-    <section className="border-t border-line px-4 py-3" data-testid="activity">
-      <h3 className="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-ink-faint uppercase">
-        <Clock size={12} /> Historique
-      </h3>
-      <ol className="flex flex-col gap-1.5">
+    <section className="px-5 pt-1 pb-4" data-testid="activity">
+      <SectionTitle icon={<Clock size={13} />}>Historique</SectionTitle>
+      <ol className="relative flex flex-col gap-2 border-l border-line pl-3.5">
         {entries.map((e) => (
-          <li key={e.id} className="grid grid-cols-[1fr_auto] gap-2 text-[12px]">
+          <li key={e.id} className="relative grid grid-cols-[1fr_auto] gap-2 text-[12.5px]">
+            <span className="absolute top-1.5 -left-[18px] size-[7px] rounded-full bg-amber/70 ring-2 ring-[#1d140c]" aria-hidden />
             <span className="text-ink-muted">{describe(e, type)}</span>
             <time dateTime={e.at} className="text-ink-faint">
               {ago(e.at)}

@@ -19,8 +19,9 @@ test('Home opens on the global graph, with one zone per alvéole', async ({ page
 test('clicking a graph node opens its context', async ({ page }) => {
   await page.goto('/');
   const node = page.getByTestId('graph-node').filter({ hasText: 'Spécification v2' });
-  await expect(node).toBeVisible();
-  await page.waitForTimeout(2500); // let the layout settle
+  await expect(page.locator('[data-testid="graph-view"][data-settled="true"]')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(900); // the fit animation
+  await expect(node).toBeInViewport();
   await node.click({ force: true });
   await expect(page.getByTestId('context-panel')).toContainText('Spécification v2');
   await expect(page.getByTestId('relations')).toContainText('documente');
@@ -30,7 +31,7 @@ test('the canvas shows every object, and a moved card stays where it was put', a
   await openView(page, 'Alvéa', 'Canvas');
   const cards = page.getByTestId('canvas-card');
   await expect(cards).toHaveCount(21);
-  await page.waitForTimeout(800);
+  await expect(page.locator('[data-testid="canvas-view"][data-ready="true"]')).toBeVisible();
 
   const card = cards.filter({ hasText: 'Stack v1' });
   const before = (await card.boundingBox())!;
@@ -46,10 +47,11 @@ test('the canvas shows every object, and a moved card stays where it was put', a
   const anchor = page.getByTestId('canvas-card').filter({ hasText: 'Spécification v2' });
   // Measured in card widths, so a different zoom after reload doesn't matter.
   const offsetBefore = (moved.x - (await anchor.boundingBox())!.x) / moved.width;
+  await page.waitForTimeout(500); // the position is written asynchronously to the local database
   await page.reload();
   const again = page.getByTestId('canvas-card').filter({ hasText: 'Stack v1' });
   await expect(again).toBeVisible();
-  await page.waitForTimeout(500);
+  await expect(page.locator('[data-testid="canvas-view"][data-ready="true"]')).toBeVisible();
   const after = (await again.boundingBox())!;
   const offsetAfter = (after.x - (await anchor.boundingBox())!.x) / after.width;
   expect(Math.abs(offsetAfter - offsetBefore)).toBeLessThan(0.1);
@@ -58,7 +60,7 @@ test('the canvas shows every object, and a moved card stays where it was put', a
 test('connecting two cards creates a relation, visible in the graph and the context panel', async ({ page }) => {
   await openView(page, 'Alvéa', 'Canvas');
   await expect(page.getByTestId('canvas-card')).toHaveCount(21);
-  await page.waitForTimeout(800);
+  await expect(page.locator('[data-testid="canvas-view"][data-ready="true"]')).toBeVisible();
 
   const from = page.getByTestId('canvas-card').filter({ hasText: 'Fichiers et 3D' });
   const to = page.getByTestId('canvas-card').filter({ hasText: 'Mode Création UI' });

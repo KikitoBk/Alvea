@@ -36,7 +36,9 @@ export function PropertyEditor({
         <input
           type="date"
           aria-label={def.label}
-          className="h-7 w-full min-w-0 rounded bg-transparent px-1.5 text-ink-muted hover:bg-surface-3 focus:bg-surface-3 focus:outline-none"
+          // An empty date shows nothing until hovered or focused, instead of "mm/dd/yyyy" on every row.
+          data-empty={typeof value !== 'string' || value === ''}
+          className="h-7 w-full min-w-0 rounded-lg bg-transparent px-1.5 text-ink-muted transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08] focus:outline-none data-[empty=true]:text-transparent data-[empty=true]:hover:text-ink-faint data-[empty=true]:focus:text-ink-muted"
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value || null)}
         />
@@ -114,7 +116,7 @@ export function TextInput({
           e.currentTarget.blur();
         }
       }}
-      className={`h-7 w-full min-w-0 rounded bg-transparent px-1.5 placeholder:text-ink-faint hover:bg-surface-3 focus:bg-surface-3 focus:outline-none ${className}`}
+      className={`h-7 w-full min-w-0 rounded-lg bg-transparent px-1.5 transition-colors placeholder:text-ink-faint hover:bg-white/[0.06] focus:bg-white/[0.08] focus:ring-1 focus:ring-amber/30 focus:outline-none ${className}`}
     />
   );
 }
@@ -152,14 +154,14 @@ function SelectMenu({
           e.stopPropagation();
           setOpen((o) => !o);
         }}
-        className="flex h-7 w-full items-center rounded px-1.5 hover:bg-surface-3"
+        className="flex h-7 w-full items-center rounded-lg px-1 transition-colors hover:bg-white/[0.06]"
       >
         {current ? <Badge tone={current.tone}>{current.label}</Badge> : <span className="text-ink-faint">—</span>}
       </button>
       {open && (
         <ul
           role="listbox"
-          className="absolute top-8 left-0 z-30 min-w-40 animate-fade-in rounded-md border border-line-strong bg-surface-2 p-1 shadow-lg shadow-black/40"
+          className="glass-strong absolute top-8 left-0 z-30 min-w-44 animate-pop rounded-xl p-1.5"
         >
           {def.options?.map((o) => (
             <li key={o.value}>
@@ -167,7 +169,7 @@ function SelectMenu({
                 type="button"
                 role="option"
                 aria-selected={o.value === value}
-                className={`flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-surface-3 ${o.value === value ? 'bg-surface-3' : ''}`}
+                className={`flex w-full items-center rounded-lg px-2 py-1.5 text-left hover:bg-white/[0.07] ${o.value === value ? 'bg-white/[0.07]' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onChange(o.value);
@@ -182,7 +184,7 @@ function SelectMenu({
             <li className="mt-1 border-t border-line pt-1">
               <button
                 type="button"
-                className="w-full rounded px-2 py-1.5 text-left text-ink-muted hover:bg-surface-3"
+                className="w-full rounded-lg px-2 py-1.5 text-left text-ink-muted hover:bg-white/[0.07]"
                 onClick={(e) => {
                   e.stopPropagation();
                   onChange(null);

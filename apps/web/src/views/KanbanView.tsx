@@ -13,6 +13,7 @@ import {
 import { findOption, groupBySelect, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { CalendarDays, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Badge, TypeIcon } from '../components/ui';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { patchObject } from '../data/repo';
@@ -79,9 +80,14 @@ export function KanbanView({
           />
         ))}
       </div>
-      <DragOverlay dropAnimation={{ duration: 140 }}>
-        {dragged && <Card object={dragged} types={types} spaces={spaces} showSpace={showSpace} overlay />}
-      </DragOverlay>
+      {/* Portalled to <body>: the glass panels use backdrop-filter, which would
+          otherwise become the containing block of this fixed overlay and offset it. */}
+      {createPortal(
+        <DragOverlay dropAnimation={{ duration: 140 }}>
+          {dragged && <Card object={dragged} types={types} spaces={spaces} showSpace={showSpace} overlay />}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   );
 }
@@ -107,20 +113,22 @@ function Column({
       ref={setNodeRef}
       data-testid="kanban-column"
       data-value={group.value ?? ''}
-      className={`flex w-72 shrink-0 flex-col rounded-lg border transition-colors ${isOver ? 'border-amber/60 bg-amber-soft' : 'border-line bg-surface'}`}
+      className={`flex w-[290px] shrink-0 flex-col rounded-2xl ring-1 transition-colors ring-inset ${
+        isOver ? 'bg-amber/[0.09] ring-amber/40' : 'bg-black/[0.16] ring-white/[0.05]'
+      }`}
     >
-      <header className="flex items-center justify-between px-3 py-2.5">
+      <header className="flex items-center justify-between px-3.5 pt-3 pb-2.5">
         {group.option ? <Badge tone={group.option.tone}>{group.option.label}</Badge> : <Badge>Sans {def.label.toLowerCase()}</Badge>}
-        <span className="font-mono text-[11px] text-ink-faint">{group.objects.length}</span>
+        <span className="text-[12px] text-ink-faint tabular-nums">{group.objects.length}</span>
       </header>
-      <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+      <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pb-2.5">
         {group.objects.map((o) => (
           <DraggableCard key={o.id} object={o} types={types} spaces={spaces} showSpace={showSpace} />
         ))}
         <button
           type="button"
           onClick={onCreate}
-          className="flex items-center gap-1.5 rounded px-2 py-1.5 text-left text-ink-faint hover:bg-surface-2 hover:text-ink-muted"
+          className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-left text-ink-faint transition-colors hover:bg-white/[0.05] hover:text-ink-muted"
         >
           <Plus size={13} /> Ajouter
         </button>
@@ -162,16 +170,18 @@ function Card({
     <article
       data-testid="kanban-card"
       onClick={() => select(object.id)}
-      className={`cursor-grab rounded-md border bg-surface-2 p-2.5 active:cursor-grabbing ${
-        selected ? 'border-amber' : 'border-line hover:border-line-strong'
-      } ${overlay ? 'rotate-1 shadow-xl shadow-black/50' : ''}`}
+      className={`glass-lite cursor-grab rounded-xl p-3 transition-[border-color,box-shadow] active:cursor-grabbing ${
+        selected ? '!border-amber/70 shadow-[0_0_0_1px_rgb(255_181_71/0.35),0_0_24px_-6px_rgb(255_170_55/0.55)]' : 'hover:!border-white/20'
+      } ${overlay ? 'rotate-2 shadow-2xl' : ''}`}
     >
       <div className="flex items-start gap-2">
-        <TypeIcon name={type?.icon ?? 'box'} className="mt-0.5 shrink-0 text-ink-faint" />
+        <span className="mt-0.5 shrink-0" style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}>
+          <TypeIcon name={type?.icon ?? 'box'} />
+        </span>
         <p className="leading-snug font-medium">{object.title || <span className="text-ink-faint">Sans titre</span>}</p>
       </div>
       {(priority || due || showSpace) && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-5.5 text-[11.5px] text-ink-muted">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-5.5 text-[12px] text-ink-muted">
           {priority && <Badge tone={priority.tone}>{priority.label}</Badge>}
           {due && (
             <span className="inline-flex items-center gap-1">

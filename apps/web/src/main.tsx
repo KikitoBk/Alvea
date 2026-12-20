@@ -1,4 +1,5 @@
-import '@fontsource-variable/inter';
+import '@fontsource-variable/instrument-sans';
+import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource-variable/jetbrains-mono';
 import '@xyflow/react/style.css';
 import './styles.css';

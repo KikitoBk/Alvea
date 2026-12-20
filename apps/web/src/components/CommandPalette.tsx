@@ -63,18 +63,18 @@ export function CommandPalette({
       onOpenChange={setOpen}
       label="Palette de commandes"
       filter={filter}
-      className="overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl shadow-black/60"
+      className="glass-strong animate-pop overflow-hidden rounded-2xl"
     >
-      <div className="flex items-center gap-2 border-b border-line px-3">
-        <Search size={15} className="text-ink-faint" />
+      <div className="flex items-center gap-2.5 border-b border-line px-4">
+        <Search size={17} className="text-amber" />
         <Command.Input
           autoFocus
           placeholder="Chercher un objet, une alvéole, une action…"
-          className="h-11 flex-1 bg-transparent text-[14px] placeholder:text-ink-faint focus:outline-none"
+          className="h-14 flex-1 bg-transparent text-[16px] placeholder:text-ink-faint focus:outline-none"
         />
         <Kbd>Échap</Kbd>
       </div>
-      <Command.List className="max-h-[50vh] overflow-y-auto p-1.5">
+      <Command.List className="max-h-[52vh] overflow-y-auto p-2">
         <Command.Empty className="px-3 py-6 text-center text-ink-faint">Aucun résultat.</Command.Empty>
 
         <Command.Group heading="Actions">
@@ -122,10 +122,12 @@ export function CommandPalette({
                   })
                 }
               >
-                <TypeIcon name={type?.icon ?? 'box'} className="shrink-0 text-ink-faint" />
+                <span className="shrink-0" style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}>
+                  <TypeIcon name={type?.icon ?? 'box'} />
+                </span>
                 <span className="truncate">{o.title || 'Sans titre'}</span>
                 <span data-hint className="ml-auto shrink-0 text-[11.5px] text-ink-faint opacity-70">
-                  {type?.name} · {space?.name}
+                  {type?.name}, {space?.name}
                 </span>
               </Item>
             );
@@ -138,7 +140,7 @@ export function CommandPalette({
 
 function Item({ value, onSelect, children }: { value: string; onSelect: () => void; children: React.ReactNode }) {
   return (
-    <Command.Item value={value} onSelect={onSelect} className="flex cursor-default items-center gap-2.5 rounded-md px-3 py-2">
+    <Command.Item value={value} onSelect={onSelect} className="flex cursor-default items-center gap-2.5 rounded-xl px-3 py-2.5">
       {children}
     </Command.Item>
   );

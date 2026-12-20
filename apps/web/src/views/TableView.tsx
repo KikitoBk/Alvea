@@ -35,13 +35,13 @@ export function TableView({
   return (
     <div className="h-full overflow-auto">
       <table className="w-full min-w-[720px] border-separate border-spacing-0" data-testid="table-view">
-        <thead className="sticky top-0 z-10 bg-bg">
-          <tr className="text-left text-[11.5px] text-ink-faint">
-            <th className="w-[38%] border-b border-line px-4 py-2 font-medium">Titre</th>
-            {showType && <th className="border-b border-line px-2 py-2 font-medium">Type</th>}
-            {showSpace && <th className="border-b border-line px-2 py-2 font-medium">Alvéole</th>}
+        <thead className="sticky top-0 z-10 backdrop-blur-xl">
+          <tr className="text-left text-[12px] text-ink-faint">
+            <th className="w-[38%] border-b border-line px-5 py-3 font-medium">Titre</th>
+            {showType && <th className="border-b border-line px-2 py-3 font-medium">Type</th>}
+            {showSpace && <th className="border-b border-line px-2 py-3 font-medium">Alvéole</th>}
             {columns.map((c) => (
-              <th key={c.key} className="border-b border-line px-2 py-2 font-medium">
+              <th key={c.key} className="border-b border-line px-2 py-3 font-medium">
                 {c.label}
               </th>
             ))}
@@ -56,13 +56,15 @@ export function TableView({
                 key={o.id}
                 data-testid="table-row"
                 onClick={() => select(o.id)}
-                className={`group cursor-default ${selected ? 'bg-surface-2' : 'hover:bg-surface'}`}
+                className={`group cursor-default transition-colors ${selected ? 'bg-amber/[0.07]' : 'hover:bg-white/[0.035]'}`}
               >
                 <td
-                  className={`border-b border-line py-0.5 pr-2 pl-3 ${selected ? 'shadow-[inset_2px_0_0_var(--color-amber)]' : ''}`}
+                  className={`border-b border-line py-1 pr-2 pl-4 ${selected ? 'shadow-[inset_2px_0_0_var(--color-amber)]' : ''}`}
                 >
                   <div className="flex items-center gap-2">
-                    <TypeIcon name={type?.icon ?? 'box'} className="shrink-0 text-ink-faint" />
+                    <span style={{ color: `var(--color-type-${type?.key ?? 'file'})` }} className="shrink-0 opacity-80">
+                      <TypeIcon name={type?.icon ?? 'box'} />
+                    </span>
                     <TextInput
                       label="Titre"
                       value={o.title}
@@ -91,11 +93,11 @@ export function TableView({
       <button
         type="button"
         onClick={onCreate}
-        className="flex w-full items-center gap-2 px-4 py-2 text-left text-ink-faint hover:bg-surface hover:text-ink-muted"
+        className="flex w-full items-center gap-2 px-5 py-3 text-left text-ink-faint transition-colors hover:bg-white/[0.035] hover:text-ink-muted"
       >
         <Plus size={14} /> Nouvelle ligne
       </button>
-      {rows.length === 0 && <p className="px-4 py-6 text-ink-faint">Aucun objet dans cette vue.</p>}
+      {rows.length === 0 && <p className="px-5 py-6 text-ink-faint">Rien ici pour l'instant. Créez une ligne pour commencer.</p>}
     </div>
   );
 }

@@ -46,7 +46,7 @@ test('dragging a card changes its status in the table', async ({ page }) => {
   await page.mouse.move(from.x + 20, from.y + 10);
   await page.mouse.down();
   await page.mouse.move(from.x + 40, from.y + 20, { steps: 4 });
-  await page.mouse.move(to.x + to.width / 2, to.y + 80, { steps: 12 });
+  await page.mouse.move(to.x + 60, to.y + 80, { steps: 12 }); // left part: the column may be partly scrolled out
   await page.mouse.up();
   await expect(target.getByTestId('kanban-card').filter({ hasText: 'Fichiers et 3D' })).toBeVisible();
 

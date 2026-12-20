@@ -87,6 +87,14 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
   const { screenToFlowPosition, fitView, getNodes } = useReactFlow<CardNode, RelationEdge>();
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CardNode>([]);
+  /** True once every card has a saved position and the view has been fitted. */
+  const [ready, setReady] = useState(false);
+  const hasLayouts = layouts !== null && layouts.size > 0;
+  useEffect(() => {
+    if (!hasLayouts && rows.length > 0) return;
+    const t = setTimeout(() => setReady(true), 700); // after the fit animation
+    return () => clearTimeout(t);
+  }, [hasLayouts, rows.length]);
   const [pending, setPending] = useState<{ source: Id; target: Id; x: number; y: number } | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
   const wrapper = useRef<HTMLDivElement>(null);
@@ -183,6 +191,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
       ref={wrapper}
       className="relative h-full"
       data-testid="canvas-view"
+      data-ready={ready}
       onPointerMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).classList.contains('react-flow__pane')) void createAt(e.clientX, e.clientY);
@@ -216,15 +225,16 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
         <MiniMap pannable zoomable nodeColor={(n) => `var(--color-type-${(n.data as CardData).type?.key ?? 'file'})`} nodeBorderRadius={6} />
         <Controls showInteractive={false} />
         <Panel position="top-left">
-          <p className="rounded-md border border-line bg-surface/90 px-2.5 py-1.5 text-[11.5px] text-ink-faint backdrop-blur">
-            Double-clic : nouvelle tâche · Glisser d'un point à une carte : relier · Suppr : retirer un lien
+          <p className="glass-strong flex gap-4 rounded-xl px-3 py-2 text-[12px] text-ink-faint">
+            <span>Double-clic pour créer une tâche</span>
+            <span>Glisser d'une carte à l'autre pour les relier</span>
           </p>
         </Panel>
         <Panel position="top-right">
           <button
             type="button"
             onClick={() => void fitView({ padding: 0.2, duration: 400, maxZoom: 1 })}
-            className="rounded-md border border-line bg-surface/90 px-2.5 py-1.5 text-[12px] text-ink-muted backdrop-blur hover:text-ink"
+            className="glass-strong rounded-xl px-3 py-2 text-[12px] font-medium text-ink-muted transition-colors hover:text-ink"
           >
             Tout afficher
           </button>
@@ -271,18 +281,18 @@ function RelationMenu({
       <div
         role="menu"
         aria-label="Type de relation"
-        className="absolute w-48 animate-fade-in rounded-md border border-line-strong bg-surface-2 p-1 shadow-xl shadow-black/50"
+        className="glass-strong absolute w-52 animate-pop rounded-xl p-1.5"
         style={{ left: x + 8, top: y + 8 }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <p className="px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide text-ink-faint uppercase">Relier par…</p>
+        <p className="px-2 pt-1 pb-1.5 text-[12px] font-semibold text-ink-faint">Type de relation</p>
         {types.map((t) => (
           <button
             key={t.id}
             type="button"
             role="menuitem"
             onClick={() => onPick(t.id)}
-            className="block w-full rounded px-2 py-1.5 text-left first-letter:uppercase hover:bg-surface-3"
+            className="block w-full rounded-lg px-2 py-1.5 text-left first-letter:uppercase hover:bg-white/[0.08]"
           >
             {t.label}
           </button>
@@ -305,21 +315,27 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
   return (
     <div
       data-testid="canvas-card"
-      className={`alv-card relative rounded-lg border bg-surface-2 shadow-lg shadow-black/30 transition-colors ${
-        isOpen || selected ? 'border-amber' : 'border-line hover:border-line-strong'
+      className={`alv-card glass-lite relative rounded-2xl transition-[border-color,box-shadow] ${
+        isOpen || selected
+          ? '!border-amber/70 shadow-[0_0_0_1px_rgb(255_181_71/0.3),0_0_34px_-6px_rgb(255_170_55/0.55)]'
+          : 'hover:!border-white/20'
       }`}
       style={{ width: CARD_WIDTH }}
     >
-      <span className="absolute inset-y-2 left-0 w-[3px] rounded-r" style={{ background: color }} aria-hidden />
+      <span
+        className="absolute inset-y-3 left-0 w-[3px] rounded-r"
+        style={{ background: color, boxShadow: `0 0 10px ${color}` }}
+        aria-hidden
+      />
       <Handle type="target" position={Position.Left} />
       <Handle type="source" position={Position.Right} />
-      <div className="px-3.5 pt-2.5 pb-3">
-        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-ink-faint">
+      <div className="px-4 pt-3 pb-3.5">
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] text-ink-faint">
           <span style={{ color }}>
             <TypeIcon name={type?.icon ?? 'box'} size={12} />
           </span>
           {type?.name}
-          {data.spaceName && <span>· {data.spaceName}</span>}
+          {data.spaceName && <span className="text-ink-faint/70">dans {data.spaceName}</span>}
           {status && (
             <span className="ml-auto">
               <Badge tone={status.tone}>{status.label}</Badge>
@@ -399,7 +415,7 @@ function RelationEdgeView({ id, source, target, markerEnd, selected, data }: Edg
       {lit && data?.label && (
         <EdgeLabelRenderer>
           <span
-            className="nodrag nopan pointer-events-none absolute rounded border border-amber/50 bg-bg px-1.5 py-0.5 text-[10.5px] text-amber-strong"
+            className="nodrag nopan pointer-events-none absolute rounded-full bg-[#2b1a0c]/90 px-2 py-0.5 text-[11px] text-amber-strong ring-1 ring-amber/40"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {data.label}

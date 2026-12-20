@@ -89,6 +89,8 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
 
   const [groupBy, setGroupBy] = useState<GroupBy>(showSpace ? 'space' : 'type');
   const [hovered, setHovered] = useState<Id | null>(null);
+  /** True once the layout has stopped moving (exposed for tests and future "settled" UI). */
+  const [settled, setSettled] = useState(false);
   const [nodes, setNodes, onNodesChange] = useNodesState<GraphNode>([]);
 
   const positions = useRef(new Map<Id, { x: number; y: number }>());
@@ -189,6 +191,8 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
     simulation.current?.stop();
     const sim = createSimulation([...next.values()], graph.edges, groupBy !== 'none');
     let ticks = 0;
+    setSettled(false);
+    sim.on('end', () => setSettled(true));
     sim.on('tick', () => {
       for (const n of next.values()) positions.current.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
       render();
@@ -235,7 +239,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
 
   return (
     <Focus.Provider value={focus}>
-      <div className="h-full" data-testid="graph-view">
+      <div className="h-full" data-testid="graph-view" data-settled={settled}>
         <ReactFlow<GraphNode, RelationEdge>
           nodes={nodes}
           edges={edges}
@@ -271,11 +275,11 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
           }}
           onPaneClick={() => select(null)}
         >
-          <Background variant={BackgroundVariant.Dots} gap={26} size={1.1} />
+          <Background variant={BackgroundVariant.Dots} gap={28} size={1} />
           <Controls showInteractive={false} position="bottom-right" />
           <Panel position="top-right">
-            <div className="flex items-center gap-1 rounded-lg border border-line bg-surface/90 p-1 backdrop-blur">
-              <span className="px-2 text-[11.5px] text-ink-faint">Regrouper</span>
+            <div className="glass-strong flex items-center gap-1 rounded-xl p-1">
+              <span className="px-2 text-[12px] text-ink-faint">Regrouper</span>
               {(
                 [
                   ['space', 'par alvéole'],
@@ -288,7 +292,9 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
                   type="button"
                   aria-pressed={groupBy === value}
                   onClick={() => regroup(value)}
-                  className={`rounded-md px-2 py-1 ${groupBy === value ? 'bg-surface-3 text-ink' : 'text-ink-muted hover:text-ink'}`}
+                  className={`rounded-lg px-2.5 py-1 transition-colors ${
+                    groupBy === value ? 'bg-amber/15 text-wax ring-1 ring-amber/30 ring-inset' : 'text-ink-muted hover:text-ink'
+                  }`}
                 >
                   {label}
                 </button>
@@ -298,20 +304,20 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
                 aria-label="Recentrer"
                 title="Recentrer"
                 onClick={() => void fitView({ padding: 0.15, duration: 500 })}
-                className="ml-1 rounded-md p-1.5 text-ink-muted hover:bg-surface-3 hover:text-ink"
+                className="ml-1 rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-white/[0.08] hover:text-ink"
               >
                 <Crosshair size={14} />
               </button>
             </div>
           </Panel>
           <Panel position="bottom-left">
-            <ul className="flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-line bg-surface/90 px-3 py-2 backdrop-blur" aria-label="Légende">
+            <ul className="glass-strong flex flex-wrap gap-x-3.5 gap-y-1 rounded-xl px-3.5 py-2" aria-label="Légende">
               {legend.map(({ type, count }) => (
-                <li key={type?.id ?? '?'} className="flex items-center gap-1.5 text-[11.5px] text-ink-muted">
+                <li key={type?.id ?? '?'} className="flex items-center gap-1.5 text-[12px] text-ink-muted">
                   <svg viewBox="0 0 12 12" className="size-2.5" aria-hidden>
                     <polygon points={hexPoints(12, 0.5)} fill={typeColor(type?.key)} />
                   </svg>
-                  {type?.pluralName ?? '?'} <span className="font-mono text-ink-faint">{count}</span>
+                  {type?.pluralName ?? '?'} <span className="text-ink-faint tabular-nums">{count}</span>
                 </li>
               ))}
             </ul>
@@ -339,17 +345,38 @@ function ObjectNodeView({ id, data }: NodeProps<ObjectNode>) {
       <svg
         viewBox={`0 0 ${size} ${size}`}
         className="absolute inset-0 size-full overflow-visible"
-        style={selected ? { filter: 'drop-shadow(0 0 10px rgb(240 167 58 / 0.55))' } : undefined}
+        // A CSS filter on every node would be recomputed on every tick: only the selected one glows.
+        style={selected ? { filter: 'drop-shadow(0 0 14px rgb(255 170 55 / 0.7))' } : undefined}
         aria-hidden
       >
+        <defs>
+          {/* Glass body: the type colour pooled at the bottom, light at the top. */}
+          <linearGradient id={`g-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#3a281a" stopOpacity={0.92} />
+            <stop offset="1" stopColor="#1a110a" stopOpacity={0.95} />
+          </linearGradient>
+          <radialGradient id={`c-${id}`} cx="0.5" cy="0.95" r="0.75">
+            <stop offset="0" stopColor={data.color} stopOpacity={0.45} />
+            <stop offset="1" stopColor={data.color} stopOpacity={0} />
+          </radialGradient>
+          <linearGradient id={`s-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fff3df" stopOpacity={0.5} />
+            <stop offset="0.45" stopColor="#fff3df" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        {/* Cheap contact shadow: the same hexagon, darker, nudged down. */}
+        <polygon points={hexPoints(size, 1.5)} fill="#000" fillOpacity={0.35} transform="translate(0 4)" />
+        <polygon points={hexPoints(size, 1.5)} fill={`url(#g-${id})`} />
+        <polygon points={hexPoints(size, 1.5)} fill={`url(#c-${id})`} />
+        <polygon points={hexPoints(size, 3)} fill="none" stroke={`url(#s-${id})`} strokeWidth={1.2} strokeLinejoin="round" />
         <polygon
           points={hexPoints(size, 1.5)}
-          fill="var(--color-surface-2)"
+          fill="none"
           stroke={selected ? 'var(--color-amber)' : data.color}
-          strokeWidth={selected ? 2.5 : 1.5}
+          strokeOpacity={selected ? 1 : 0.75}
+          strokeWidth={selected ? 2.25 : 1.35}
           strokeLinejoin="round"
         />
-        <polygon points={hexPoints(size, size * 0.16)} fill={data.color} fillOpacity={0.12} />
       </svg>
       <span className="absolute inset-0 flex items-center justify-center" style={{ color: data.color }}>
         <TypeIcon name={data.icon} size={Math.round(data.radius * 0.62)} />
@@ -362,8 +389,8 @@ function ObjectNodeView({ id, data }: NodeProps<ObjectNode>) {
         />
       )}
       <span
-        className={`pointer-events-none absolute top-full left-1/2 mt-1.5 line-clamp-2 w-40 -translate-x-1/2 text-center text-[11.5px] leading-tight ${
-          selected ? 'font-medium text-ink' : 'text-ink-muted'
+        className={`pointer-events-none absolute top-full left-1/2 mt-1.5 line-clamp-2 w-40 -translate-x-1/2 text-center text-[11.5px] leading-tight [text-shadow:0_1px_6px_rgb(13_9_6/0.95)] ${
+          selected ? 'font-semibold text-wax' : 'text-ink-muted'
         }`}
       >
         {data.object.title || 'Sans titre'}
@@ -382,16 +409,15 @@ function ZoneNodeView({ data }: NodeProps<ZoneNode>) {
         <polygon
           points={hexPoints(data.size, 2)}
           fill={data.color}
-          fillOpacity={0.035}
+          fillOpacity={0.045}
           stroke={data.color}
-          strokeOpacity={0.35}
+          strokeOpacity={0.4}
           strokeWidth={1.25}
-          strokeDasharray="6 6"
           strokeLinejoin="round"
         />
       </svg>
       <span
-        className="absolute left-1/2 -translate-x-1/2 text-[12px] font-semibold tracking-wide whitespace-nowrap uppercase"
+        className="font-display absolute left-1/2 -translate-x-1/2 text-[16px] font-semibold whitespace-nowrap"
         style={{ bottom: '100%', marginBottom: 6, color: data.color }}
       >
         {data.label}
@@ -418,7 +444,7 @@ function RelationEdgeView({ source, target, sourceX, sourceY, targetX, targetY, 
       {lit && data?.label && (
         <EdgeLabelRenderer>
           <span
-            className="pointer-events-none absolute rounded border border-amber/40 bg-surface px-1.5 py-0.5 text-[10.5px] text-amber-strong"
+            className="pointer-events-none absolute rounded-full bg-[#2b1a0c]/90 px-2 py-0.5 text-[11px] text-amber-strong ring-1 ring-amber/40"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {data.label}

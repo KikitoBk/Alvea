@@ -2,7 +2,7 @@ import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import type { PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
 import { Columns3, LayoutGrid, Network, Plus, Table2, Frame } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CommandPalette } from './components/CommandPalette';
 import { ContextPanel } from './components/ContextPanel';
 import { Sidebar } from './components/Sidebar';
@@ -44,11 +44,14 @@ export function App() {
 
 function Splash({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 text-ink-muted">
-      <Hexagon size={40} accent>
-        ◆
-      </Hexagon>
-      {children}
+    <div className="relative h-full">
+      <Ambient />
+      <div className="relative z-10 flex h-full flex-col items-center justify-center gap-4 text-ink-muted">
+        <Hexagon size={48} accent>
+          <span className="text-[18px]">A</span>
+        </Hexagon>
+        {children}
+      </div>
     </div>
   );
 }
@@ -98,68 +101,111 @@ function Workspace() {
   };
 
   return (
-    <div className="flex h-full">
-      <Sidebar spaces={spaces} />
+    <div className="relative h-full">
+      <Ambient />
+      <div className="relative z-10 flex h-full gap-2.5 p-2.5">
+        <Sidebar spaces={spaces} />
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-line px-4 pt-3">
-          <div className="flex items-center gap-2 pb-2.5">
-            <Hexagon size={22} active>
-              {space ? space.icon : '◆'}
-            </Hexagon>
-            <h1 className="text-[15px] font-semibold">{space ? space.name : 'Accueil'}</h1>
-          </div>
+        <main className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <header className="glass flex items-center gap-3 rounded-[22px] py-2.5 pr-3 pl-5 md:gap-5">
+            <div className="flex shrink-0 items-baseline gap-3 max-sm:hidden">
+              <h1 className="font-display max-w-[16rem] truncate text-[22px] leading-tight font-semibold">{space ? space.name : 'Accueil'}</h1>
+              <span className="hidden shrink-0 text-[12.5px] text-ink-faint tabular-nums md:inline">
+                {objects.length} objet{objects.length > 1 ? 's' : ''}
+              </span>
+            </div>
 
-          <nav className="ml-4 flex items-end gap-1 self-end" aria-label="Vues">
-            {views.map((v) => {
-              const Icon = RENDERER_ICONS[v.renderer] ?? LayoutGrid;
-              const active = v.id === view?.id;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => openView(currentSpaceId, v.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`-mb-px flex items-center gap-1.5 border-b-2 px-2.5 pb-2.5 ${
-                    active ? 'border-amber text-ink' : 'border-transparent text-ink-faint hover:text-ink-muted'
-                  }`}
-                >
-                  <Icon size={13} /> {v.name}
-                </button>
-              );
-            })}
-          </nav>
+            <ViewSwitcher views={views} activeId={view?.id} onOpen={(id) => openView(currentSpaceId, id)} />
 
-          <button
-            type="button"
-            onClick={() => create()}
-            className="mb-2.5 ml-auto inline-flex items-center gap-1.5 rounded-md bg-amber px-2.5 py-1.5 font-medium text-bg hover:bg-amber-strong"
-          >
-            <Plus size={14} /> Nouvelle tâche
-          </button>
-        </header>
+            <button
+              type="button"
+              onClick={() => create()}
+              aria-label="Nouvelle tâche"
+              className="btn-amber ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 font-semibold"
+            >
+              <Plus size={15} strokeWidth={2.25} /> <span className="hidden sm:inline">Nouvelle tâche</span>
+            </button>
+          </header>
 
-        <div className="flex min-h-0 flex-1">
-          <div className="min-w-0 flex-1">
-            {viewProps ? (
-              view.renderer === 'kanban' ? (
-                <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
-              ) : view.renderer === 'canvas' ? (
-                <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
-              ) : view.renderer === 'graph' ? (
-                <GraphView key={view.id} {...viewProps} />
+          <div className="relative flex min-h-0 flex-1 gap-2.5">
+            <section className="glass relative min-w-0 flex-1 overflow-hidden rounded-[22px]">
+              {viewProps ? (
+                view.renderer === 'kanban' ? (
+                  <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
+                ) : view.renderer === 'canvas' ? (
+                  <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
+                ) : view.renderer === 'graph' ? (
+                  <GraphView key={view.id} {...viewProps} />
+                ) : (
+                  <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
+                )
               ) : (
-                <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
-              )
-            ) : (
-              <p className="p-6 text-ink-faint">Aucune vue dans cette alvéole.</p>
-            )}
+                <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
+              )}
+            </section>
+            <ContextPanel types={types} />
           </div>
-          <ContextPanel types={types} />
-        </div>
-      </main>
+        </main>
+      </div>
 
       <CommandPalette spaces={spaces} types={types} onCreateTask={() => create({}, 'task')} />
     </div>
+  );
+}
+
+/** The light field behind the glass: amber and copper glows, honeycomb lattice, grain. */
+function Ambient() {
+  return (
+    <div className="ambient" aria-hidden>
+      <div className="ambient__glow ambient__glow--amber" />
+      <div className="ambient__glow ambient__glow--copper" />
+      <div className="ambient__glow ambient__glow--wax" />
+      <div className="ambient__lattice" />
+      <div className="ambient__grain" />
+    </div>
+  );
+}
+
+/** Segmented control; the amber lens slides to the view you pick. */
+function ViewSwitcher({ views, activeId, onOpen }: { views: ViewDef[]; activeId: string | undefined; onOpen: (id: string) => void }) {
+  const refs = useRef(new Map<string, HTMLButtonElement>());
+  const [lens, setLens] = useState<{ left: number; width: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = activeId ? refs.current.get(activeId) : undefined;
+    setLens(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+  }, [activeId, views]);
+
+  return (
+    <nav className="relative flex min-w-0 items-center overflow-x-auto rounded-2xl bg-black/25 p-1 ring-1 ring-white/[0.06] ring-inset [scrollbar-width:none]" aria-label="Vues">
+      {lens && (
+        <span
+          aria-hidden
+          className="absolute top-1 bottom-1 rounded-xl bg-gradient-to-b from-amber/25 to-amber/10 shadow-[inset_0_1px_0_rgb(255_235_200/0.35),0_0_18px_-4px_rgb(255_170_55/0.6)] ring-1 ring-amber/35 transition-[left,width] duration-300 ease-[cubic-bezier(0.2,0.9,0.25,1)] ring-inset"
+          style={{ left: lens.left, width: lens.width }}
+        />
+      )}
+      {views.map((v) => {
+        const Icon = RENDERER_ICONS[v.renderer] ?? LayoutGrid;
+        const active = v.id === activeId;
+        return (
+          <button
+            key={v.id}
+            ref={(el) => {
+              if (el) refs.current.set(v.id, el);
+              else refs.current.delete(v.id);
+            }}
+            type="button"
+            onClick={() => onOpen(v.id)}
+            aria-current={active ? 'page' : undefined}
+            className={`relative flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium whitespace-nowrap transition-colors ${
+              active ? 'text-wax' : 'text-ink-faint hover:text-ink-muted'
+            }`}
+          >
+            <Icon size={14} /> {v.name}
+          </button>
+        );
+      })}
+    </nav>
   );
 }

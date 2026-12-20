@@ -17,6 +17,10 @@ Première tranche du noyau, qui tourne entièrement dans le navigateur, sans com
 
 Au premier lancement, l'app crée deux alvéoles (« Personnel » et « Alvéa ») avec la feuille de route de la spécification : projet, jalons, fonctionnalités, tâches, décision et document, tous reliés. L'Accueil s'ouvre sur le graphe global.
 
+## Apparence
+
+Interface « verre de résine ambrée » : panneaux translucides teintés miel au-dessus d'un champ de lumière ambre et cuivre, typographies Instrument Sans et Bricolage Grotesque. Les règles sont dans `CLAUDE.md` et `docs/decisions/0003-identite-verre-ambre.md`.
+
 ## Lancer
 
 ```bash

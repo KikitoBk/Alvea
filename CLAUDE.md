@@ -18,7 +18,13 @@ Avant d'ajouter une fonctionnalité : quelle donnée ? nouvel objet, relation ou
 - Code, identifiants et commentaires en anglais ; interface en français.
 - `packages/model` reste pur : pas de React, pas de stockage. Toute logique testable (filtres, tri, regroupement, patchs, validation) y va, avec ses tests.
 - Les colonnes JSON (`properties`, `query`, `config`…) ne sont lues et écrites que dans `rows.ts`, `repo.ts` et `seed.ts`.
-- Thème : jetons Tailwind définis dans `apps/web/src/styles.css` (`bg-surface`, `text-ink-muted`, `text-amber`…). L'ambre est un accent, jamais un fond de page. L'hexagone sert à la navigation et aux espaces, jamais autour des boutons.
+- Thème « verre de résine ambrée » (décision 0003), défini dans `apps/web/src/styles.css` :
+  - matières : `glass` (grands panneaux, avec flou), `glass-strong` (menus, dialogues, superpositions), `glass-lite` (éléments répétés comme les cartes : pas de flou, trop coûteux) ; `btn-amber` est le seul aplat de couleur (action principale) ;
+  - les jetons `surface*` et `line*` sont translucides : ils teintent ce qu'il y a derrière ;
+  - le champ de lumière (`.ambient`) est le seul élément spectaculaire : rien d'autre n'anime sans action de l'utilisateur ;
+  - rayons selon la hiérarchie : 22 px pour les panneaux, 12–16 px pour les contrôles et cartes, pleine pour les puces ;
+  - typo : Instrument Sans pour l'interface, Bricolage Grotesque (`font-display`) pour les titres ; pas de petites capitales, pas de métadonnées séparées par « · », pas de police à chasse fixe hors code ;
+  - l'hexagone sert à la navigation et aux espaces, jamais autour des boutons.
 
 ## Commandes
 

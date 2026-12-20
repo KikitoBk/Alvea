@@ -71,7 +71,7 @@ export function createSimulation(nodes: SimNode[], edges: GraphEdge[], grouped: 
     .force('collide', forceCollide<SimNode>((n) => n.radius + 44).strength(1).iterations(2))
     .force('x', forceX<SimNode>((n) => anchors.get(n.group)?.x ?? 0).strength(grouped ? 0.12 : 0.04))
     .force('y', forceY<SimNode>((n) => anchors.get(n.group)?.y ?? 0).strength(grouped ? 0.12 : 0.04))
-    .alphaDecay(0.03)
+    .alphaDecay(0.045)
     .velocityDecay(0.38);
 }
 
