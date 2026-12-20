@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function openView(page: Page, space: 'Alvéa' | null, view: string) {
   await page.goto('/');
-  if (space) await page.getByRole('button', { name: space }).filter({ hasText: 'groupe' }).click();
+  if (space) await page.getByRole('button', { name: space, exact: true }).click();
   await page.getByRole('button', { name: view, exact: true }).click();
 }
 

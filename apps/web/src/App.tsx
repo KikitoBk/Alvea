@@ -5,7 +5,8 @@ import { Columns3, LayoutGrid, Network, Plus, Table2, Frame } from 'lucide-react
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CommandPalette } from './components/CommandPalette';
 import { ContextPanel } from './components/ContextPanel';
-import { Sidebar } from './components/Sidebar';
+import { CombDock } from './components/CombDock';
+import { LiquidLens } from './components/LiquidLens';
 import { Hexagon } from './components/ui';
 import { openDatabase } from './data/db';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
@@ -100,54 +101,62 @@ function Workspace() {
     showSpace: currentSpaceId === null,
   };
 
+  const panelOpen = useUi((s) => s.selectedId !== null);
+  const spatial = view?.renderer === 'graph' || view?.renderer === 'canvas';
+
   return (
-    <div className="relative h-full">
+    <div className="relative h-full overflow-hidden">
       <Ambient />
-      <div className="relative z-10 flex h-full gap-2.5 p-2.5">
-        <Sidebar spaces={spaces} />
-
-        <main className="flex min-w-0 flex-1 flex-col gap-2.5">
-          <header className="glass flex items-center gap-3 rounded-[22px] py-2.5 pr-3 pl-5 md:gap-5">
-            <div className="flex shrink-0 items-baseline gap-3 max-sm:hidden">
-              <h1 className="font-display max-w-[16rem] truncate text-[22px] leading-tight font-semibold">{space ? space.name : 'Accueil'}</h1>
-              <span className="hidden shrink-0 text-[12.5px] text-ink-faint tabular-nums md:inline">
-                {objects.length} objet{objects.length > 1 ? 's' : ''}
-              </span>
-            </div>
-
-            <ViewSwitcher views={views} activeId={view?.id} onOpen={(id) => openView(currentSpaceId, id)} />
-
-            <button
-              type="button"
-              onClick={() => create()}
-              aria-label="Nouvelle tâche"
-              className="btn-amber ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 font-semibold"
-            >
-              <Plus size={15} strokeWidth={2.25} /> <span className="hidden sm:inline">Nouvelle tâche</span>
-            </button>
-          </header>
-
-          <div className="relative flex min-h-0 flex-1 gap-2.5">
-            <section className="glass relative min-w-0 flex-1 overflow-hidden rounded-[22px]">
-              {viewProps ? (
-                view.renderer === 'kanban' ? (
-                  <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
-                ) : view.renderer === 'canvas' ? (
-                  <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
-                ) : view.renderer === 'graph' ? (
-                  <GraphView key={view.id} {...viewProps} />
-                ) : (
-                  <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
-                )
-              ) : (
-                <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
-              )}
-            </section>
-            <ContextPanel types={types} />
-          </div>
-        </main>
+      <LiquidLens />
+      {/* The open alvéole's name, cast huge behind the work; keyed so it re-enters on change. */}
+      <div key={space?.id ?? 'home'} className="space-title" aria-hidden>
+        {space ? space.name : 'Accueil'}
       </div>
 
+      {/* Full-bleed stage: the view sits directly on the light, the chrome floats over it. */}
+      <main
+        className={`absolute inset-0 z-10 transition-[padding-right] duration-300 ${
+          spatial ? '' : 'pt-[92px] pb-4 pl-[132px] max-md:pl-4 max-md:pb-[96px]'
+        } ${panelOpen && !spatial ? 'xl:pr-[436px]' : 'pr-4'}`}
+      >
+        <h1 className="sr-only">{space ? space.name : 'Accueil'}</h1>
+        {viewProps ? (
+          view.renderer === 'kanban' ? (
+            <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
+          ) : view.renderer === 'canvas' ? (
+            <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
+          ) : view.renderer === 'graph' ? (
+            <GraphView key={view.id} {...viewProps} />
+          ) : (
+            <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
+          )
+        ) : (
+          <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
+        )}
+      </main>
+
+      <CombDock spaces={spaces} />
+
+      {/* Lens bar: one floating capsule for views, count and the main action. */}
+      <header className="liquid fixed top-4 left-1/2 z-20 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full p-1.5 pl-5">
+        <span className="font-display shrink-0 text-[15px] font-semibold text-wax max-sm:hidden">{space ? space.name : 'Accueil'}</span>
+        <span className="mx-1 h-5 w-px shrink-0 bg-white/10 max-sm:hidden" aria-hidden />
+        <ViewSwitcher views={views} activeId={view?.id} onOpen={(id) => openView(currentSpaceId, id)} />
+        <span className="shrink-0 px-2 text-[12.5px] text-ink-faint tabular-nums max-2xl:hidden">
+          {objects.length} objet{objects.length > 1 ? 's' : ''}
+        </span>
+        <button
+          type="button"
+          onClick={() => create()}
+          aria-label="Nouvelle tâche"
+          title="Nouvelle tâche"
+          className="btn-amber grid size-10 shrink-0 place-items-center rounded-full"
+        >
+          <Plus size={19} strokeWidth={2.5} />
+        </button>
+      </header>
+
+      <ContextPanel types={types} />
       <CommandPalette spaces={spaces} types={types} onCreateTask={() => create({}, 'task')} />
     </div>
   );
@@ -177,11 +186,11 @@ function ViewSwitcher({ views, activeId, onOpen }: { views: ViewDef[]; activeId:
   }, [activeId, views]);
 
   return (
-    <nav className="relative flex min-w-0 items-center overflow-x-auto rounded-2xl bg-black/25 p-1 ring-1 ring-white/[0.06] ring-inset [scrollbar-width:none]" aria-label="Vues">
+    <nav className="relative flex min-w-0 items-center overflow-x-auto rounded-full [scrollbar-width:none]" aria-label="Vues">
       {lens && (
         <span
           aria-hidden
-          className="absolute top-1 bottom-1 rounded-xl bg-gradient-to-b from-amber/25 to-amber/10 shadow-[inset_0_1px_0_rgb(255_235_200/0.35),0_0_18px_-4px_rgb(255_170_55/0.6)] ring-1 ring-amber/35 transition-[left,width] duration-300 ease-[cubic-bezier(0.2,0.9,0.25,1)] ring-inset"
+          className="absolute top-0 bottom-0 rounded-full bg-gradient-to-b from-amber/25 to-amber/10 shadow-[inset_0_1px_0_rgb(255_235_200/0.35),0_0_18px_-4px_rgb(255_170_55/0.6)] ring-1 ring-amber/35 transition-[left,width] duration-300 ease-[cubic-bezier(0.2,0.9,0.25,1)] ring-inset"
           style={{ left: lens.left, width: lens.width }}
         />
       )}
@@ -198,7 +207,7 @@ function ViewSwitcher({ views, activeId, onOpen }: { views: ViewDef[]; activeId:
             type="button"
             onClick={() => onOpen(v.id)}
             aria-current={active ? 'page' : undefined}
-            className={`relative flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium whitespace-nowrap transition-colors ${
+            className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-2 font-medium whitespace-nowrap transition-colors ${
               active ? 'text-wax' : 'text-ink-faint hover:text-ink-muted'
             }`}
           >

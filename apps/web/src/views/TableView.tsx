@@ -34,14 +34,14 @@ export function TableView({
 
   return (
     <div className="h-full overflow-auto">
-      <table className="w-full min-w-[720px] border-separate border-spacing-0" data-testid="table-view">
-        <thead className="sticky top-0 z-10 backdrop-blur-xl">
+      <table className="w-full min-w-[720px] border-separate border-spacing-x-0 border-spacing-y-1.5" data-testid="table-view">
+        <thead className="sticky top-0 z-10">
           <tr className="text-left text-[12px] text-ink-faint">
-            <th className="w-[38%] border-b border-line px-5 py-3 font-medium">Titre</th>
-            {showType && <th className="border-b border-line px-2 py-3 font-medium">Type</th>}
-            {showSpace && <th className="border-b border-line px-2 py-3 font-medium">Alvéole</th>}
+            <th className="w-[38%] px-5 pt-1 pb-1 font-medium">Titre</th>
+            {showType && <th className="px-2 py-3 font-medium">Type</th>}
+            {showSpace && <th className="px-2 py-3 font-medium">Alvéole</th>}
             {columns.map((c) => (
-              <th key={c.key} className="border-b border-line px-2 py-3 font-medium">
+              <th key={c.key} className="px-2 py-3 font-medium">
                 {c.label}
               </th>
             ))}
@@ -56,10 +56,10 @@ export function TableView({
                 key={o.id}
                 data-testid="table-row"
                 onClick={() => select(o.id)}
-                className={`group cursor-default transition-colors ${selected ? 'bg-amber/[0.07]' : 'hover:bg-white/[0.035]'}`}
+                className={`alv-slat group cursor-default ${selected ? 'is-selected' : ''}`}
               >
                 <td
-                  className={`border-b border-line py-1 pr-2 pl-4 ${selected ? 'shadow-[inset_2px_0_0_var(--color-amber)]' : ''}`}
+                  className={`py-1 pr-2 pl-4 `}
                 >
                   <div className="flex items-center gap-2">
                     <span style={{ color: `var(--color-type-${type?.key ?? 'file'})` }} className="shrink-0 opacity-80">
@@ -74,13 +74,13 @@ export function TableView({
                     />
                   </div>
                 </td>
-                {showType && <td className="border-b border-line px-3.5 text-ink-muted">{type?.name}</td>}
-                {showSpace && <td className="border-b border-line px-3.5 text-ink-muted">{spaces.get(o.spaceId)?.name}</td>}
+                {showType && <td className="px-3.5 text-ink-muted">{type?.name}</td>}
+                {showSpace && <td className="px-3.5 text-ink-muted">{spaces.get(o.spaceId)?.name}</td>}
                 {columns.map((c) => {
                   // Edit with the object's own definition: two types may share a key.
                   const def = type?.properties.find((d) => d.key === c.key);
                   return (
-                    <td key={c.key} className="border-b border-line px-2 py-0.5" onClick={(e) => def && e.stopPropagation()}>
+                    <td key={c.key} className="px-2 py-0.5" onClick={(e) => def && e.stopPropagation()}>
                       {def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} />}
                     </td>
                   );

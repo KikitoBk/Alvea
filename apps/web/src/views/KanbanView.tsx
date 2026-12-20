@@ -22,6 +22,16 @@ import { defaultTypeFor, useViewObjects } from './viewModel';
 
 const NONE = '__none__';
 
+const DOT: Record<string, string> = {
+  neutral: 'bg-ink-faint',
+  accent: 'bg-amber shadow-[0_0_10px_var(--color-amber)]',
+  info: 'bg-info shadow-[0_0_10px_var(--color-info)]',
+  success: 'bg-success shadow-[0_0_10px_var(--color-success)]',
+  warning: 'bg-warning shadow-[0_0_10px_var(--color-warning)]',
+  danger: 'bg-danger shadow-[0_0_10px_var(--color-danger)]',
+};
+const dotFor = (tone: string | undefined) => DOT[tone ?? 'neutral'] ?? DOT.neutral;
+
 export function KanbanView({
   view,
   objects,
@@ -67,7 +77,7 @@ export function KanbanView({
 
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragged(null)}>
-      <div className="flex h-full gap-3 overflow-x-auto p-4" data-testid="kanban-view">
+      <div className="flex h-full gap-4 overflow-x-auto" data-testid="kanban-view">
         {groups.map((g) => (
           <Column
             key={g.value ?? NONE}
@@ -113,13 +123,16 @@ function Column({
       ref={setNodeRef}
       data-testid="kanban-column"
       data-value={group.value ?? ''}
-      className={`flex w-[290px] shrink-0 flex-col rounded-2xl ring-1 transition-colors ring-inset ${
-        isOver ? 'bg-amber/[0.09] ring-amber/40' : 'bg-black/[0.16] ring-white/[0.05]'
+      className={`flex w-[300px] shrink-0 flex-col rounded-[26px] transition-colors ${
+        isOver ? 'bg-amber/[0.08] shadow-[inset_0_0_0_1.5px_rgb(255_181_71/0.45)]' : 'bg-transparent'
       }`}
     >
-      <header className="flex items-center justify-between px-3.5 pt-3 pb-2.5">
-        {group.option ? <Badge tone={group.option.tone}>{group.option.label}</Badge> : <Badge>Sans {def.label.toLowerCase()}</Badge>}
-        <span className="text-[12px] text-ink-faint tabular-nums">{group.objects.length}</span>
+      <header className="flex items-baseline gap-2.5 px-3 pt-2 pb-3">
+        <span className={`size-2.5 self-center rounded-full ${dotFor(group.option?.tone)}`} aria-hidden />
+        <h2 className="font-display text-[24px] leading-none font-bold tracking-[-0.02em] [font-stretch:85%]">
+          {group.option ? group.option.label : `Sans ${def.label.toLowerCase()}`}
+        </h2>
+        <span className="font-display text-[24px] leading-none font-light text-ink-faint tabular-nums">{group.objects.length}</span>
       </header>
       <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pb-2.5">
         {group.objects.map((o) => (
@@ -170,7 +183,7 @@ function Card({
     <article
       data-testid="kanban-card"
       onClick={() => select(object.id)}
-      className={`glass-lite cursor-grab rounded-xl p-3 transition-[border-color,box-shadow] active:cursor-grabbing ${
+      className={`glass-lite cursor-grab rounded-[18px] p-3.5 transition-[border-color,box-shadow] active:cursor-grabbing ${
         selected ? '!border-amber/70 shadow-[0_0_0_1px_rgb(255_181_71/0.35),0_0_24px_-6px_rgb(255_170_55/0.55)]' : 'hover:!border-white/20'
       } ${overlay ? 'rotate-2 shadow-2xl' : ''}`}
     >

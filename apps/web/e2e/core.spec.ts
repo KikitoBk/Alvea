@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function openAlveaSpace(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Alvéa', exact: false }).filter({ hasText: 'groupe' }).click();
+  await page.getByRole('button', { name: 'Alvéa', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Alvéa' })).toBeVisible();
 }
 
@@ -85,7 +85,7 @@ test('Ctrl+K finds an object and opens its context', async ({ page }) => {
 test('the reset action wipes local data and recreates the demo', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Alvéa' }).filter({ hasText: 'groupe' }).click();
+  await page.getByRole('button', { name: 'Alvéa', exact: true }).click();
   await page.getByRole('button', { name: 'Tâches', exact: true }).click();
   const title = page.getByTestId('table-row').first().getByRole('textbox', { name: 'Titre' });
   await title.fill('Titre modifié');
@@ -99,7 +99,7 @@ test('the reset action wipes local data and recreates the demo', async ({ page }
   await page.keyboard.press('Enter');
 
   await expect(page.getByTestId('graph-node').first()).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: 'Alvéa' }).filter({ hasText: 'groupe' }).click();
+  await page.getByRole('button', { name: 'Alvéa', exact: true }).click();
   await page.getByRole('button', { name: 'Tâches', exact: true }).click();
   await expect(page.getByTestId('table-row')).toHaveCount(10);
   await expect(page.locator('input[value="Titre modifié"]')).toHaveCount(0);

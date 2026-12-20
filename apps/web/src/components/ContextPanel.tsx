@@ -25,7 +25,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   return (
     <aside
       data-testid="context-panel"
-      className="glass flex w-[380px] shrink-0 animate-slide-in flex-col overflow-hidden rounded-[22px] max-xl:glass-strong max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-20 max-xl:w-[min(380px,100%)]"
+      className="liquid liquid-dense fixed top-[88px] right-4 bottom-4 z-30 flex w-[404px] max-w-[calc(100vw-32px)] animate-slide-in flex-col overflow-hidden rounded-[30px] max-md:top-4 max-md:bottom-[100px]"
       aria-label="Contexte de l'objet"
     >
       <header className="flex items-center gap-2 px-5 pt-4 text-[12.5px] text-ink-muted">
@@ -95,7 +95,7 @@ function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | u
   return (
     <textarea
       aria-label="Titre"
-      rows={2}
+      rows={3}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft !== object.title && patchObject(db, object.id, { title: draft }, type)}
@@ -106,7 +106,7 @@ function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | u
         }
       }}
       placeholder="Sans titre"
-      className="font-display w-full resize-none bg-transparent px-5 pt-3 pb-2 text-[21px] leading-tight font-semibold placeholder:text-ink-faint focus:outline-none"
+      className="font-display w-full resize-none bg-transparent px-5 pt-3 pb-2 text-[28px] leading-[1.05] font-bold tracking-[-0.02em] placeholder:text-ink-faint focus:outline-none [font-stretch:85%]"
     />
   );
 }

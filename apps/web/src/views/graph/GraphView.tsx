@@ -25,6 +25,7 @@ import { TypeIcon } from '../../components/ui';
 import { useAllRelations, useRelationTypes, type TypeIndex } from '../../data/hooks';
 import { useUi } from '../../state/ui';
 import { useViewObjects } from '../viewModel';
+import { RIGHT_OF_DOCK, STAGE_PADDING, UNDER_BAR } from '../stage';
 import { createSimulation, enclosing, radiusFor, type SimNode } from './forces';
 
 type GroupBy = 'space' | 'type' | 'none';
@@ -198,7 +199,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
       render();
       if (fitPending.current && ++ticks === 45) {
         fitPending.current = false;
-        void fitView({ padding: 0.16, duration: 800 }); // room for the zone labels above each cell
+        void fitView({ padding: { ...STAGE_PADDING, top: '140px' }, duration: 800 }); // zone labels sit above the cells
       }
     });
     simulation.current = sim as unknown as Simulation<SimNode, undefined>;
@@ -277,7 +278,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
         >
           <Background variant={BackgroundVariant.Dots} gap={28} size={1} />
           <Controls showInteractive={false} position="bottom-right" />
-          <Panel position="top-right">
+          <Panel position="top-right" style={UNDER_BAR}>
             <div className="glass-strong flex items-center gap-1 rounded-xl p-1">
               <span className="px-2 text-[12px] text-ink-faint">Regrouper</span>
               {(
@@ -303,14 +304,14 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
                 type="button"
                 aria-label="Recentrer"
                 title="Recentrer"
-                onClick={() => void fitView({ padding: 0.15, duration: 500 })}
+                onClick={() => void fitView({ padding: STAGE_PADDING, duration: 500 })}
                 className="ml-1 rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-white/[0.08] hover:text-ink"
               >
                 <Crosshair size={14} />
               </button>
             </div>
           </Panel>
-          <Panel position="bottom-left">
+          <Panel position="bottom-left" style={RIGHT_OF_DOCK}>
             <ul className="glass-strong flex flex-wrap gap-x-3.5 gap-y-1 rounded-xl px-3.5 py-2" aria-label="Légende">
               {legend.map(({ type, count }) => (
                 <li key={type?.id ?? '?'} className="flex items-center gap-1.5 text-[12px] text-ink-muted">
