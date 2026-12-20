@@ -1,0 +1,113 @@
+import { Command } from 'cmdk';
+import { House, Plus, Search } from 'lucide-react';
+import { useEffect } from 'react';
+import type { Space } from '@alvea/model';
+import { useObjectIndex, type TypeIndex } from '../data/hooks';
+import { useUi } from '../state/ui';
+import { Hexagon, Kbd, TypeIcon } from './ui';
+
+/** Ctrl+K / ⌘K: go anywhere, find any object, run an action. */
+export function CommandPalette({
+  spaces,
+  types,
+  onCreateTask,
+}: {
+  spaces: Space[];
+  types: TypeIndex;
+  onCreateTask: () => void;
+}) {
+  const open = useUi((s) => s.paletteOpen);
+  const setOpen = useUi((s) => s.setPaletteOpen);
+  const goToSpace = useUi((s) => s.goToSpace);
+  const select = useUi((s) => s.select);
+  const objects = useObjectIndex();
+  const spaceById = new Map(spaces.map((s) => [s.id, s]));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        setOpen(!useUi.getState().paletteOpen);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setOpen]);
+
+  const run = (action: () => void) => {
+    action();
+    setOpen(false);
+  };
+
+  return (
+    <Command.Dialog
+      open={open}
+      onOpenChange={setOpen}
+      label="Palette de commandes"
+      className="overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl shadow-black/60"
+    >
+      <div className="flex items-center gap-2 border-b border-line px-3">
+        <Search size={15} className="text-ink-faint" />
+        <Command.Input
+          autoFocus
+          placeholder="Chercher un objet, une alvéole, une action…"
+          className="h-11 flex-1 bg-transparent text-[14px] placeholder:text-ink-faint focus:outline-none"
+        />
+        <Kbd>Échap</Kbd>
+      </div>
+      <Command.List className="max-h-[50vh] overflow-y-auto p-1.5">
+        <Command.Empty className="px-3 py-6 text-center text-ink-faint">Aucun résultat.</Command.Empty>
+
+        <Command.Group heading="Actions">
+          <Item value="action nouvelle tâche créer" onSelect={() => run(onCreateTask)}>
+            <Plus size={14} className="text-amber" /> Nouvelle tâche
+          </Item>
+          <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
+            <House size={14} className="text-ink-muted" /> Aller à l'accueil
+          </Item>
+        </Command.Group>
+
+        <Command.Group heading="Alvéoles">
+          {spaces.map((s) => (
+            <Item key={s.id} value={`alvéole ${s.name} ${s.id}`} onSelect={() => run(() => goToSpace(s.id))}>
+              <Hexagon size={18}>{s.icon}</Hexagon> {s.name}
+            </Item>
+          ))}
+        </Command.Group>
+
+        <Command.Group heading="Objets">
+          {[...objects.values()].map((o) => {
+            const type = types.byId.get(o.typeId);
+            const space = spaceById.get(o.spaceId);
+            return (
+              <Item
+                key={o.id}
+                value={`${o.title} ${type?.name ?? ''} ${space?.name ?? ''} ${o.id}`}
+                onSelect={() =>
+                  run(() => {
+                    goToSpace(o.spaceId);
+                    select(o.id);
+                  })
+                }
+              >
+                <TypeIcon name={type?.icon ?? 'box'} className="shrink-0 text-ink-faint" />
+                <span className="truncate">{o.title || 'Sans titre'}</span>
+                <span data-hint className="ml-auto shrink-0 text-[11.5px] text-ink-faint opacity-70">
+                  {type?.name} · {space?.name}
+                </span>
+              </Item>
+            );
+          })}
+        </Command.Group>
+      </Command.List>
+    </Command.Dialog>
+  );
+}
+
+function Item({ value, onSelect, children }: { value: string; onSelect: () => void; children: React.ReactNode }) {
+  return (
+    <Command.Item value={value} onSelect={onSelect} className="flex cursor-default items-center gap-2.5 rounded-md px-3 py-2">
+      {children}
+    </Command.Item>
+  );
+}

@@ -1,0 +1,185 @@
+import type { ObjectType, PropertyDef, RelationType, SelectOption } from './types';
+
+/**
+ * Built-in object and relation types, shipped as seed data.
+ *
+ * Their ids are fixed (not random) so that two devices seeding offline end up
+ * with the same rows once they sync, instead of duplicates.
+ */
+
+export const baseTypeId = (key: string) => `type.${key}`;
+export const baseRelationTypeId = (key: string) => `relation.${key}`;
+
+const workStatus: SelectOption[] = [
+  { value: 'todo', label: 'À faire', tone: 'neutral' },
+  { value: 'in_progress', label: 'En cours', tone: 'accent' },
+  { value: 'review', label: 'En revue', tone: 'info' },
+  { value: 'done', label: 'Terminé', tone: 'success' },
+];
+
+const priority: PropertyDef = {
+  key: 'priority',
+  label: 'Priorité',
+  kind: 'select',
+  options: [
+    { value: 'low', label: 'Basse', tone: 'neutral' },
+    { value: 'medium', label: 'Moyenne', tone: 'info' },
+    { value: 'high', label: 'Haute', tone: 'warning' },
+    { value: 'urgent', label: 'Urgente', tone: 'danger' },
+  ],
+};
+
+const status = (options: SelectOption[] = workStatus): PropertyDef => ({
+  key: 'status',
+  label: 'Statut',
+  kind: 'select',
+  options,
+});
+
+const due: PropertyDef = { key: 'due', label: 'Échéance', kind: 'date' };
+const assignee: PropertyDef = { key: 'assignee', label: 'Assigné à', kind: 'text' };
+const tags: PropertyDef = { key: 'tags', label: 'Tags', kind: 'multiSelect', options: [] };
+
+type BaseTypeInput = Omit<ObjectType, 'id' | 'spaceId' | 'renderer'> &
+  Partial<Pick<ObjectType, 'renderer'>>;
+
+const define = (input: BaseTypeInput): ObjectType => ({
+  id: baseTypeId(input.key),
+  spaceId: null,
+  renderer: 'default',
+  ...input,
+});
+
+export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
+  define({
+    key: 'project',
+    name: 'Projet',
+    pluralName: 'Projets',
+    icon: 'folder-kanban',
+    properties: [
+      status([
+        { value: 'idea', label: 'Idée', tone: 'neutral' },
+        { value: 'active', label: 'Actif', tone: 'accent' },
+        { value: 'paused', label: 'En pause', tone: 'warning' },
+        { value: 'done', label: 'Terminé', tone: 'success' },
+      ]),
+      due,
+    ],
+  }),
+  define({
+    key: 'task',
+    name: 'Tâche',
+    pluralName: 'Tâches',
+    icon: 'square-check',
+    properties: [status(), priority, assignee, due],
+  }),
+  define({
+    key: 'feature',
+    name: 'Fonctionnalité',
+    pluralName: 'Fonctionnalités',
+    icon: 'sparkles',
+    properties: [status(), priority],
+  }),
+  define({
+    key: 'bug',
+    name: 'Bug',
+    pluralName: 'Bugs',
+    icon: 'bug',
+    properties: [status(), priority, assignee],
+  }),
+  define({
+    key: 'milestone',
+    name: 'Jalon',
+    pluralName: 'Jalons',
+    icon: 'flag',
+    properties: [status(), due],
+  }),
+  define({
+    key: 'document',
+    name: 'Document',
+    pluralName: 'Documents',
+    icon: 'file-text',
+    renderer: 'document',
+    properties: [tags],
+  }),
+  define({
+    key: 'decision',
+    name: 'Décision',
+    pluralName: 'Décisions',
+    icon: 'scale',
+    renderer: 'document',
+    properties: [
+      status([
+        { value: 'proposed', label: 'Proposée', tone: 'info' },
+        { value: 'accepted', label: 'Acceptée', tone: 'success' },
+        { value: 'superseded', label: 'Remplacée', tone: 'neutral' },
+      ]),
+    ],
+  }),
+  define({
+    key: 'design',
+    name: 'Design',
+    pluralName: 'Designs',
+    icon: 'pen-tool',
+    renderer: 'design',
+    properties: [status()],
+  }),
+  define({ key: 'component', name: 'Composant', pluralName: 'Composants', icon: 'component', properties: [] }),
+  define({
+    key: 'repository',
+    name: 'Dépôt',
+    pluralName: 'Dépôts',
+    icon: 'git-branch',
+    properties: [{ key: 'url', label: 'URL', kind: 'url' }],
+  }),
+  define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [] }),
+  define({ key: 'asset', name: 'Asset', pluralName: 'Assets', icon: 'image', properties: [tags] }),
+  define({ key: 'collection', name: 'Collection', pluralName: 'Collections', icon: 'library', properties: [] }),
+  define({
+    key: 'media_item',
+    name: 'Média',
+    pluralName: 'Médias',
+    icon: 'clapperboard',
+    properties: [
+      {
+        key: 'media_kind',
+        label: 'Catégorie',
+        kind: 'select',
+        options: [
+          { value: 'game', label: 'Jeu vidéo' },
+          { value: 'movie', label: 'Film' },
+          { value: 'series', label: 'Série' },
+          { value: 'anime', label: 'Anime' },
+          { value: 'book', label: 'Livre' },
+          { value: 'music', label: 'Musique' },
+        ],
+      },
+      status([
+        { value: 'wishlist', label: 'À découvrir', tone: 'neutral' },
+        { value: 'in_progress', label: 'En cours', tone: 'accent' },
+        { value: 'done', label: 'Terminé', tone: 'success' },
+        { value: 'dropped', label: 'Abandonné', tone: 'danger' },
+      ]),
+      { key: 'rating', label: 'Note', kind: 'rating', max: 5 },
+      priority,
+      tags,
+    ],
+  }),
+  define({
+    key: 'model3d',
+    name: 'Modèle 3D',
+    pluralName: 'Modèles 3D',
+    icon: 'box',
+    renderer: 'model3d',
+    properties: [tags],
+  }),
+];
+
+export const BASE_RELATION_TYPES: readonly RelationType[] = [
+  { key: 'belongs_to', label: 'appartient à', inverseLabel: 'contient' },
+  { key: 'implements', label: 'implémente', inverseLabel: 'implémenté par' },
+  { key: 'uses', label: 'utilise', inverseLabel: 'utilisé par' },
+  { key: 'documented_by', label: 'documenté par', inverseLabel: 'documente' },
+  { key: 'blocks', label: 'bloque', inverseLabel: 'bloqué par' },
+  { key: 'linked_to', label: 'lié à', inverseLabel: 'lié à' },
+].map((r) => ({ id: baseRelationTypeId(r.key), ...r }));

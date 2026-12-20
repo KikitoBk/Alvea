@@ -1,0 +1,200 @@
+/**
+ * Core entities of the Alvéa data model.
+ *
+ * Principle: data is independent from its representation. Every view
+ * (table, kanban, canvas…) reads these same entities; no view owns a copy.
+ */
+
+export type Id = string;
+/** ISO 8601 timestamp, e.g. "2026-12-20T18:30:00.000Z". */
+export type Timestamp = string;
+
+// ---------------------------------------------------------------------------
+// Spaces (alvéoles) — the permission boundary
+// ---------------------------------------------------------------------------
+
+export type SpaceKind = 'personal' | 'group';
+
+export interface Space {
+  id: Id;
+  kind: SpaceKind;
+  name: string;
+  /** Short glyph shown in the hexagon (one or two characters). */
+  icon: string | null;
+  parentId: Id | null;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export type Role = 'owner' | 'editor' | 'viewer';
+
+export interface SpaceMember {
+  id: Id;
+  spaceId: Id;
+  userId: Id;
+  role: Role;
+}
+
+// ---------------------------------------------------------------------------
+// Object types — types are data, adding one needs no migration
+// ---------------------------------------------------------------------------
+
+export type PropertyKind =
+  | 'text'
+  | 'number'
+  | 'checkbox'
+  | 'date'
+  | 'select'
+  | 'multiSelect'
+  | 'url'
+  | 'rating';
+
+/** Semantic colour of a select option; the UI maps it to a theme token. */
+export type OptionTone = 'neutral' | 'accent' | 'info' | 'success' | 'warning' | 'danger';
+
+export interface SelectOption {
+  value: string;
+  label: string;
+  tone?: OptionTone;
+}
+
+export interface PropertyDef {
+  key: string;
+  label: string;
+  kind: PropertyKind;
+  /** For select / multiSelect. */
+  options?: SelectOption[];
+  /** For rating: maximum value (default 5). For number: optional bounds. */
+  min?: number;
+  max?: number;
+}
+
+/** Which specialised editor opens the object. */
+export type ObjectRenderer = 'default' | 'document' | 'design' | 'model3d';
+
+export interface ObjectType {
+  id: Id;
+  key: string;
+  name: string;
+  /** Plural label used in view titles ("Tâches"). */
+  pluralName: string;
+  /** Lucide icon name. */
+  icon: string;
+  /** null = available in every space. */
+  spaceId: Id | null;
+  properties: PropertyDef[];
+  renderer: ObjectRenderer;
+}
+
+// ---------------------------------------------------------------------------
+// Objects
+// ---------------------------------------------------------------------------
+
+export type PropertyValue = string | number | boolean | string[] | null;
+export type PropertyValues = Record<string, PropertyValue>;
+
+export interface AlvObject {
+  id: Id;
+  /** Home space: decides who can see the object. */
+  spaceId: Id;
+  typeId: Id;
+  title: string;
+  /** Values the user typed. External data lives in ExternalRef, never here. */
+  properties: PropertyValues;
+  /** Rich body (block editor document), null when the type has none. */
+  content: unknown;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  /** Soft delete: needed for the trash and for sync. */
+  deletedAt: Timestamp | null;
+}
+
+// ---------------------------------------------------------------------------
+// Relations — first-class, directed
+// ---------------------------------------------------------------------------
+
+export interface RelationType {
+  id: Id;
+  key: string;
+  /** Read from the source: "Task implements Feature". */
+  label: string;
+  /** Read from the target: "Feature implemented by Task". */
+  inverseLabel: string;
+}
+
+export interface Relation {
+  id: Id;
+  fromId: Id;
+  toId: Id;
+  typeId: Id;
+  createdAt: Timestamp;
+}
+
+// ---------------------------------------------------------------------------
+// Views — a projection of the data, never a copy
+// ---------------------------------------------------------------------------
+
+export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard';
+
+export type FilterOperator =
+  | 'eq'
+  | 'neq'
+  | 'contains'
+  | 'isEmpty'
+  | 'isNotEmpty'
+  | 'gt'
+  | 'lt';
+
+export interface Filter {
+  /** "title" or a property key. */
+  field: string;
+  op: FilterOperator;
+  value?: PropertyValue;
+}
+
+export interface Sort {
+  field: string;
+  direction: 'asc' | 'desc';
+}
+
+export interface ViewQuery {
+  /** Restrict to these object types (keys). Empty or missing = all types. */
+  typeKeys?: string[];
+  filters?: Filter[];
+  sort?: Sort[];
+}
+
+export interface ViewConfig {
+  /** Kanban: property used for columns. */
+  groupBy?: string;
+  /** Table: visible property keys, in order. Missing = all properties of the type. */
+  columns?: string[];
+}
+
+export interface ViewDef {
+  id: Id;
+  /** null = a view of the root space (Home), spanning every accessible space. */
+  spaceId: Id | null;
+  name: string;
+  renderer: ViewRenderer;
+  query: ViewQuery;
+  config: ViewConfig;
+  /** Order among the views of the same space. */
+  position: number;
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+
+export type ActivityAction = 'create' | 'update' | 'delete' | 'restore' | 'relate' | 'unrelate';
+
+export interface Activity {
+  id: Id;
+  objectId: Id;
+  userId: Id;
+  action: ActivityAction;
+  /** What changed: field → [before, after]. */
+  diff: Record<string, [unknown, unknown]>;
+  at: Timestamp;
+}

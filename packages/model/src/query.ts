@@ -1,0 +1,190 @@
+import { coercePropertyValue, isEmptyValue } from './properties';
+import type {
+  AlvObject,
+  Filter,
+  ObjectType,
+  PropertyDef,
+  PropertyValue,
+  PropertyValues,
+  SelectOption,
+  Sort,
+  ViewQuery,
+} from './types';
+
+/** Reads "title" or a property key from an object. */
+export function fieldValue(object: AlvObject, field: string): PropertyValue {
+  if (field === 'title') return object.title;
+  return object.properties[field] ?? null;
+}
+
+function compare(a: PropertyValue, b: PropertyValue): number {
+  // Empty values always sort last, whatever the direction.
+  const ea = isEmptyValue(a);
+  const eb = isEmptyValue(b);
+  if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+  return String(a).localeCompare(String(b), 'fr', { sensitivity: 'base', numeric: true });
+}
+
+export function matchesFilter(object: AlvObject, filter: Filter): boolean {
+  const value = fieldValue(object, filter.field);
+  switch (filter.op) {
+    case 'isEmpty':
+      return isEmptyValue(value);
+    case 'isNotEmpty':
+      return !isEmptyValue(value);
+    case 'eq':
+      return Array.isArray(value) ? value.includes(String(filter.value)) : value === filter.value;
+    case 'neq':
+      return Array.isArray(value) ? !value.includes(String(filter.value)) : value !== filter.value;
+    case 'contains': {
+      const needle = String(filter.value ?? '').toLocaleLowerCase('fr');
+      const hay = Array.isArray(value) ? value.join(' ') : String(value ?? '');
+      return hay.toLocaleLowerCase('fr').includes(needle);
+    }
+    case 'gt':
+      return !isEmptyValue(value) && compare(value, filter.value ?? null) > 0;
+    case 'lt':
+      return !isEmptyValue(value) && compare(value, filter.value ?? null) < 0;
+  }
+}
+
+/**
+ * Applies a view query to a list of objects. Pure: the same objects can be
+ * run through any number of views without being copied or modified.
+ */
+export function runQuery(
+  objects: readonly AlvObject[],
+  query: ViewQuery,
+  typesById: ReadonlyMap<string, ObjectType>,
+): AlvObject[] {
+  const typeKeys = query.typeKeys && query.typeKeys.length > 0 ? new Set(query.typeKeys) : null;
+  const filters = query.filters ?? [];
+
+  const kept = objects.filter((o) => {
+    if (o.deletedAt) return false;
+    if (typeKeys) {
+      const type = typesById.get(o.typeId);
+      if (!type || !typeKeys.has(type.key)) return false;
+    }
+    return filters.every((f) => matchesFilter(o, f));
+  });
+
+  const sorts: Sort[] = query.sort && query.sort.length > 0 ? query.sort : [{ field: 'createdAt', direction: 'asc' }];
+
+  // Select values sort by option order (À faire < En cours < Terminé), not alphabetically.
+  const sortValue = (o: AlvObject, field: string): PropertyValue => {
+    if (field === 'createdAt') return o.createdAt;
+    if (field === 'updatedAt') return o.updatedAt;
+    const value = fieldValue(o, field);
+    const def = typesById.get(o.typeId)?.properties.find((d) => d.key === field);
+    if (def?.kind === 'select' && typeof value === 'string') {
+      const index = def.options?.findIndex((opt) => opt.value === value) ?? -1;
+      return index >= 0 ? index : value;
+    }
+    return value;
+  };
+
+  return kept.sort((a, b) => {
+    for (const s of sorts) {
+      const va = sortValue(a, s.field);
+      const vb = sortValue(b, s.field);
+      const ea = isEmptyValue(va);
+      const eb = isEmptyValue(vb);
+      if (ea !== eb) return ea ? 1 : -1; // empty last in both directions
+      const c = compare(va, vb);
+      if (c !== 0) return s.direction === 'asc' ? c : -c;
+    }
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export interface Group {
+  /** null = objects with no value for the grouping property. */
+  value: string | null;
+  option: SelectOption | null;
+  objects: AlvObject[];
+}
+
+/**
+ * Splits objects into kanban columns. Every option gets a column, even when
+ * empty, so the board keeps a stable shape; objects with no value (or a value
+ * no longer listed) go to a leading "no value" column.
+ */
+export function groupBySelect(objects: readonly AlvObject[], def: PropertyDef): Group[] {
+  const options = def.options ?? [];
+  const groups: Group[] = options.map((option) => ({ value: option.value, option, objects: [] }));
+  const byValue = new Map(groups.map((g) => [g.value, g]));
+  const none: Group = { value: null, option: null, objects: [] };
+
+  for (const object of objects) {
+    const value = object.properties[def.key];
+    const group = typeof value === 'string' ? byValue.get(value) : undefined;
+    (group ?? none).objects.push(object);
+  }
+  return none.objects.length > 0 ? [none, ...groups] : groups;
+}
+
+// ---------------------------------------------------------------------------
+// Patches — edits travel as per-field patches, so two people editing two
+// different fields of the same object never overwrite each other.
+// ---------------------------------------------------------------------------
+
+export interface ObjectPatch {
+  title?: string;
+  properties?: PropertyValues;
+  content?: unknown;
+}
+
+export interface PatchResult {
+  object: AlvObject;
+  /** field → [before, after]; empty when nothing changed. */
+  diff: Record<string, [unknown, unknown]>;
+}
+
+export function applyPatch(
+  object: AlvObject,
+  patch: ObjectPatch,
+  type: ObjectType | undefined,
+  now: string,
+): PatchResult {
+  const diff: Record<string, [unknown, unknown]> = {};
+  let title = object.title;
+  let properties = object.properties;
+  let content = object.content;
+
+  if (patch.title !== undefined) {
+    const next = patch.title.trim();
+    if (next !== object.title) {
+      diff.title = [object.title, next];
+      title = next;
+    }
+  }
+
+  if (patch.properties) {
+    const defs = new Map((type?.properties ?? []).map((d) => [d.key, d]));
+    const nextProps: PropertyValues = { ...object.properties };
+    for (const [key, raw] of Object.entries(patch.properties)) {
+      const def = defs.get(key);
+      // Unknown keys are kept as-is: a type may have lost a property, the
+      // value must not silently disappear.
+      const value = def ? coercePropertyValue(def, raw) : raw;
+      const before = object.properties[key] ?? null;
+      if (JSON.stringify(before) !== JSON.stringify(value)) {
+        diff[`properties.${key}`] = [before, value];
+        if (value === null) delete nextProps[key];
+        else nextProps[key] = value;
+      }
+    }
+    properties = nextProps;
+  }
+
+  if (patch.content !== undefined && JSON.stringify(patch.content) !== JSON.stringify(object.content)) {
+    diff.content = [null, null]; // body diffs are not stored, only the fact it changed
+    content = patch.content;
+  }
+
+  if (Object.keys(diff).length === 0) return { object, diff };
+  return { object: { ...object, title, properties, content, updatedAt: now }, diff };
+}

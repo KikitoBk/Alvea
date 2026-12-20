@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+/*
+ * Alvéa theme — warm graphite base, amber as an accent only.
+ * Tokens become Tailwind utilities: bg-surface, text-ink-muted, border-line…
+ */
+@theme {
+  --color-bg: #121110;
+  --color-surface: #191715;
+  --color-surface-2: #201d1b;
+  --color-surface-3: #292522;
+  --color-line: #2f2b27;
+  --color-line-strong: #423c36;
+
+  --color-ink: #ede7e0;
+  --color-ink-muted: #a59c92;
+  --color-ink-faint: #6e665e;
+
+  --color-amber: #f0a73a;
+  --color-amber-strong: #ffbb55;
+  --color-amber-soft: rgb(240 167 58 / 0.14);
+
+  --color-success: #66b77f;
+  --color-danger: #e2634f;
+  --color-warning: #d9ad45;
+  --color-info: #6d9fd6;
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --animate-fade-in: fade-in 120ms ease-out;
+  --animate-slide-in: slide-in 160ms ease-out;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateX(12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    font-size: 13px;
+    color-scheme: dark;
+  }
+
+  ::selection {
+    background: var(--color-amber-soft);
+  }
+
+  :focus-visible {
+    outline: 1.5px solid var(--color-amber);
+    outline-offset: 1px;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* cmdk palette */
+[cmdk-overlay] {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.5);
+  animation: fade-in 120ms ease-out;
+}
+[cmdk-dialog] {
+  position: fixed;
+  top: 14vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(620px, calc(100vw - 32px));
+  z-index: 50;
+}
+[cmdk-item][data-selected="true"] {
+  background: var(--color-surface-3);
+}
+[cmdk-item][data-selected="true"] [data-hint] {
+  opacity: 1;
+}
+[cmdk-group-heading] {
+  padding: 8px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

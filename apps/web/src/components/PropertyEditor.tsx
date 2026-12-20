@@ -1,0 +1,221 @@
+import { findOption, type PropertyDef, type PropertyValue } from '@alvea/model';
+import { Star } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Badge } from './ui';
+
+/**
+ * One editor per property kind, shared by every view (table cell, context
+ * panel…). Changing the editor changes it everywhere.
+ */
+export function PropertyEditor({
+  def,
+  value,
+  onChange,
+}: {
+  def: PropertyDef;
+  value: PropertyValue | undefined;
+  onChange: (value: PropertyValue) => void;
+}) {
+  switch (def.kind) {
+    case 'select':
+      return <SelectMenu def={def} value={typeof value === 'string' ? value : null} onChange={onChange} />;
+    case 'rating':
+      return <RatingInput max={def.max ?? 5} value={typeof value === 'number' ? value : 0} onChange={onChange} />;
+    case 'checkbox':
+      return (
+        <input
+          type="checkbox"
+          className="size-3.5 accent-amber"
+          checked={value === true}
+          onChange={(e) => onChange(e.target.checked)}
+          aria-label={def.label}
+        />
+      );
+    case 'date':
+      return (
+        <input
+          type="date"
+          aria-label={def.label}
+          className="h-7 w-full min-w-0 rounded bg-transparent px-1.5 text-ink-muted hover:bg-surface-3 focus:bg-surface-3 focus:outline-none"
+          value={typeof value === 'string' ? value : ''}
+          onChange={(e) => onChange(e.target.value || null)}
+        />
+      );
+    case 'multiSelect':
+      return (
+        <TextInput
+          label={def.label}
+          value={Array.isArray(value) ? value.join(', ') : ''}
+          placeholder="tag, tag…"
+          onCommit={(text) =>
+            onChange(
+              text
+                .split(',')
+                .map((s) => s.trim())
+                .filter(Boolean),
+            )
+          }
+        />
+      );
+    case 'number':
+      return (
+        <TextInput
+          label={def.label}
+          type="number"
+          value={typeof value === 'number' ? String(value) : ''}
+          onCommit={(text) => onChange(text === '' ? null : Number(text))}
+        />
+      );
+    default:
+      return (
+        <TextInput
+          label={def.label}
+          type={def.kind === 'url' ? 'url' : 'text'}
+          value={typeof value === 'string' ? value : ''}
+          onCommit={(text) => onChange(text || null)}
+        />
+      );
+  }
+}
+
+/** Commits on blur or Enter, so typing doesn't write to the database on every key. */
+export function TextInput({
+  value,
+  onCommit,
+  label,
+  placeholder = '—',
+  type = 'text',
+  className = '',
+}: {
+  value: string;
+  onCommit: (value: string) => void;
+  label: string;
+  placeholder?: string;
+  type?: string;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    if (draft !== value) onCommit(draft);
+  };
+  return (
+    <input
+      type={type}
+      aria-label={label}
+      value={draft}
+      placeholder={placeholder}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') {
+          setDraft(value);
+          e.currentTarget.blur();
+        }
+      }}
+      className={`h-7 w-full min-w-0 rounded bg-transparent px-1.5 placeholder:text-ink-faint hover:bg-surface-3 focus:bg-surface-3 focus:outline-none ${className}`}
+    />
+  );
+}
+
+function SelectMenu({
+  def,
+  value,
+  onChange,
+}: {
+  def: PropertyDef;
+  value: string | null;
+  onChange: (value: PropertyValue) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const current = findOption(def, value);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label={def.label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
+        className="flex h-7 w-full items-center rounded px-1.5 hover:bg-surface-3"
+      >
+        {current ? <Badge tone={current.tone}>{current.label}</Badge> : <span className="text-ink-faint">—</span>}
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          className="absolute top-8 left-0 z-30 min-w-40 animate-fade-in rounded-md border border-line-strong bg-surface-2 p-1 shadow-lg shadow-black/40"
+        >
+          {def.options?.map((o) => (
+            <li key={o.value}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={o.value === value}
+                className={`flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-surface-3 ${o.value === value ? 'bg-surface-3' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+              >
+                <Badge tone={o.tone}>{o.label}</Badge>
+              </button>
+            </li>
+          ))}
+          {value !== null && (
+            <li className="mt-1 border-t border-line pt-1">
+              <button
+                type="button"
+                className="w-full rounded px-2 py-1.5 text-left text-ink-muted hover:bg-surface-3"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange(null);
+                  setOpen(false);
+                }}
+              >
+                Effacer
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function RatingInput({ max, value, onChange }: { max: number; value: number; onChange: (v: PropertyValue) => void }) {
+  return (
+    <div className="flex h-7 items-center gap-0.5 px-1.5">
+      {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
+        <button
+          key={n}
+          type="button"
+          aria-label={`${n} sur ${max}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onChange(n === value ? null : n);
+          }}
+          className="text-ink-faint hover:text-amber"
+        >
+          <Star size={13} className={n <= value ? 'fill-amber text-amber' : ''} />
+        </button>
+      ))}
+    </div>
+  );
+}

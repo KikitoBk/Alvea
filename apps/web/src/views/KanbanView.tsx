@@ -1,0 +1,186 @@
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  KeyboardSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import { findOption, groupBySelect, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
+import { CalendarDays, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Badge, TypeIcon } from '../components/ui';
+import { useDb, type TypeIndex } from '../data/hooks';
+import { patchObject } from '../data/repo';
+import { useUi } from '../state/ui';
+import { defaultTypeFor, useViewObjects } from './viewModel';
+
+const NONE = '__none__';
+
+export function KanbanView({
+  view,
+  objects,
+  types,
+  spaces,
+  showSpace,
+  onCreate,
+}: {
+  view: ViewDef;
+  objects: AlvObject[];
+  types: TypeIndex;
+  spaces: Map<string, Space>;
+  showSpace: boolean;
+  onCreate: (properties: Record<string, string>) => void;
+}) {
+  const db = useDb();
+  const rows = useViewObjects(view, objects, types);
+  const groupKey = view.config.groupBy ?? 'status';
+  const groupDef = defaultTypeFor(view, types)?.properties.find((p) => p.key === groupKey && p.kind === 'select');
+  const [dragged, setDragged] = useState<AlvObject | null>(null);
+
+  const sensors = useSensors(
+    // A small distance keeps plain clicks (open the card) from starting a drag.
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor),
+  );
+
+  if (!groupDef) {
+    return <p className="p-6 text-ink-faint">Cette vue Kanban n'a pas de propriété de regroupement valide.</p>;
+  }
+
+  const groups = groupBySelect(rows, groupDef);
+
+  const onDragStart = (e: DragStartEvent) => setDragged(rows.find((o) => o.id === e.active.id) ?? null);
+  const onDragEnd = (e: DragEndEvent) => {
+    setDragged(null);
+    const object = rows.find((o) => o.id === e.active.id);
+    if (!object || !e.over) return;
+    const target = e.over.id === NONE ? null : String(e.over.id);
+    if ((object.properties[groupKey] ?? null) === target) return;
+    void patchObject(db, object.id, { properties: { [groupKey]: target } }, types.byId.get(object.typeId));
+  };
+
+  return (
+    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragged(null)}>
+      <div className="flex h-full gap-3 overflow-x-auto p-4" data-testid="kanban-view">
+        {groups.map((g) => (
+          <Column
+            key={g.value ?? NONE}
+            group={g}
+            def={groupDef}
+            types={types}
+            spaces={spaces}
+            showSpace={showSpace}
+            onCreate={() => onCreate(g.value ? { [groupKey]: g.value } : {})}
+          />
+        ))}
+      </div>
+      <DragOverlay dropAnimation={{ duration: 140 }}>
+        {dragged && <Card object={dragged} types={types} spaces={spaces} showSpace={showSpace} overlay />}
+      </DragOverlay>
+    </DndContext>
+  );
+}
+
+function Column({
+  group,
+  def,
+  types,
+  spaces,
+  showSpace,
+  onCreate,
+}: {
+  group: Group;
+  def: PropertyDef;
+  types: TypeIndex;
+  spaces: Map<string, Space>;
+  showSpace: boolean;
+  onCreate: () => void;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: group.value ?? NONE });
+  return (
+    <section
+      ref={setNodeRef}
+      data-testid="kanban-column"
+      data-value={group.value ?? ''}
+      className={`flex w-72 shrink-0 flex-col rounded-lg border transition-colors ${isOver ? 'border-amber/60 bg-amber-soft' : 'border-line bg-surface'}`}
+    >
+      <header className="flex items-center justify-between px-3 py-2.5">
+        {group.option ? <Badge tone={group.option.tone}>{group.option.label}</Badge> : <Badge>Sans {def.label.toLowerCase()}</Badge>}
+        <span className="font-mono text-[11px] text-ink-faint">{group.objects.length}</span>
+      </header>
+      <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+        {group.objects.map((o) => (
+          <DraggableCard key={o.id} object={o} types={types} spaces={spaces} showSpace={showSpace} />
+        ))}
+        <button
+          type="button"
+          onClick={onCreate}
+          className="flex items-center gap-1.5 rounded px-2 py-1.5 text-left text-ink-faint hover:bg-surface-2 hover:text-ink-muted"
+        >
+          <Plus size={13} /> Ajouter
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function DraggableCard(props: { object: AlvObject; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: props.object.id });
+  return (
+    <div ref={setNodeRef} {...attributes} {...listeners} className={isDragging ? 'opacity-30' : ''}>
+      <Card {...props} />
+    </div>
+  );
+}
+
+function Card({
+  object,
+  types,
+  spaces,
+  showSpace,
+  overlay = false,
+}: {
+  object: AlvObject;
+  types: TypeIndex;
+  spaces: Map<string, Space>;
+  showSpace: boolean;
+  overlay?: boolean;
+}) {
+  const select = useUi((s) => s.select);
+  const selected = useUi((s) => s.selectedId === object.id);
+  const type = types.byId.get(object.typeId);
+  const priorityDef = type?.properties.find((p) => p.key === 'priority');
+  const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
+  const due = typeof object.properties.due === 'string' ? object.properties.due : null;
+
+  return (
+    <article
+      data-testid="kanban-card"
+      onClick={() => select(object.id)}
+      className={`cursor-grab rounded-md border bg-surface-2 p-2.5 active:cursor-grabbing ${
+        selected ? 'border-amber' : 'border-line hover:border-line-strong'
+      } ${overlay ? 'rotate-1 shadow-xl shadow-black/50' : ''}`}
+    >
+      <div className="flex items-start gap-2">
+        <TypeIcon name={type?.icon ?? 'box'} className="mt-0.5 shrink-0 text-ink-faint" />
+        <p className="leading-snug font-medium">{object.title || <span className="text-ink-faint">Sans titre</span>}</p>
+      </div>
+      {(priority || due || showSpace) && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-5.5 text-[11.5px] text-ink-muted">
+          {priority && <Badge tone={priority.tone}>{priority.label}</Badge>}
+          {due && (
+            <span className="inline-flex items-center gap-1">
+              <CalendarDays size={12} /> {new Date(`${due}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+            </span>
+          )}
+          {showSpace && <span className="text-ink-faint">{spaces.get(object.spaceId)?.name}</span>}
+        </div>
+      )}
+    </article>
+  );
+}

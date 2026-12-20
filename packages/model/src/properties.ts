@@ -1,0 +1,79 @@
+import type { PropertyDef, PropertyValue, SelectOption } from './types';
+
+/**
+ * Normalises a raw value (from a form field, an import, a sync payload…) to
+ * what the property kind accepts. Invalid input becomes null rather than
+ * throwing: a bad value must never corrupt an object.
+ */
+export function coercePropertyValue(def: PropertyDef, raw: unknown): PropertyValue {
+  if (raw === undefined || raw === null || raw === '') return null;
+
+  switch (def.kind) {
+    case 'text':
+    case 'url':
+      return typeof raw === 'string' ? raw : String(raw);
+
+    case 'number':
+    case 'rating': {
+      const n = typeof raw === 'number' ? raw : Number(raw);
+      if (!Number.isFinite(n)) return null;
+      const min = def.min ?? (def.kind === 'rating' ? 0 : -Infinity);
+      const max = def.max ?? (def.kind === 'rating' ? 5 : Infinity);
+      return Math.min(max, Math.max(min, def.kind === 'rating' ? Math.round(n) : n));
+    }
+
+    case 'checkbox':
+      if (typeof raw === 'boolean') return raw;
+      if (raw === 'true' || raw === 1 || raw === '1') return true;
+      if (raw === 'false' || raw === 0 || raw === '0') return false;
+      return null;
+
+    case 'date': {
+      // Keep calendar dates as YYYY-MM-DD: no time zone surprises.
+      const s = String(raw);
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+    }
+
+    case 'select': {
+      const s = String(raw);
+      return def.options?.some((o) => o.value === s) ? s : null;
+    }
+
+    case 'multiSelect': {
+      const list = Array.isArray(raw) ? raw : [raw];
+      const values = list.map(String).filter((v) => v.length > 0);
+      // Tags can be free-form when the definition lists no options.
+      const allowed = def.options && def.options.length > 0 ? new Set(def.options.map((o) => o.value)) : null;
+      const kept = allowed ? values.filter((v) => allowed.has(v)) : values;
+      return [...new Set(kept)];
+    }
+  }
+}
+
+export function findOption(def: PropertyDef, value: PropertyValue): SelectOption | undefined {
+  if (typeof value !== 'string') return undefined;
+  return def.options?.find((o) => o.value === value);
+}
+
+export function isEmptyValue(value: PropertyValue | undefined): boolean {
+  return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+}
+
+/** Human-readable value, used by search and plain-text renderers. */
+export function formatPropertyValue(def: PropertyDef, value: PropertyValue | undefined): string {
+  if (isEmptyValue(value)) return '';
+  switch (def.kind) {
+    case 'select':
+      return findOption(def, value ?? null)?.label ?? String(value);
+    case 'multiSelect':
+      return (value as string[])
+        .map((v) => def.options?.find((o) => o.value === v)?.label ?? v)
+        .join(', ');
+    case 'checkbox':
+      return value ? 'Oui' : 'Non';
+    case 'rating':
+      return `${value}/${def.max ?? 5}`;
+    default:
+      return String(value);
+  }
+}

@@ -1,0 +1,118 @@
+import { Schema, Table, column } from '@powersync/web';
+
+/**
+ * Local SQLite schema. PowerSync adds the text `id` column itself.
+ * JSON values (properties, queries…) are stored as text and parsed in rows.ts.
+ * Column names match the future Postgres tables, so sync needs no mapping.
+ */
+
+const spaces = new Table({
+  kind: column.text,
+  name: column.text,
+  icon: column.text,
+  parent_id: column.text,
+  created_at: column.text,
+  updated_at: column.text,
+});
+
+const space_members = new Table(
+  {
+    space_id: column.text,
+    user_id: column.text,
+    role: column.text,
+  },
+  { indexes: { space: ['space_id'], user: ['user_id'] } },
+);
+
+const object_types = new Table({
+  key: column.text,
+  name: column.text,
+  plural_name: column.text,
+  icon: column.text,
+  space_id: column.text,
+  properties: column.text,
+  renderer: column.text,
+});
+
+const objects = new Table(
+  {
+    space_id: column.text,
+    type_id: column.text,
+    title: column.text,
+    properties: column.text,
+    content: column.text,
+    created_at: column.text,
+    updated_at: column.text,
+    deleted_at: column.text,
+  },
+  { indexes: { space: ['space_id'], type: ['type_id'] } },
+);
+
+const relation_types = new Table({
+  key: column.text,
+  label: column.text,
+  inverse_label: column.text,
+});
+
+const relations = new Table(
+  {
+    from_id: column.text,
+    to_id: column.text,
+    type_id: column.text,
+    created_at: column.text,
+  },
+  { indexes: { from: ['from_id'], to: ['to_id'] } },
+);
+
+const views = new Table(
+  {
+    space_id: column.text,
+    name: column.text,
+    renderer: column.text,
+    query: column.text,
+    config: column.text,
+    position: column.integer,
+  },
+  { indexes: { space: ['space_id'] } },
+);
+
+const view_items = new Table(
+  {
+    view_id: column.text,
+    object_id: column.text,
+    layout: column.text,
+  },
+  { indexes: { view: ['view_id'] } },
+);
+
+const activity = new Table(
+  {
+    object_id: column.text,
+    user_id: column.text,
+    action: column.text,
+    diff: column.text,
+    at: column.text,
+  },
+  { indexes: { object: ['object_id'] } },
+);
+
+export const AppSchema = new Schema({
+  spaces,
+  space_members,
+  object_types,
+  objects,
+  relation_types,
+  relations,
+  views,
+  view_items,
+  activity,
+});
+
+export type Database = (typeof AppSchema)['types'];
+export type SpaceRow = Database['spaces'];
+export type ObjectTypeRow = Database['object_types'];
+export type ObjectRow = Database['objects'];
+export type RelationTypeRow = Database['relation_types'];
+export type RelationRow = Database['relations'];
+export type ViewRow = Database['views'];
+export type ActivityRow = Database['activity'];
