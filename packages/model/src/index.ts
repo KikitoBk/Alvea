@@ -4,6 +4,7 @@ export * from './properties';
 export * from './query';
 export * from './graph';
 export * from './sync';
+export * from './spaces';
 
 /** Ids are created on the client, which is required to work offline. */
 export function newId(): string {

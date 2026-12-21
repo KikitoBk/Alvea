@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { EMAIL, fakeBackend, signIn, USER_ID } from './fake-backend';
 
 /**
  * Signing in on a device that already has alvéoles, keeping them: they must
@@ -6,49 +7,13 @@ import { expect, test, type Page, type Request } from '@playwright/test';
  * them. Supabase and PowerSync are faked at the network level.
  */
 
-const USER_ID = '7d0f6c1e-1111-4222-8333-444455556666';
-const EMAIL = 'kilian@example.test';
-
-function fakeJwt() {
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const exp = Math.floor(Date.now() / 1000) + 3600;
-  return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER_ID, email: EMAIL, role: 'authenticated', aud: 'authenticated', exp })}.sig`;
-}
-
-async function fakeBackend(page: Page) {
-  const writes: Request[] = [];
-  await page.route('https://supabase.test/auth/v1/**', (route) =>
-    route.fulfill({
-      json: {
-        access_token: fakeJwt(),
-        token_type: 'bearer',
-        expires_in: 3600,
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        refresh_token: 'refresh',
-        user: { id: USER_ID, email: EMAIL, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
-      },
-    }),
-  );
-  await page.route('https://supabase.test/rest/v1/**', (route) => {
-    writes.push(route.request());
-    return route.fulfill({ status: 201, body: '' });
-  });
-  // No sync server: the app must keep working, and still upload.
-  await page.route('https://powersync.test/**', (route) => route.fulfill({ status: 503, body: '' }));
-  return writes;
-}
-
 test('signing in keeps this device’s alvéoles and sends them as the account’s', async ({ page }) => {
   const writes = await fakeBackend(page);
   await page.goto('/');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await expect(page.getByTestId('sync-badge')).toHaveAttribute('data-mode', 'local');
 
-  await page.getByTestId('sync-badge').click();
-  await page.getByPlaceholder('E-mail').fill(EMAIL);
-  await page.getByPlaceholder('Mot de passe').fill('un-mot-de-passe-de-test');
-  await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
-  await page.getByRole('button', { name: /Les ajouter à mon compte/ }).click();
+  await signIn(page);
 
   await expect(page.getByTestId('sync-badge')).toHaveAttribute('data-mode', 'account');
   await expect(page.getByTestId('graph-node')).toHaveCount(25);

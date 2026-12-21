@@ -114,6 +114,27 @@ create table if not exists public.activity (
 );
 create index if not exists activity_space on public.activity (space_id);
 
+-- People: a display name per account, seen by whoever shares an alvéole with them.
+create table if not exists public.profiles (
+  id uuid primary key,
+  name text,
+  updated_at text
+);
+
+-- An invitation to an alvéole: its id is the secret code shared as a link.
+-- Valid until deleted ("Révoquer").
+create table if not exists public.space_invites (
+  id text primary key,
+  space_id text not null,
+  role text,
+  created_by uuid,
+  created_at text
+);
+create index if not exists space_invites_space on public.space_invites (space_id);
+
+-- One membership per person and alvéole.
+create unique index if not exists space_members_unique on public.space_members (space_id, user_id);
+
 -- ---------------------------------------------------------------------------
 -- Access helpers (security definer: they read space_members without RLS,
 -- which avoids policies that query their own table).
@@ -135,6 +156,39 @@ as $$
       or exists (select 1 from spaces where id = space and created_by = auth.uid());
 $$;
 
+create or replace function public.shares_space(other uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from space_members a join space_members b on a.space_id = b.space_id
+    where a.user_id = auth.uid() and b.user_id = other
+  );
+$$;
+
+-- Joining with a code: the only way into an alvéole you were not added to.
+-- Returns the alvéole's id; fails with "invite_not_found" for an unknown or revoked code.
+create or replace function public.accept_invite(invite text)
+returns text
+language plpgsql volatile security definer set search_path = public
+as $$
+declare
+  target text;
+begin
+  if auth.uid() is null then
+    raise exception 'not_signed_in';
+  end if;
+  select space_id into target from space_invites where id = invite;
+  if target is null then
+    raise exception 'invite_not_found';
+  end if;
+  insert into space_members (id, space_id, user_id, role)
+  values (gen_random_uuid()::text, target, auth.uid(), coalesce((select role from space_invites where id = invite), 'member'))
+  on conflict (space_id, user_id) do nothing;
+  return target;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Row level security
 -- ---------------------------------------------------------------------------
@@ -148,6 +202,22 @@ alter table public.relations enable row level security;
 alter table public.views enable row level security;
 alter table public.view_items enable row level security;
 alter table public.activity enable row level security;
+alter table public.profiles enable row level security;
+alter table public.space_invites enable row level security;
+
+drop policy if exists "profiles read" on public.profiles;
+drop policy if exists "profiles own" on public.profiles;
+create policy "profiles read" on public.profiles for select to authenticated
+  using (id = auth.uid() or shares_space(id));
+create policy "profiles own" on public.profiles for all to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+drop policy if exists "invites read" on public.space_invites;
+drop policy if exists "invites manage" on public.space_invites;
+create policy "invites read" on public.space_invites for select to authenticated
+  using (is_member(space_id));
+create policy "invites manage" on public.space_invites for all to authenticated
+  using (can_manage(space_id)) with check (can_manage(space_id));
 
 drop policy if exists "spaces read" on public.spaces;
 drop policy if exists "spaces create" on public.spaces;
@@ -226,8 +296,10 @@ grant select, insert, update, delete on
   public.relation_types, public.relations, public.views, public.view_items
   to authenticated;
 grant select, insert on public.activity to authenticated;
+grant select, insert, update, delete on public.profiles, public.space_invites to authenticated;
 grant select on public.relation_types to anon;
-grant execute on function public.is_member(text), public.can_manage(text) to authenticated;
+grant execute on function public.is_member(text), public.can_manage(text), public.shares_space(uuid), public.accept_invite(text) to authenticated;
+revoke execute on function public.accept_invite(text) from anon, public;
 
 drop policy if exists "relation types public read" on public.relation_types;
 create policy "relation types public read" on public.relation_types for select to anon using (true);
@@ -235,7 +307,31 @@ create policy "relation types public read" on public.relation_types for select t
 -- ---------------------------------------------------------------------------
 -- Replication for PowerSync
 -- PowerSync's "Set Up with Supabase" creates its own database user and a
--- publication named "powersync". If you connect it by hand instead, run:
---   create publication powersync for table spaces, space_members, object_types,
---     objects, relation_types, relations, views, view_items, activity;
+-- publication named "powersync". If it lists tables one by one, the block
+-- below adds any Alvéa table it is missing (new tables included).
+-- Connecting by hand instead: see docs/mise-en-ligne.md.
 -- ---------------------------------------------------------------------------
+
+do $$
+declare
+  t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'powersync' and not puballtables) then
+    foreach t in array array['spaces', 'space_members', 'object_types', 'objects', 'relation_types',
+                             'relations', 'views', 'view_items', 'activity', 'profiles', 'space_invites'] loop
+      if not exists (select 1 from pg_publication_tables where pubname = 'powersync' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication powersync add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end;
+$$;
+
+-- PowerSync reads every table (its role bypasses row security).
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'powersync_role') then
+    grant select on all tables in schema public to powersync_role;
+  end if;
+end;
+$$;

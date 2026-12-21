@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Check, Cloud, House, Palette, Plus, RotateCcw, Search } from 'lucide-react';
+import { Check, Cloud, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import type { Space } from '@alvea/model';
@@ -42,6 +42,8 @@ export function CommandPalette({
   const setTheme = useUi((s) => s.setTheme);
   const accountMode = useAccount((s) => s.mode);
   const openAccount = useAccount((s) => s.setDialogOpen);
+  const setSpaceDialog = useUi((s) => s.setSpaceDialog);
+  const currentSpace = useUi((s) => s.spaceId);
   const objects = useObjectIndex();
   const db = usePowerSync();
   const spaceById = new Map(spaces.map((s) => [s.id, s]));
@@ -89,6 +91,19 @@ export function CommandPalette({
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil
           </Item>
+          <Item value="nouvelle alvéole créer espace" onSelect={() => run(() => setSpaceDialog({ mode: 'create' }))}>
+            <HexIcon size={14} className="text-ink-muted" /> Nouvelle alvéole
+          </Item>
+          {currentSpace && (
+            <Item value="réglages alvéole membres inviter partager renommer" onSelect={() => run(() => setSpaceDialog({ mode: 'settings', spaceId: currentSpace }))}>
+              <Settings2 size={14} className="text-ink-muted" /> Réglages et membres de l’alvéole
+            </Item>
+          )}
+          {accountMode !== 'disabled' && (
+            <Item value="rejoindre alvéole invitation code lien" onSelect={() => run(() => setSpaceDialog({ mode: 'join' }))}>
+              <LogIn size={14} className="text-ink-muted" /> Rejoindre une alvéole
+            </Item>
+          )}
           {accountMode !== 'disabled' && (
             <Item value="compte connexion synchronisation se connecter déconnecter" onSelect={() => run(() => openAccount(true))}>
               <Cloud size={14} className="text-ink-muted" />

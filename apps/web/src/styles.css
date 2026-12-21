@@ -561,6 +561,23 @@ html[data-lens] .liquid.liquid-dense {
   font-size: 16px;
   font-weight: 600;
 }
+/* Bottom-left panels of full-bleed views: clear of the comb dock. */
+.react-flow__panel.beside-dock {
+  margin-left: 136px;
+}
+@media (max-width: 767px) {
+  .react-flow__panel.beside-dock {
+    margin-left: 15px;
+    margin-right: 15px;
+    margin-bottom: 96px;
+  }
+  /* Pinch to zoom on a phone: the zoom buttons would sit on the dock. */
+  .react-flow__controls,
+  .react-flow__minimap {
+    display: none;
+  }
+}
+
 /* Behind a dialog. */
 .scrim {
   background: rgb(0 0 0 / 0.45);

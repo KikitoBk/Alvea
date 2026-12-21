@@ -10,7 +10,9 @@ import {
   signOut,
   useAccount,
 } from '../data/account';
-import { useDb } from '../data/hooks';
+import { useDb, useProfileNames } from '../data/hooks';
+import { setMyName } from '../data/repo';
+import { currentUserId } from '../data/user';
 
 /**
  * Sync state at a glance, in the lens bar. Opens the account dialog.
@@ -234,6 +236,7 @@ function AccountSummary({ onWorking }: { onWorking(label: string): void }) {
   const last = status.lastSyncedAt;
   return (
     <div className="flex flex-col gap-4">
+      <MyName />
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-2xl bg-well p-4">
         <dt className="text-ink-faint">Compte</dt>
         <dd className="truncate">{email ?? '…'}</dd>
@@ -253,5 +256,30 @@ function AccountSummary({ onWorking }: { onWorking(label: string): void }) {
         <LogOut size={16} /> Se déconnecter
       </button>
     </div>
+  );
+}
+
+/** The name others see in shared alvéoles and their history. */
+function MyName() {
+  const db = useDb();
+  const saved = useProfileNames().get(currentUserId()) ?? '';
+  const [value, setValue] = useState(saved);
+  useEffect(() => setValue(saved), [saved]);
+  const save = () => {
+    if (value.trim() && value.trim() !== saved) void setMyName(db, value);
+    else setValue(saved);
+  };
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[13px] text-ink-muted">Ton nom, tel que les membres de tes alvéoles le voient</span>
+      <input
+        value={value}
+        placeholder="Ton nom"
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        className="h-11 w-full rounded-xl bg-field px-3.5 ring-1 ring-line outline-none ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber"
+      />
+    </label>
   );
 }

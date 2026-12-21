@@ -8,6 +8,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 
 - modèle de données : espaces (alvéoles), types d'objets définis comme des données, objets, relations, vues, historique ;
 - base SQLite locale (PowerSync) : tout fonctionne hors ligne et persiste ;
+- alvéoles : création, réglages, membres ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
 - comptes et synchronisation (Supabase + PowerSync, offres gratuites) : à la première connexion, on choisit de garder ou non les alvéoles de l'appareil ; l'icône nuage indique l'état de la synchro ;
 - navigation par alvéoles et Accueil (vue sur toutes les alvéoles) ;
 - vues Table et Kanban sur les mêmes objets, glisser-déposer dans le Kanban ;
@@ -37,6 +38,7 @@ Node 22+ et pnpm 10 sont nécessaires.
 pnpm typecheck    # TypeScript, tout le monorepo
 pnpm test         # tests unitaires du modèle (Vitest)
 pnpm --filter @alvea/web e2e   # tests de bout en bout (Playwright)
+pnpm test:backend              # schéma Supabase et droits, sur un Postgres local
 ```
 
 Les tests de bout en bout ont besoin d'un navigateur : `pnpm --filter @alvea/web exec playwright install chromium` une fois, ou `CHROME_PATH=/chemin/vers/chrome` pour utiliser un Chrome déjà installé.
@@ -56,9 +58,8 @@ docs             décisions d'architecture, guide de mise en ligne
 
 ## Suite prévue
 
-1. Alvéoles de groupe : inviter un collaborateur.
-2. Vues liste et dashboard ; vues configurables (filtres, tri, colonnes) ; notes libres sur le canvas.
-3. Documents (éditeur par blocs), puis fichiers, 3D, collections, intégration GitHub.
-4. Penpot en v2, collaboration temps réel en v3.
+1. Vues liste et dashboard ; vues configurables (filtres, tri, colonnes) ; notes libres sur le canvas.
+2. Documents (éditeur par blocs), puis fichiers, 3D, collections, intégration GitHub.
+3. Penpot en v2, collaboration temps réel en v3.
 
 La spécification complète est tenue à jour dans un document séparé (« Alvéa — spécification v2 »).

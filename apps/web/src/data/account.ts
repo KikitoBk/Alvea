@@ -207,7 +207,7 @@ function connect(db: PowerSyncDatabase) {
   void db
     .connect({ powerSyncEndpoint: config.powerSyncUrl!, authenticator, upload })
     .catch((e: unknown) => console.error('PowerSync connect failed', e));
-  void db.waitForFirstSync().then(() => ensureAccountBasics(db));
+  void db.waitForFirstSync().then(() => ensureAccountBasics(db, useAccount.getState().email));
 }
 
 const authenticator: Authenticator = {
@@ -267,7 +267,7 @@ async function readAll(db: PowerSyncDatabase): Promise<TableRows> {
 
 async function writeAll(db: PowerSyncDatabase, tables: TableRows): Promise<void> {
   // Order matters on the server: an alvéole and its members before what is in it.
-  const order = ['object_types', 'relation_types', 'spaces', 'space_members', 'views', 'objects', 'relations', 'view_items', 'activity'];
+  const order = ['object_types', 'relation_types', 'profiles', 'spaces', 'space_members', 'space_invites', 'views', 'objects', 'relations', 'view_items', 'activity'];
   await db.writeTransaction(async (tx) => {
     for (const table of order) {
       for (const row of tables[table] ?? []) {
@@ -288,4 +288,24 @@ function frenchAuthError(message: string): string {
   if (/signups not allowed/i.test(message)) return 'La création de comptes est fermée sur ce serveur.';
   if (/fetch|network/i.test(message)) return 'Pas de réseau : la connexion demande internet, le reste fonctionne sans.';
   return message;
+}
+
+// ---------------------------------------------------------------------------
+// Joining an alvéole
+// ---------------------------------------------------------------------------
+
+/**
+ * Enters the alvéole behind an invitation code. Needs the network: the server
+ * checks the code and adds the membership; the alvéole then arrives by sync.
+ * Returns the alvéole's id.
+ */
+export async function joinWithCode(code: string): Promise<string> {
+  if (useAccount.getState().mode !== 'account') throw new Error('Connecte-toi d’abord : rejoindre une alvéole demande un compte.');
+  const { data, error } = await supabase().rpc('accept_invite', { invite: code });
+  if (error) {
+    if (/invite_not_found/.test(error.message)) throw new Error('Ce code ne mène à aucune alvéole : il a peut-être été révoqué, ou pas encore synchronisé par la personne qui t’invite.');
+    if (/fetch|network/i.test(error.message)) throw new Error('Pas de réseau : rejoindre une alvéole demande internet.');
+    throw new Error(error.message);
+  }
+  return String(data);
 }

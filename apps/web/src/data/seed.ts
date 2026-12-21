@@ -35,8 +35,13 @@ export async function refreshBuiltins(db: PowerSyncDatabase): Promise<void> {
  * personal alvéole and home views, an existing one only what is missing.
  * Runs after the first sync so a new device never duplicates them.
  */
-export async function ensureAccountBasics(db: PowerSyncDatabase): Promise<void> {
+export async function ensureAccountBasics(db: PowerSyncDatabase, email: string | null): Promise<void> {
   await db.writeTransaction(async (tx) => {
+    const me = currentUserId();
+    const profile = await tx.getOptional('SELECT id FROM profiles WHERE id = ?', [me]);
+    if (!profile) {
+      await tx.execute('INSERT INTO profiles (id, name, updated_at) VALUES (?, ?, ?)', [me, nameFromEmail(email), new Date().toISOString()]);
+    }
     const anySpace = await tx.getOptional('SELECT id FROM spaces LIMIT 1');
     if (!anySpace) await createSpace(tx, 'personal', 'Personnel', 'P', new Date().toISOString());
     await addMissingViews(tx);
@@ -62,6 +67,12 @@ async function addMissingViews(tx: Transaction) {
       renderers.add(v.renderer);
     }
   }
+}
+
+/** "kilian.dupont@…" → "Kilian": a first name to start with, changed in the account dialog. */
+function nameFromEmail(email: string | null): string {
+  const local = email?.split('@')[0]?.split(/[._+-]/)[0] ?? '';
+  return local ? local.charAt(0).toLocaleUpperCase('fr') + local.slice(1) : 'Moi';
 }
 
 /** Writes only what differs: once synced, every write is an upload. */
@@ -141,7 +152,8 @@ async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewS
   }
 }
 
-async function createSpace(tx: Transaction, kind: 'personal' | 'group', name: string, icon: string, at: string) {
+/** A new alvéole with its default views, owned by the current user. */
+export async function createSpace(tx: Transaction, kind: 'personal' | 'group', name: string, icon: string, at: string) {
   const id = newId();
   await tx.execute(
     'INSERT INTO spaces (id, kind, name, icon, parent_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)',

@@ -44,10 +44,16 @@ VITE_POWERSYNC_URL=https://xxxx.powersync.journeyapps.com
 
 Ces valeurs sont publiques par conception (elles sont dans l'app) : ce sont les règles d'accès de Supabase qui protègent les données.
 
+## Mettre à jour le serveur
+
+Quand `backend/supabase/schema.sql` ou `backend/powersync/sync-config.yaml` changent, il faut les reporter : relancer tout `schema.sql` dans le SQL Editor (il peut tourner plusieurs fois sans risque), et recoller `sync-config.yaml` dans Sync Streams (Validate, Deploy). `pnpm test:backend` vérifie le SQL et les droits sur un Postgres local.
+
 ## 4. Premier compte
 
 Sur l'appareil qui a tes vraies alvéoles : icône nuage dans la barre du haut (ou Ctrl+K → « Se connecter ») → **Créer un compte** → **Les ajouter à mon compte**.
 Sur les autres appareils : se connecter → **Ne garder que celles du compte**.
+
+Pour partager une alvéole : clique sur son nom dans la barre du haut → **Créer un lien d'invitation** → envoie le lien. La personne l'ouvre, se connecte, et l'alvéole arrive chez elle.
 
 Une fois ton compte et celui de ton collaborateur créés, tu peux fermer les inscriptions : **Authentication → Sign In / Providers → Allow new users to sign up**.
 

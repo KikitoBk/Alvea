@@ -11,9 +11,11 @@
     "dev": "pnpm --filter @alvea/web dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "test:backend": "node backend/supabase/rls.test.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

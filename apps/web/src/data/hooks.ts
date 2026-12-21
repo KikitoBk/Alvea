@@ -101,3 +101,33 @@ export function useActivity(objectId: Id | null, limit = 12) {
   const { data } = useQuery('SELECT * FROM activity WHERE object_id = ? ORDER BY at DESC LIMIT ?', [objectId ?? '', limit]);
   return useMemo(() => data.map(toActivity), [data]);
 }
+
+export interface Member {
+  id: Id;
+  userId: string;
+  role: string;
+  /** Display name, when known (profiles arrive with sync). */
+  name: string | null;
+}
+
+/** People in an alvéole, owners first. */
+export function useMembers(spaceId: Id | null): Member[] {
+  const { data } = useQuery<{ id: string; user_id: string; role: string | null; name: string | null }>(
+    `SELECT m.id, m.user_id, m.role, p.name FROM space_members m LEFT JOIN profiles p ON p.id = m.user_id
+     WHERE m.space_id = ? ORDER BY m.role = 'owner' DESC, p.name`,
+    [spaceId ?? ''],
+  );
+  return useMemo(() => data.map((r) => ({ id: r.id, userId: r.user_id, role: r.role ?? 'member', name: r.name })), [data]);
+}
+
+/** The alvéole's current invitation code, if any (the newest). */
+export function useInviteCode(spaceId: Id | null): string | null {
+  const { data } = useQuery<{ id: string }>('SELECT id FROM space_invites WHERE space_id = ? ORDER BY created_at DESC LIMIT 1', [spaceId ?? '']);
+  return data[0]?.id ?? null;
+}
+
+/** Account id → display name. */
+export function useProfileNames(): Map<string, string> {
+  const { data } = useQuery<{ id: string; name: string | null }>('SELECT id, name FROM profiles');
+  return useMemo(() => new Map(data.filter((p) => p.name).map((p) => [p.id, p.name!])), [data]);
+}

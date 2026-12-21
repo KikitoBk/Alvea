@@ -1,5 +1,5 @@
 import type { Space } from '@alvea/model';
-import { House, Search } from 'lucide-react';
+import { House, Plus, Search } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useUi } from '../state/ui';
 
@@ -31,6 +31,7 @@ export function CombDock({ spaces }: { spaces: Space[] }) {
   const goToSpace = useUi((s) => s.goToSpace);
   const select = useUi((s) => s.select);
   const setPaletteOpen = useUi((s) => s.setPaletteOpen);
+  const setSpaceDialog = useUi((s) => s.setSpaceDialog);
 
   const go = (id: string | null) => {
     goToSpace(id);
@@ -48,6 +49,7 @@ export function CombDock({ spaces }: { spaces: Space[] }) {
       onClick: () => go(s.id),
       glyph: <span className="font-display text-[17px] font-bold">{s.icon}</span>,
     })),
+    { key: 'new', label: 'Nouvelle alvéole', active: false, onClick: () => setSpaceDialog({ mode: 'create' }), glyph: <Plus size={17} /> },
   ];
 
   return (

@@ -107,6 +107,23 @@ const activity = new Table(
   { indexes: { object: ['object_id'] } },
 );
 
+/** Display names of the people you share an alvéole with. Row id = account id. */
+const profiles = new Table({
+  name: column.text,
+  updated_at: column.text,
+});
+
+/** Invitations to an alvéole. The row id is the code shared in the link. */
+const space_invites = new Table(
+  {
+    space_id: column.text,
+    role: column.text,
+    created_by: column.text,
+    created_at: column.text,
+  },
+  { indexes: { space: ['space_id'] } },
+);
+
 export const AppSchema = new Schema({
   spaces,
   space_members,
@@ -117,6 +134,8 @@ export const AppSchema = new Schema({
   views,
   view_items,
   activity,
+  profiles,
+  space_invites,
 });
 
 export type Database = (typeof AppSchema)['types'];

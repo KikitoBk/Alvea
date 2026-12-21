@@ -28,9 +28,17 @@ streams:
       - SELECT * FROM views WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
       - SELECT * FROM view_items WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
       - SELECT * FROM activity WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+      - SELECT * FROM space_invites WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
 
   my_home:
     auto_subscribe: true
     queries:
       - SELECT * FROM views WHERE owner_id = auth.user_id()
       - SELECT * FROM view_items WHERE owner_id = auth.user_id()
+
+  # Names of the people you share an alvéole with, and yours.
+  people:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM profiles WHERE id = auth.user_id()
+      - SELECT * FROM profiles WHERE id IN (SELECT user_id FROM space_members WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id()))

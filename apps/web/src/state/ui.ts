@@ -12,6 +12,8 @@ interface UiState {
   viewBySpace: Record<string, Id>;
   selectedId: Id | null;
   paletteOpen: boolean;
+  /** Alvéole dialog: create one, its settings, or join one with a code. */
+  spaceDialog: SpaceDialog | null;
   /** Visual theme of this device. Not data: it never leaves the browser. */
   theme: Theme;
 
@@ -19,8 +21,11 @@ interface UiState {
   openView(spaceId: Id | null, viewId: Id): void;
   select(objectId: Id | null): void;
   setPaletteOpen(open: boolean): void;
+  setSpaceDialog(dialog: SpaceDialog | null): void;
   setTheme(theme: Theme): void;
 }
+
+export type SpaceDialog = { mode: 'create' } | { mode: 'settings'; spaceId: Id } | { mode: 'join'; code?: string };
 
 export const THEMES = [
   { id: 'ambre', name: 'Ambre vivant' },
@@ -64,6 +69,7 @@ export const useUi = create<UiState>((set) => ({
   ...loadPersisted(),
   selectedId: null,
   paletteOpen: false,
+  spaceDialog: null,
   theme: loadTheme(),
 
   goToSpace: (spaceId) => set({ spaceId }),
@@ -71,6 +77,7 @@ export const useUi = create<UiState>((set) => ({
     set((s) => ({ spaceId, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } })),
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  setSpaceDialog: (spaceDialog) => set({ spaceDialog }),
   setTheme: (theme) => {
     applyTheme(theme);
     try {

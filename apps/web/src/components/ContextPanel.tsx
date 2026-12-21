@@ -1,8 +1,9 @@
 import { formatPropertyValue, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
 import { Clock, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useActivity, useDb, useObject, useObjectIndex, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
+import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
+import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
 import { PropertyEditor } from './PropertyEditor';
 import { Hexagon, SectionTitle, TypeIcon } from './ui';
@@ -295,6 +296,9 @@ function ago(iso: string): string {
 
 function ActivitySection({ objectId, type }: { objectId: string; type: ObjectType | undefined }) {
   const entries = useActivity(objectId);
+  // Names only matter once someone else writes: alone, history stays as it was.
+  const names = useProfileNames();
+  const me = currentUserId();
   return (
     <section className="px-5 pt-1 pb-4" data-testid="activity">
       <SectionTitle icon={<Clock size={13} />}>Historique</SectionTitle>
@@ -302,7 +306,10 @@ function ActivitySection({ objectId, type }: { objectId: string; type: ObjectTyp
         {entries.map((e) => (
           <li key={e.id} className="relative grid grid-cols-[1fr_auto] gap-2 text-[12.5px]">
             <span className="absolute top-1.5 -left-[18px] size-[7px] rounded-full bg-amber/70 ring-2 ring-(--panel-bg)" aria-hidden />
-            <span className="text-ink-muted">{describe(e, type)}</span>
+            <span className="text-ink-muted">
+              {e.userId !== me && names.get(e.userId) && <span className="font-medium text-ink">{names.get(e.userId)} : </span>}
+              {describe(e, type)}
+            </span>
             <time dateTime={e.at} className="text-ink-faint">
               {ago(e.at)}
             </time>

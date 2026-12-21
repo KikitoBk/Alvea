@@ -43,7 +43,7 @@ import { createRelation, deleteRelation, setViewLayouts } from '../../data/repo'
 import { useUi } from '../../state/ui';
 import { useViewObjects } from '../viewModel';
 import { cardLayout } from '../graph/forces';
-import { STAGE_PADDING, UNDER_BAR } from '../stage';
+import { stagePadding, UNDER_BAR } from '../stage';
 
 interface CardData extends Record<string, unknown> {
   object: AlvObject;
@@ -115,7 +115,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
       db,
       view.id,
       [...initial].map(([objectId, layout]) => ({ objectId, layout })),
-    ).then(() => setTimeout(() => void fitView({ padding: STAGE_PADDING, duration: 500, maxZoom: 1 }), 50));
+    ).then(() => setTimeout(() => void fitView({ padding: stagePadding(), duration: 500, maxZoom: 1 }), 50));
   }, [layouts, rows, graph.edges, db, view.id, fitView]);
 
   // Database → nodes. A node being dragged keeps its live position.
@@ -205,7 +205,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         fitView
-        fitViewOptions={{ padding: STAGE_PADDING, maxZoom: 1 }}
+        fitViewOptions={{ padding: stagePadding(), maxZoom: 1 }}
         minZoom={0.15}
         maxZoom={2}
         zoomOnDoubleClick={false}
@@ -234,7 +234,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
         <Panel position="top-right" style={UNDER_BAR}>
           <button
             type="button"
-            onClick={() => void fitView({ padding: STAGE_PADDING, duration: 400, maxZoom: 1 })}
+            onClick={() => void fitView({ padding: stagePadding(), duration: 400, maxZoom: 1 })}
             className="glass-strong rounded-xl px-3 py-2 text-[12px] font-medium text-ink-muted transition-colors hover:text-ink"
           >
             Tout afficher

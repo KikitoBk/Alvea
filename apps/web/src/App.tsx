@@ -5,6 +5,7 @@ import { Columns3, LayoutGrid, Network, Plus, Table2, Frame } from 'lucide-react
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
 import { CommandPalette } from './components/CommandPalette';
+import { SpaceDialog, useInviteFromLink } from './components/Spaces';
 import { ContextPanel } from './components/ContextPanel';
 import { CombDock } from './components/CombDock';
 import { LiquidLens } from './components/LiquidLens';
@@ -73,6 +74,8 @@ function Workspace() {
   const viewBySpace = useUi((s) => s.viewBySpace);
   const openView = useUi((s) => s.openView);
   const select = useUi((s) => s.select);
+  const setSpaceDialog = useUi((s) => s.setSpaceDialog);
+  useInviteFromLink();
 
   // A remembered space may no longer exist (other device, reset): fall back to Home.
   const space = spaces.find((s) => s.id === spaceId) ?? null;
@@ -140,7 +143,18 @@ function Workspace() {
 
       {/* Lens bar: one floating capsule for views, count and the main action. */}
       <header className="liquid fixed top-4 left-1/2 z-20 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full p-1.5 pl-5">
-        <span className="lens-title font-display shrink-0 text-[15px] max-sm:hidden">{space ? space.name : 'Accueil'}</span>
+        {space ? (
+          <button
+            type="button"
+            title="Réglages et membres de l’alvéole"
+            onClick={() => setSpaceDialog({ mode: 'settings', spaceId: space.id })}
+            className="lens-title font-display -ml-2 shrink-0 rounded-full px-2 py-1 text-[15px] transition-colors hover:bg-ink/[0.07] max-sm:hidden"
+          >
+            {space.name}
+          </button>
+        ) : (
+          <span className="lens-title font-display shrink-0 text-[15px] max-sm:hidden">Accueil</span>
+        )}
         <span className="mx-1 h-5 w-px shrink-0 bg-ink/15 max-sm:hidden" aria-hidden />
         <ViewSwitcher views={views} activeId={view?.id} onOpen={(id) => openView(currentSpaceId, id)} />
         <span className="shrink-0 px-2 text-[12.5px] text-ink-faint tabular-nums max-2xl:hidden">
@@ -161,6 +175,7 @@ function Workspace() {
       <ContextPanel types={types} />
       <CommandPalette spaces={spaces} types={types} onCreateTask={() => create({}, 'task')} />
       <AccountDialog />
+      <SpaceDialog />
     </div>
   );
 }

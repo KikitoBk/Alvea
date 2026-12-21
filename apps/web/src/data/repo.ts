@@ -2,6 +2,7 @@ import {
   applyPatch,
   coercePropertyValue,
   newId,
+  spaceGlyph,
   type ActivityAction,
   type Id,
   type ObjectPatch,
@@ -10,6 +11,7 @@ import {
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { currentUserId } from './user';
+import { createSpace as insertSpace } from './seed';
 import { toObject } from './rows';
 import type { ObjectRow } from './schema';
 
@@ -158,5 +160,58 @@ export async function deleteRelation(db: PowerSyncDatabase, relationId: Id): Pro
     if (!row) return;
     await tx.execute('DELETE FROM relations WHERE id = ?', [relationId]);
     await logActivity(tx, row.from_id, 'unrelate', { [`relation.${row.type_id}`]: [row.to_id, null] }, at);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Alvéoles and people. Not objects: no activity lines.
+// ---------------------------------------------------------------------------
+
+export async function createSpace(db: PowerSyncDatabase, name: string, kind: 'personal' | 'group'): Promise<Id> {
+  return db.writeTransaction((tx) => insertSpace(tx, kind, name.trim(), spaceGlyph(name), new Date().toISOString()));
+}
+
+export async function renameSpace(db: PowerSyncDatabase, spaceId: Id, name: string): Promise<void> {
+  await db.execute('UPDATE spaces SET name = ?, icon = ?, updated_at = ? WHERE id = ?', [
+    name.trim(),
+    spaceGlyph(name),
+    new Date().toISOString(),
+    spaceId,
+  ]);
+}
+
+export async function setSpaceKind(db: PowerSyncDatabase, spaceId: Id, kind: 'personal' | 'group'): Promise<void> {
+  await db.execute('UPDATE spaces SET kind = ?, updated_at = ? WHERE id = ?', [kind, new Date().toISOString(), spaceId]);
+}
+
+/** A new invitation code for the alvéole (its row id). */
+export async function createInvite(db: PowerSyncDatabase, spaceId: Id): Promise<Id> {
+  const id = newId();
+  await db.execute('INSERT INTO space_invites (id, space_id, role, created_by, created_at) VALUES (?, ?, ?, ?, ?)', [
+    id,
+    spaceId,
+    'member',
+    currentUserId(),
+    new Date().toISOString(),
+  ]);
+  return id;
+}
+
+export async function revokeInvite(db: PowerSyncDatabase, inviteId: Id): Promise<void> {
+  await db.execute('DELETE FROM space_invites WHERE id = ?', [inviteId]);
+}
+
+/** Takes someone out of an alvéole; for the current user, that is leaving it. */
+export async function removeMember(db: PowerSyncDatabase, memberId: Id): Promise<void> {
+  await db.execute('DELETE FROM space_members WHERE id = ?', [memberId]);
+}
+
+export async function setMyName(db: PowerSyncDatabase, name: string): Promise<void> {
+  const me = currentUserId();
+  const at = new Date().toISOString();
+  await db.writeTransaction(async (tx) => {
+    const exists = await tx.getOptional('SELECT id FROM profiles WHERE id = ?', [me]);
+    if (exists) await tx.execute('UPDATE profiles SET name = ?, updated_at = ? WHERE id = ?', [name.trim(), at, me]);
+    else await tx.execute('INSERT INTO profiles (id, name, updated_at) VALUES (?, ?, ?)', [me, name.trim(), at]);
   });
 }
