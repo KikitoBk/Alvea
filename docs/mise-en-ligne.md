@@ -44,6 +44,8 @@ VITE_POWERSYNC_URL=https://xxxx.powersync.journeyapps.com
 
 Ces valeurs sont publiques par conception (elles sont dans l'app) : ce sont les règles d'accès de Supabase qui protègent les données.
 
+Le site est publié par le workflow « Mise en ligne ». Dans le dépôt GitHub, **Settings → Pages → Build and deployment → Source** doit être sur **GitHub Actions**. Avec « Deploy from a branch », GitHub publie aussi le README à chaque push, et celui des deux qui finit le dernier remplace l'autre.
+
 ## Mettre à jour le serveur
 
 Quand `backend/supabase/schema.sql` ou `backend/powersync/sync-config.yaml` changent, il faut les reporter : relancer tout `schema.sql` dans le SQL Editor (il peut tourner plusieurs fois sans risque), et recoller `sync-config.yaml` dans Sync Streams (Validate, Deploy). `pnpm test:backend` vérifie le SQL et les droits sur un Postgres local.
