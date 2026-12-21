@@ -9,14 +9,25 @@ Pour retrouver ses alvéoles partout, il faut deux services gratuits : **Supabas
 1. Créer un compte sur supabase.com, puis un projet (région Europe, mot de passe de base au choix : garde-le, PowerSync le demandera).
 2. **SQL Editor** → nouvelle requête → coller tout `backend/supabase/schema.sql` → **Run**.
 3. **Authentication → Sign In / Providers → Email** : désactiver **Confirm email** (sinon il faut un serveur d'e-mails).
-4. Noter deux valeurs publiques (bouton **Connect**, ou **Project Settings → API Keys**) :
-   - l'URL du projet (`https://xxxx.supabase.co`) ;
+4. Noter deux valeurs publiques :
+   - l'URL du projet, `https://<id>.supabase.co`, où `<id>` est l'identifiant du projet : il apparaît dans l'adresse du tableau de bord (`supabase.com/dashboard/project/<id>`) et dans **Project Settings → General → Project ID** ;
    - la clé **publishable** (`sb_publishable_…`, ou l'ancienne clé « anon »). Jamais la clé secrète / service_role.
 
 ## 2. PowerSync (≈ 5 min)
 
 1. Créer un compte sur powersync.com, un projet, puis une instance (région Europe).
-2. Dans l'instance : **Set Up with Supabase** et suivre les étapes (il crée son utilisateur et la publication dans Supabase).
+2. Relier la base : bouton **Set Up with Supabase** (vue **Health** ou **Database Connection** de l'instance), qui crée tout. Sans lui, à la main :
+   - dans Supabase, **SQL Editor**, en remplaçant le mot de passe :
+     ```sql
+     create role powersync_role with replication bypassrls login password 'UN-MOT-DE-PASSE-LONG';
+     grant select on all tables in schema public to powersync_role;
+     alter default privileges in schema public grant select on tables to powersync_role;
+     create publication powersync for all tables;
+     ```
+   - dans Supabase, **Connect → Direct → Direct connection** : copier la chaîne de connexion ;
+   - dans PowerSync, **Database Connection → Postgres** : la coller dans **URI**, mettre **Username** `powersync_role` et le mot de passe choisi, garder **SSL Mode** `verify-full`, **Test Connection**, puis **Save Connection**.
+
+   Tant que la base n'est pas reliée, PowerSync affiche « No database connection configured » et grise **Validate** et **Deploy** des Sync Streams.
 3. **Client Auth** : cocher **Use Supabase Auth**, laisser le champ secret vide, **Save and Deploy**.
 4. **Sync Streams** : remplacer le contenu par `backend/powersync/sync-config.yaml` → **Validate** → **Deploy**.
 5. Noter l'URL de l'instance (bouton **Connect** : `https://xxxx.powersync.journeyapps.com`).
