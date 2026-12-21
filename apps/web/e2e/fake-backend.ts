@@ -5,7 +5,7 @@ import { expect, type Page, type Request } from '@playwright/test';
 export const USER_ID = '7d0f6c1e-1111-4222-8333-444455556666';
 export const EMAIL = 'kilian@example.test';
 
-function fakeJwt() {
+export function fakeJwt() {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + 3600;
   return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER_ID, email: EMAIL, role: 'authenticated', aud: 'authenticated', exp })}.sig`;

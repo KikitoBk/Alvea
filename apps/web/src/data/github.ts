@@ -13,14 +13,20 @@ import {
   planGitHubImport,
   planIssueBranches,
   repoSlug,
+  toChecks,
+  toPullDetails,
+  toRepoChoices,
+  toThread,
   type AlvObject,
   type GitHubBranch,
   type GitHubChange,
   type GitHubCommit,
+  type GitHubDetails,
   type GitHubImportPlan,
   type GitHubItem,
   type Id,
   type ObjectType,
+  type RepoChoice,
   type RepoRef,
 } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
@@ -48,9 +54,17 @@ export function githubToken(): string | null {
   }
 }
 
+const tokenListeners = new Set<() => void>();
+export function onGithubTokenChange(listener: () => void) {
+  tokenListeners.add(listener);
+}
+
 export function setGithubToken(token: string | null) {
   if (token?.trim()) localStorage.setItem(TOKEN_KEY, token.trim());
   else localStorage.removeItem(TOKEN_KEY);
+  // Another token may be another account.
+  localStorage.removeItem('alvea.github.login');
+  for (const listener of tokenListeners) listener();
 }
 
 /** A refusal from GitHub, worded for the person. Network failures are not one: they only wait. */
@@ -65,7 +79,7 @@ const headers = (token: string | null) => ({
 });
 
 async function refusal(res: Response, token: string | null, writing?: GitHubChange): Promise<GitHubRefusal> {
-  if (res.status === 401) return new GitHubRefusal('GitHub refuse le jeton enregistré sur cet appareil : il a peut-être expiré. Remplace-le ou retire-le.');
+  if (res.status === 401) return new GitHubRefusal('GitHub refuse le jeton enregistré sur cet appareil : il a peut-être expiré. Reconnecte GitHub, ou remplace le jeton.');
   if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {
     const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000;
     const when = reset ? new Date(reset).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'plus tard';
@@ -80,6 +94,14 @@ async function refusal(res: Response, token: string | null, writing?: GitHubChan
       if (res.status === 403 || res.status === 404)
         return new GitHubRefusal('Ce jeton ne peut pas créer de branche : donne-lui la lecture et l’écriture du contenu du dépôt (« Contents »).');
       if (res.status === 409) return new GitHubRefusal('Ce dépôt est vide : il faut un premier commit avant de créer une branche.');
+    }
+    if (writing.kind === 'merge' && (res.status === 405 || res.status === 409)) {
+      const { message } = (await res.json().catch(() => ({}))) as { message?: string };
+      return new GitHubRefusal(
+        res.status === 409
+          ? 'La branche a changé depuis que tu l’as relue. Annule, regarde les nouveaux changements, puis fusionne.'
+          : `GitHub refuse la fusion : conflits, ou règle du dépôt pas encore respectée${message ? ` (« ${message} »)` : ''}.`,
+      );
     }
     if (res.status === 403) return new GitHubRefusal('Ce jeton ne peut pas écrire dans ce dépôt : donne-lui la lecture et l’écriture des issues et des pull requests.');
     if (res.status === 404) return new GitHubRefusal('GitHub ne trouve pas cet élément, ou le jeton n’a pas accès au dépôt.');
@@ -393,6 +415,15 @@ async function addCode(
   return added.create.length;
 }
 
+/** The object standing for a repository in an alvéole. */
+async function findRepository(db: PowerSyncDatabase, spaceId: Id, ref: RepoRef): Promise<AlvObject | undefined> {
+  const rows = await db.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND type_id = 'type.repository' AND deleted_at IS NULL", [spaceId]);
+  return rows.map(toObject).find((o) => {
+    const other = parseRepo(String(o.properties.repo ?? ''));
+    return other !== null && repoSlug(other) === repoSlug(ref);
+  });
+}
+
 /**
  * Links a repository to an alvéole: checks it on GitHub, makes its object
  * (or finds the one already there), then imports it.
@@ -406,12 +437,7 @@ export async function linkRepository(
   const ref = parseRepo(input);
   if (!ref) throw new Error('Indique le dépôt sous la forme « propriétaire/nom », ou colle son adresse GitHub.');
   const info = await fetchRepo(ref);
-  const slug = repoSlug(info.ref);
-  const candidates = await db.getAll<ObjectRow & { id: string }>(
-    "SELECT * FROM objects WHERE space_id = ? AND type_id = 'type.repository' AND deleted_at IS NULL",
-    [spaceId],
-  );
-  let repository = candidates.map(toObject).find((o) => repoSlug(parseRepo(String(o.properties.repo ?? '')) ?? { owner: '', name: '' }) === slug);
+  let repository = await findRepository(db, spaceId, info.ref);
   if (!repository) {
     const type = types.get('repository');
     if (!type) throw new Error('Type « Dépôt » introuvable.');
@@ -458,8 +484,21 @@ async function send(entry: OutboxEntry, token: string): Promise<Record<string, u
     headers: { ...headers(token), 'Content-Type': 'application/json' },
     body: JSON.stringify(req.body),
   });
-  if (!res.ok) throw await refusal(res, token, change);
-  return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const item = `/repos/${entry.repo.owner}/${entry.repo.name}/pulls/${entry.number}`;
+  if (!res.ok) {
+    // Merged already (an earlier answer got lost on the way): that is what was asked.
+    const merged = change.kind === 'merge' && (await call(`${item}/merge`, { headers: headers(token), cache: 'no-cache' })).status === 204;
+    if (!merged) throw await refusal(res, token, change);
+  }
+  if (change.kind === 'merge' && change.deleteBranch) {
+    // Tidying up: the merge stands even if the branch is already gone or must stay.
+    await call(`/repos/${entry.repo.owner}/${entry.repo.name}/git/refs/heads/${inPath(change.deleteBranch)}`, { method: 'DELETE', headers: headers(token) }).catch(() => undefined);
+  }
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  // GraphQL says no with a 200.
+  const errors = json.errors as Array<{ message?: string }> | undefined;
+  if (change.kind === 'ready' && errors?.length) throw new GitHubRefusal(`GitHub refuse ce changement : ${errors[0]!.message ?? 'raison inconnue'}`);
+  return json;
 }
 
 let running: Promise<void> | null = null;
@@ -491,6 +530,8 @@ export function flushGitHubOutbox(db: PowerSyncDatabase, types: ReadonlyMap<stri
           if (entry.change.kind === 'create_issue') await completeIssue(db, entry, json, types);
           else if (entry.change.kind === 'create_pull') await completePull(db, entry, json, types);
           else await completeGitHubChange(db, entry.id);
+          // A merge moves other things on GitHub (the issue it closes, the main branch): go and see.
+          if (entry.change.kind === 'merge') setTimeout(() => void refreshAfterMerge(db, entry, types), 2000);
         } catch (e) {
           if (e instanceof Offline) {
             clearTimeout(retryTimer);
@@ -511,6 +552,15 @@ export function flushGitHubOutbox(db: PowerSyncDatabase, types: ReadonlyMap<stri
   return running;
 }
 
+async function refreshAfterMerge(db: PowerSyncDatabase, entry: OutboxEntry, types: ReadonlyMap<string, ObjectType>) {
+  try {
+    const repository = await findRepository(db, entry.spaceId, entry.repo);
+    if (repository) await importRepository(db, repository, types);
+  } catch {
+    // The next refresh will bring it.
+  }
+}
+
 /** The new issue joins the alvéole at once, linked to the object it came from. */
 async function completeIssue(db: PowerSyncDatabase, entry: OutboxEntry, json: Record<string, unknown>, types: ReadonlyMap<string, ObjectType>) {
   const item = fromGitHubApi(json);
@@ -527,4 +577,107 @@ async function completePull(db: PowerSyncDatabase, entry: OutboxEntry, json: Rec
   if (!entry.repositoryId) plan.links = plan.links.filter((l) => l.key !== 'belongs_to');
   plan.links.push({ fromId: githubObjectId(entry.spaceId, entry.repo, item.number), toId: entry.objectId, key: 'implements' });
   await applyGitHubImport(db, entry.spaceId, plan, types, entry.id);
+}
+
+// ---------------------------------------------------------------------------
+// Everything else one goes to GitHub for (decision 0013): who one is there,
+// one's repositories, a new one, and what an issue or pull request says.
+
+const LOGIN_KEY = 'alvea.github.login';
+
+/** The GitHub account behind this device's token, once known. */
+export function githubLogin(): string | null {
+  try {
+    return githubToken() ? localStorage.getItem(LOGIN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLogin(): Promise<string> {
+  const login = String(((await (await get('/user')).json()) as { login?: string }).login ?? '');
+  try {
+    localStorage.setItem(LOGIN_KEY, login);
+  } catch {
+    // Known for this time only.
+  }
+  return login;
+}
+
+/** The repositories one can work in, latest activity first. */
+export async function fetchMyRepositories(): Promise<RepoChoice[]> {
+  const out: RepoChoice[] = [];
+  for (let page = 1; page <= 3; page++) {
+    const batch = await getList(`/user/repos?per_page=100&sort=pushed&page=${page}`);
+    out.push(...toRepoChoices(batch));
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
+/** Creates a repository on one's own account, with a first commit so branches can start from it. */
+export async function createRepository(input: { name: string; description: string; isPrivate: boolean }): Promise<string> {
+  const token = githubToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API}/user/repos`, {
+      method: 'POST',
+      headers: { ...headers(token), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: input.name, description: input.description, private: input.isPrivate, auto_init: true }),
+    });
+  } catch {
+    throw new NoNetwork('Pas de réseau : créer un dépôt demande d’être en ligne.');
+  }
+  if (res.status === 422) throw new GitHubRefusal('GitHub refuse ce nom : tu as sans doute déjà un dépôt qui le porte.');
+  if (res.status === 403 || res.status === 404) throw new GitHubRefusal('Ce jeton ne peut pas créer de dépôt. Connecte-toi avec GitHub, ou donne-lui l’accès « Administration » en écriture sur tous tes dépôts.');
+  if (!res.ok) throw await refusal(res, token);
+  return String(((await res.json()) as { full_name?: string }).full_name ?? '');
+}
+
+/** Up to 300 entries of a list. */
+async function getPages(path: string): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  for (let page = 1; page <= 3; page++) {
+    const batch = await getList(`${path}?per_page=100&page=${page}`);
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
+const getJson = async (path: string) => (await (await get(path)).json()) as Record<string, unknown>;
+
+/** The description and conversation of an issue or pull request; for the latter, all it takes to review and merge it. */
+export async function fetchDetails(ref: RepoRef, kind: 'issue' | 'pull_request', number: number): Promise<GitHubDetails> {
+  const base = `/repos/${ref.owner}/${ref.name}`;
+  if (kind === 'issue') {
+    const [issue, comments] = await Promise.all([getJson(`${base}/issues/${number}`), getPages(`${base}/issues/${number}/comments`)]);
+    return { body: String(issue.body ?? ''), author: String((issue.user as { login?: string } | null)?.login ?? ''), thread: toThread(comments) };
+  }
+  const [first, repo, comments, reviews, lineComments, files] = await Promise.all([
+    getJson(`${base}/pulls/${number}`),
+    getJson(base),
+    getPages(`${base}/issues/${number}/comments`),
+    getPages(`${base}/pulls/${number}/reviews`),
+    getPages(`${base}/pulls/${number}/comments`),
+    getPages(`${base}/pulls/${number}/files`),
+  ]);
+  let pull = first;
+  // GitHub works out conflicts when first asked, and answers null until then.
+  for (let i = 0; i < 3 && pull.state === 'open' && pull.mergeable === null; i++) {
+    await new Promise((r) => setTimeout(r, 1200));
+    pull = await getJson(`${base}/pulls/${number}`);
+  }
+  const sha = String((pull.head as { sha?: string } | undefined)?.sha ?? '');
+  // Some tokens cannot read checks: the rest is worth showing without them.
+  const [runs, statuses] = await Promise.all([
+    getJson(`${base}/commits/${sha}/check-runs?per_page=100`).then((j) => j.check_runs, () => []),
+    getJson(`${base}/commits/${sha}/status`).then((j) => j.statuses, () => []),
+  ]);
+  return {
+    body: String(pull.body ?? ''),
+    author: String((pull.user as { login?: string } | null)?.login ?? ''),
+    thread: toThread(comments, reviews, lineComments),
+    pull: toPullDetails(pull, repo, files, toChecks(runs, statuses)),
+  };
 }

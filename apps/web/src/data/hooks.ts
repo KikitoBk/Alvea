@@ -2,7 +2,7 @@ import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
 import type { AlvObject, Id, ObjectType, Relation, RelationType, Space, ViewDef } from '@alvea/model';
-import { toActivity, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
+import { toActivity, toCached, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
 /**
  * Reactive reads. Each hook re-renders when its tables change, whoever made
@@ -130,6 +130,12 @@ export function useInviteCode(spaceId: Id | null): string | null {
 export function useProfileNames(): Map<string, string> {
   const { data } = useQuery<{ id: string; name: string | null }>('SELECT id, name FROM profiles');
   return useMemo(() => new Map(data.filter((p) => p.name).map((p) => [p.id, p.name!])), [data]);
+}
+
+/** What was last read from GitHub under this key. undefined while the database answers. */
+export function useGitHubCache<T>(key: string): T | null | undefined {
+  const { data, isLoading } = useQuery<{ body: string | null }>('SELECT body FROM github_cache WHERE id = ?', [key]);
+  return useMemo(() => (isLoading ? undefined : toCached<T>(data[0])), [data, isLoading]);
 }
 
 /** Changes for GitHub still waiting on this device, for one object (or all of them). */

@@ -187,7 +187,17 @@ export type GitHubChange =
   /** A branch for an issue, started from `base`. */
   | { kind: 'create_branch'; name: string; base: string }
   /** A pull request that closes the issue it is asked from. */
-  | { kind: 'create_pull'; title: string; body: string; head: string; base: string; draft: boolean };
+  | { kind: 'create_pull'; title: string; body: string; head: string; base: string; draft: boolean }
+  | { kind: 'body'; body: string }
+  /** Merges the pull request as it was read (`sha`), then deletes its branch when one is named. */
+  | { kind: 'merge'; method: MergeMethod; sha: string; deleteBranch: string | null }
+  /** Out of draft. GitHub only offers it through GraphQL, which has its own ids. */
+  | { kind: 'ready'; nodeId: string }
+  /** Brings the target branch's new commits into the pull request. */
+  | { kind: 'update_branch'; sha: string }
+  | { kind: 'review'; event: 'APPROVE' | 'REQUEST_CHANGES'; body: string };
+
+export type MergeMethod = 'merge' | 'squash' | 'rebase';
 
 /** What the next state change can be: none once a pull request is merged. */
 export function nextState(state: unknown): 'open' | 'closed' | null {
@@ -213,6 +223,10 @@ export function changedField(change: GitHubChange): { field: string; value: stri
       return { field: 'assignees', value: joinList(change.assignees) };
     case 'create_branch':
       return { field: 'branch', value: change.name };
+    case 'merge':
+      return { field: 'state', value: 'merged' };
+    case 'ready':
+      return { field: 'state', value: 'open' };
     default:
       return null;
   }
@@ -225,7 +239,7 @@ export function heldFields(change: GitHubChange): string[] {
 }
 
 export interface GitHubRequest {
-  method: 'PATCH' | 'POST';
+  method: 'PATCH' | 'POST' | 'PUT';
   path: string;
   body: Record<string, unknown>;
 }
@@ -251,6 +265,23 @@ export function githubRequest(
   if (!target) throw new Error('This change needs an existing issue or pull request.');
   const item = `${base}/${target.kind === 'pull_request' ? 'pulls' : 'issues'}/${target.number}`;
   switch (change.kind) {
+    case 'body':
+      return { method: 'PATCH', path: item, body: { body: change.body } };
+    case 'merge':
+      return { method: 'PUT', path: `${item}/merge`, body: { merge_method: change.method, sha: change.sha } };
+    case 'update_branch':
+      return { method: 'PUT', path: `${item}/update-branch`, body: { expected_head_sha: change.sha } };
+    case 'review':
+      return { method: 'POST', path: `${item}/reviews`, body: { event: change.event, body: change.body } };
+    case 'ready':
+      return {
+        method: 'POST',
+        path: '/graphql',
+        body: {
+          query: 'mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }',
+          variables: { id: change.nodeId },
+        },
+      };
     case 'comment':
       // Pull requests are issues for conversation comments.
       return { method: 'POST', path: `${base}/issues/${target.number}/comments`, body: { body: change.body } };

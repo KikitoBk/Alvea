@@ -25,8 +25,8 @@ import {
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { currentUserId } from './user';
 import { createSpace as insertSpace } from './seed';
-import { toObject, toOutboxEntry } from './rows';
-import type { ObjectRow, OutboxRow } from './schema';
+import { toObject, toObjectType, toOutboxEntry } from './rows';
+import type { ObjectRow, ObjectTypeRow, OutboxRow } from './schema';
 
 /**
  * Every write goes through here: one transaction per user action, always
@@ -467,7 +467,11 @@ async function enqueueGitHub(tx: Transaction, e: OutboxInput, at: string) {
   );
 }
 
-const typeOf = (types: ReadonlyMap<string, ObjectType>, typeId: Id | null | undefined) => [...types.values()].find((t) => t.id === typeId);
+/** Read from the database, not taken from the screen: a click can come before the screen has loaded its types. */
+async function typeOf(tx: Transaction, typeId: Id): Promise<ObjectType | undefined> {
+  const row = await tx.getOptional<ObjectTypeRow & { id: string }>('SELECT * FROM object_types WHERE id = ?', [typeId]);
+  return row ? toObjectType(row) : undefined;
+}
 
 /**
  * Closes, reopens or comments an issue or pull request, gives an issue its
@@ -479,7 +483,6 @@ export async function requestGitHubChange(
   db: PowerSyncDatabase,
   objectId: Id,
   change: GitHubChange,
-  types: ReadonlyMap<string, ObjectType>,
   repositoryId?: Id,
 ): Promise<void> {
   const at = nowIso();
@@ -497,7 +500,7 @@ export async function requestGitHubChange(
     }
 
     const github = parseGitHubObjectId(objectId);
-    const type = typeOf(types, object.typeId);
+    const type = await typeOf(tx, object.typeId);
     if (!github || !type || (type.key !== 'issue' && type.key !== 'pull_request')) return;
     const item = { spaceId: object.spaceId, objectId, repositoryId: repositoryId ?? null, repo: github.repo, number: github.number, itemKind: type.key } as const;
 
@@ -519,7 +522,7 @@ export async function requestGitHubChange(
 }
 
 /** Gives up a waiting change, and puts back what it had replaced here (unless that was changed since). */
-export async function cancelGitHubChange(db: PowerSyncDatabase, entryId: string, types: ReadonlyMap<string, ObjectType>): Promise<void> {
+export async function cancelGitHubChange(db: PowerSyncDatabase, entryId: string): Promise<void> {
   const at = nowIso();
   await db.writeTransaction(async (tx) => {
     const row = await tx.getOptional<OutboxRow & { id: string }>('SELECT * FROM github_outbox WHERE id = ?', [entryId]);
@@ -529,7 +532,7 @@ export async function cancelGitHubChange(db: PowerSyncDatabase, entryId: string,
     const objectRow = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [entry.objectId]);
     if (!objectRow) return;
     const object = toObject(objectRow);
-    const type = typeOf(types, object.typeId);
+    const type = await typeOf(tx, object.typeId);
     const set = changedField(entry.change);
     if (!set) return;
     const now = set.field === 'title' ? object.title : (object.properties[set.field] ?? null);
@@ -560,5 +563,16 @@ export async function completeGitHubChange(db: PowerSyncDatabase, entryId: strin
     const entry = toOutboxEntry(row);
     await tx.execute('DELETE FROM github_outbox WHERE id = ?', [entryId]);
     if (entry.change.kind === 'comment') await logActivity(tx, entry.objectId, 'update', { 'github.comment': [null, entry.change.body] }, at);
+  });
+}
+
+const CACHE_DAYS = 30;
+
+/** Keeps something read from GitHub on this device, and forgets what is old. Not data of ours: no history. */
+export async function saveGitHubCache(db: PowerSyncDatabase, key: string, value: unknown): Promise<void> {
+  const old = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString();
+  await db.writeTransaction(async (tx) => {
+    await tx.execute('DELETE FROM github_cache WHERE id = ? OR at < ?', [key, old]);
+    await tx.execute('INSERT INTO github_cache (id, body, at) VALUES (?, ?, ?)', [key, JSON.stringify(value), nowIso()]);
   });
 }

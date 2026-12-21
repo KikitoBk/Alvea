@@ -6,6 +6,7 @@ import { useDb, useInviteCode, useMembers, useSpaces } from '../data/hooks';
 import { createInvite, createSpace, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { GitHubSection } from './GitHub';
+import { GitHubProjects } from './GitHubProjects';
 import { useUi } from '../state/ui';
 
 /** Where a pending invitation waits while the person signs in. */
@@ -48,10 +49,10 @@ export function SpaceDialog() {
   }, [dialog]);
 
   if (!dialog) return null;
-  const title = dialog.mode === 'create' ? 'Nouvelle alvéole' : dialog.mode === 'join' ? 'Rejoindre une alvéole' : null;
+  const title = dialog.mode === 'create' ? 'Nouvelle alvéole' : dialog.mode === 'join' ? 'Rejoindre une alvéole' : dialog.mode === 'github' ? 'Projets GitHub' : null;
 
   return (
-    <div className="scrim fixed inset-0 z-50 grid place-items-start justify-center overflow-y-auto px-4 py-[10vh]" onMouseDown={close}>
+    <div className="scrim fixed inset-0 z-50 grid grid-cols-[minmax(0,460px)] place-items-start justify-center overflow-y-auto px-4 py-[10vh]" onMouseDown={close}>
       <section
         role="dialog"
         aria-label={title ?? 'Réglages de l’alvéole'}
@@ -65,6 +66,10 @@ export function SpaceDialog() {
         ) : dialog.mode === 'join' ? (
           <Shell title="Rejoindre une alvéole" onClose={close}>
             <JoinSpace initialCode={dialog.code} onDone={close} />
+          </Shell>
+        ) : dialog.mode === 'github' ? (
+          <Shell title="Projets GitHub" onClose={close}>
+            <GitHubProjects spaceId={dialog.spaceId} onDone={close} />
           </Shell>
         ) : (
           <SpaceSettings spaceId={dialog.spaceId} onClose={close} />
@@ -134,6 +139,9 @@ function CreateSpace({ onDone }: { onDone(): void }) {
       <KindChoice value={kind} onChange={setKind} />
       <button type="submit" className="btn-amber mt-1 h-11 rounded-xl font-semibold">
         Créer l’alvéole
+      </button>
+      <button type="button" onClick={() => useUi.getState().setSpaceDialog({ mode: 'github' })} className="self-center rounded-lg px-2 py-1 text-[13px] text-ink-muted hover:text-ink">
+        Partir d’un dépôt GitHub
       </button>
     </form>
   );

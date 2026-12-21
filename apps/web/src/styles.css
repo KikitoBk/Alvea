@@ -635,6 +635,22 @@ html[data-lens] .liquid.liquid-dense {
 
 /* ---- Miel brut: the honey is the ground, ink is the only accent. -------- */
 
+/* Markdown read from GitHub (components/Markdown.tsx): quiet, sized for a panel. */
+.markdown { overflow-wrap: anywhere; }
+.markdown > * + * { margin-top: 0.6em; }
+.markdown :is(h1, h2, h3, h4) { font-weight: 650; font-size: 1.05em; }
+.markdown a { color: var(--color-amber-strong); text-decoration: underline; text-underline-offset: 2px; }
+.markdown ul { list-style: disc; padding-left: 1.3em; }
+.markdown ol { list-style: decimal; padding-left: 1.5em; }
+.markdown li.task-list-item { list-style: none; margin-left: -1.3em; }
+.markdown blockquote { padding-left: 0.8em; border-left: 2px solid var(--color-line); color: var(--color-ink-muted); }
+.markdown :not(pre) > code { padding: 0.1em 0.35em; border-radius: 6px; background: var(--color-well); font-size: 0.9em; }
+.markdown pre { overflow-x: auto; padding: 0.7em 0.9em; border-radius: 12px; background: var(--color-well); font-size: 0.88em; }
+.markdown img { max-width: 100%; border-radius: 12px; }
+.markdown table { display: block; overflow-x: auto; }
+.markdown :is(th, td) { padding: 0.25em 0.6em; border: 1px solid var(--color-line); }
+.markdown hr { border-color: var(--color-line); }
+
 html[data-theme="miel"] {
   --color-bg: #ffad1f;
   --color-surface: rgb(255 248 236 / 0.32);

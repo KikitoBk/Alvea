@@ -13,6 +13,7 @@ import {
 import { useDb, useProfileNames } from '../data/hooks';
 import { setMyName } from '../data/repo';
 import { currentUserId } from '../data/user';
+import { GitHubSignInButton } from './GitHubProjects';
 
 /**
  * Sync state at a glance, in the lens bar. Opens the account dialog.
@@ -67,7 +68,9 @@ export function AccountDialog() {
 
   useEffect(() => {
     if (!open) return;
-    setStep({ kind: 'form' });
+    // Back from GitHub on a device with its own data: straight to the question.
+    const { arriving } = useAccount.getState();
+    setStep(arriving ? { kind: 'choose', session: arriving } : { kind: 'form' });
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -165,6 +168,7 @@ function SignInForm({ onChoose, onWorking }: { onChoose(session: Session): void;
       <button type="button" onClick={() => setCreating((c) => !c)} className="self-center rounded-lg px-2 py-1 text-[13px] text-ink-muted hover:text-ink">
         {creating ? "J'ai déjà un compte" : 'Créer un compte'}
       </button>
+      <GitHubSignInButton label="Continuer avec GitHub" />
     </form>
   );
 }

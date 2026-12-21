@@ -76,7 +76,7 @@ export function KanbanView({
     if (groupDef.source === 'github') {
       // GitHub's own field: only opening and closing can be asked of it.
       if (groupKey === 'state' && githubToken() && (target === 'open' || target === 'closed') && nextState(object.properties.state) === target)
-        void requestGitHubChange(db, object.id, { kind: 'state', state: target }, types.byKey);
+        void requestGitHubChange(db, object.id, { kind: 'state', state: target });
       return;
     }
     void patchObject(db, object.id, { properties: { [groupKey]: target } }, types.byId.get(object.typeId));

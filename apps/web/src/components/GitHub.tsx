@@ -1,28 +1,15 @@
 import { baseRelationTypeId, branchNameFor, isBranchName, nextState, pageMarkdown, parseGitHubObjectId, parseRepo, repoSlug, splitList, type AlvObject, type Id, type ObjectType, type RepoRef } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { Check, CircleDot, Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitPullRequest, KeyRound, LoaderCircle, RefreshCw, RotateCcw, Send, Tag, UserRound, X } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { create } from 'zustand';
-import { cachedCatalog, fetchCatalog, flushGitHubOutbox, githubToken, importRepository, linkRepository, setGithubToken, type ImportResult, type RepoCatalog } from '../data/github';
+import { Check, CircleDot, Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitPullRequest, LoaderCircle, RefreshCw, RotateCcw, Tag, UserRound, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { cachedCatalog, fetchCatalog, flushGitHubOutbox, importRepository, linkRepository, type ImportResult, type RepoCatalog } from '../data/github';
 import { useDb, useGitHubOutbox, useObjectIndex, useObjects, useObjectTypes, useRelationsOf, type TypeIndex } from '../data/hooks';
 import { cancelGitHubChange, requestGitHubChange, retryGitHubChange } from '../data/repo';
 import type { OutboxEntry } from '../data/rows';
 import { useUi } from '../state/ui';
+import { GitHubConversation } from './GitHubThread';
+import { AREA, AddTokenLink, CHIP, FIELD, FormButtons, TokenHint, TokenSetting, ago, clip, useGitHub, useOnline } from './githubShared';
 import { SectionTitle } from './ui';
-
-/** Import state per repository object, shared by the settings and the automatic refresh. */
-interface GitHubState {
-  /** Whether this device holds a token (kept in step with localStorage). */
-  token: boolean;
-  /** Set when « Ajouter un jeton » is chosen elsewhere: the settings open on the token form. */
-  editToken: boolean;
-  /** A repository being linked gets its first import from the link itself. */
-  linking: boolean;
-  busy: Record<Id, boolean>;
-  error: Record<Id, string | undefined>;
-  message: Record<Id, string | undefined>;
-}
-const useGitHub = create<GitHubState>(() => ({ token: Boolean(githubToken()), editToken: false, linking: false, busy: {}, error: {}, message: {} }));
 
 const REFRESH_AFTER_MS = 15 * 60 * 1000;
 
@@ -76,16 +63,6 @@ export function useGitHubAutoRefresh(spaceId: Id | null) {
   }, [key]);
 }
 
-const relative = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
-function ago(iso: unknown): string {
-  if (typeof iso !== 'string') return 'jamais';
-  const minutes = Math.round((Date.parse(iso) - Date.now()) / 60000);
-  if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
-  if (Math.abs(minutes) < 60 * 24) return relative.format(Math.round(minutes / 60), 'hour');
-  return relative.format(Math.round(minutes / 1440), 'day');
-}
-
-const FIELD = 'h-10 w-full min-w-0 rounded-xl bg-field px-3.5 ring-1 ring-line outline-none ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber';
 
 /** In an alvéole's settings: its GitHub repositories, and this device's token. */
 export function GitHubSection({ spaceId }: { spaceId: Id }) {
@@ -93,6 +70,7 @@ export function GitHubSection({ spaceId }: { spaceId: Id }) {
   const types = useObjectTypes().byKey;
   const repos = useObjects(spaceId).filter((o) => isLinked(o, types));
   const { busy, error, message } = useGitHub();
+  const setSpaceDialog = useUi((s) => s.setSpaceDialog);
   const [input, setInput] = useState('');
   const [linking, setLinking] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -166,66 +144,11 @@ export function GitHubSection({ spaceId }: { spaceId: Id }) {
         </p>
       )}
 
+      <button type="button" onClick={() => setSpaceDialog({ mode: 'github', spaceId })} className={`${CHIP} mt-3`}>
+        Choisir ou créer un dépôt
+      </button>
       <TokenSetting />
     </section>
-  );
-}
-
-/** A token is needed for private repositories, and to act on GitHub. It stays on this device. */
-function TokenSetting() {
-  const saved = useGitHub((s) => s.token);
-  const [editing, setEditing] = useState(() => useGitHub.getState().editToken);
-  const [value, setValue] = useState('');
-  useEffect(() => useGitHub.setState({ editToken: false }), []);
-  const save = (token: string | null) => {
-    setGithubToken(token);
-    useGitHub.setState({ token: Boolean(token?.trim()) });
-  };
-
-  if (!editing) {
-    return (
-      <p className="mt-3 flex flex-wrap items-center gap-x-2 text-[13px] text-ink-muted">
-        <KeyRound size={14} aria-hidden />
-        {saved ? 'Un jeton est enregistré sur cet appareil.' : 'Dépôts privés et actions sur GitHub : il faut un jeton.'}
-        <button type="button" onClick={() => setEditing(true)} className="font-medium text-amber-strong hover:underline">
-          {saved ? 'Changer' : 'Ajouter un jeton'}
-        </button>
-        {saved && (
-          <button type="button" onClick={() => save(null)} className="font-medium text-ink-muted hover:text-danger">
-            Retirer
-          </button>
-        )}
-      </p>
-    );
-  }
-
-  return (
-    <form
-      className="mt-3 flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(value);
-        setValue('');
-        setEditing(false);
-      }}
-    >
-      <p className="text-[13px] text-ink-muted">
-        Crée un jeton « fine-grained » limité à tes dépôts sur{' '}
-        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer" className="font-medium text-amber-strong hover:underline">
-          github.com/settings/personal-access-tokens
-        </a>
-        , avec trois accès : « Issues », « Pull requests » et « Contents » (commits et branches). En lecture, pour suivre un dépôt privé ; en lecture et écriture, pour agir depuis Alvéa. Il reste sur cet appareil et ne part que vers GitHub.
-      </p>
-      <div className="flex gap-2">
-        <input autoFocus className={FIELD} type="password" autoComplete="off" aria-label="Jeton GitHub" placeholder="github_pat_…" value={value} onChange={(e) => setValue(e.target.value)} />
-        <button type="submit" className="btn-amber h-10 shrink-0 rounded-xl px-3.5 font-semibold">
-          Enregistrer
-        </button>
-      </div>
-      <button type="button" onClick={() => setEditing(false)} className="self-start text-[13px] text-ink-muted hover:text-ink">
-        Annuler
-      </button>
-    </form>
   );
 }
 
@@ -257,22 +180,6 @@ export function useGitHubSender() {
   }, [db]);
 }
 
-const subscribeOnline = (notify: () => void) => {
-  window.addEventListener('online', notify);
-  window.addEventListener('offline', notify);
-  return () => {
-    window.removeEventListener('online', notify);
-    window.removeEventListener('offline', notify);
-  };
-};
-const useOnline = () => useSyncExternalStore(subscribeOnline, () => navigator.onLine);
-
-const CHIP =
-  'inline-flex h-9 items-center gap-1.5 rounded-xl bg-ink/[0.06] px-3 font-medium ring-1 ring-ink/10 ring-inset transition-colors hover:bg-ink/[0.1] disabled:opacity-60';
-const AREA = 'w-full resize-none rounded-xl bg-field px-3 py-2.5 ring-1 ring-ink/12 ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber/50 focus:outline-none';
-
-const clip = (text: string, max = 60) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
-
 function describeChange(entry: OutboxEntry): string {
   const c = entry.change;
   switch (c.kind) {
@@ -292,13 +199,22 @@ function describeChange(entry: OutboxEntry): string {
       return `Nouvelle branche « ${c.name} »`;
     case 'create_pull':
       return `Nouvelle pull request « ${clip(c.title)} »`;
+    case 'body':
+      return 'Description';
+    case 'merge':
+      return 'Fusion';
+    case 'ready':
+      return 'Sortie du brouillon';
+    case 'update_branch':
+      return 'Mise à jour de la branche';
+    case 'review':
+      return c.event === 'APPROVE' ? 'Approbation' : 'Demande de changements';
   }
 }
 
 /** Changes of this object still on their way to GitHub, with what to do when one is refused. */
 function Waiting({ entries, spaceId }: { entries: OutboxEntry[]; spaceId: Id }) {
   const db = useDb();
-  const types = useObjectTypes().byKey;
   const token = useGitHub((s) => s.token);
   const online = useOnline();
   if (entries.length === 0) return null;
@@ -321,37 +237,13 @@ function Waiting({ entries, spaceId }: { entries: OutboxEntry[]; spaceId: Id }) 
               </button>
             )}
             {!token && <AddTokenLink spaceId={spaceId} />}
-            <button type="button" onClick={() => void cancelGitHubChange(db, e.id, types)} className="inline-flex items-center gap-1 text-ink-muted hover:text-ink">
+            <button type="button" onClick={() => void cancelGitHubChange(db, e.id)} className="inline-flex items-center gap-1 text-ink-muted hover:text-ink">
               <X size={12} /> Annuler
             </button>
           </div>
         </li>
       ))}
     </ul>
-  );
-}
-
-function AddTokenLink({ spaceId }: { spaceId: Id }) {
-  const setSpaceDialog = useUi((s) => s.setSpaceDialog);
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        useGitHub.setState({ editToken: true });
-        setSpaceDialog({ mode: 'settings', spaceId });
-      }}
-      className="font-medium text-amber-strong hover:underline"
-    >
-      Ajouter un jeton
-    </button>
-  );
-}
-
-function TokenHint({ spaceId }: { spaceId: Id }) {
-  return (
-    <p className="text-[13px] text-ink-muted">
-      Pour agir sur GitHub depuis Alvéa, il faut un jeton qui peut écrire. <AddTokenLink spaceId={spaceId} />
-    </p>
   );
 }
 
@@ -365,10 +257,8 @@ export function GitHubPanel({ object, types }: { object: AlvObject; types: TypeI
 
 function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pull_request' }) {
   const db = useDb();
-  const types = useObjectTypes().byKey;
   const token = useGitHub((s) => s.token);
   const waiting = useGitHubOutbox(object.id);
-  const [comment, setComment] = useState('');
   const [picking, setPicking] = useState<'labels' | 'assignees' | null>(null);
   const repo = parseGitHubObjectId(object.id)?.repo ?? null;
   const next = nextState(object.properties.state);
@@ -380,7 +270,7 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
       <SectionTitle icon={<CircleDot size={13} />}>Sur GitHub</SectionTitle>
       <div className="flex flex-wrap gap-2">
         {token && next && (
-          <button type="button" className={CHIP} onClick={() => void requestGitHubChange(db, object.id, { kind: 'state', state: next }, types)}>
+          <button type="button" className={CHIP} onClick={() => void requestGitHubChange(db, object.id, { kind: 'state', state: next })}>
             {next === 'closed' ? `Fermer ${noun}` : `Rouvrir ${noun}`}
           </button>
         )}
@@ -408,34 +298,18 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
           selected={splitList(object.properties[picking])}
           onDone={(list) => {
             setPicking(null);
-            if (list) void requestGitHubChange(db, object.id, picking === 'labels' ? { kind: 'labels', labels: list } : { kind: 'assignees', assignees: list }, types);
+            if (list) void requestGitHubChange(db, object.id, picking === 'labels' ? { kind: 'labels', labels: list } : { kind: 'assignees', assignees: list });
           }}
         />
       )}
       {kind === 'issue' && repo && <IssueWork object={object} repo={repo} waiting={waiting} />}
-      {token ? (
-        <form
-          className="mt-2 flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!comment.trim()) return;
-            void requestGitHubChange(db, object.id, { kind: 'comment', body: comment.trim() }, types);
-            setComment('');
-          }}
-        >
-          <textarea rows={2} className={AREA} aria-label="Commentaire pour GitHub" placeholder="Écrire un commentaire…" value={comment} onChange={(e) => setComment(e.target.value)} />
-          {comment.trim() && (
-            <button type="submit" className="btn-amber inline-flex h-9 items-center gap-1.5 self-end rounded-xl px-3.5 font-semibold">
-              <Send size={13} /> Commenter
-            </button>
-          )}
-        </form>
-      ) : (
+      {!token && (
         <div className="mt-2">
           <TokenHint spaceId={object.spaceId} />
         </div>
       )}
       <Waiting entries={waiting} spaceId={object.spaceId} />
+      {repo && <GitHubConversation object={object} kind={kind} repo={repo} waiting={waiting} />}
     </section>
   );
 }
@@ -590,7 +464,7 @@ function IssueWork({ object, repo, waiting }: { object: AlvObject; repo: RepoRef
           suggested={branchNameFor(Number(object.properties.number), object.title)}
           onDone={(change) => {
             setOpen(null);
-            if (change) void requestGitHubChange(db, object.id, { kind: 'create_branch', ...change }, types);
+            if (change) void requestGitHubChange(db, object.id, { kind: 'create_branch', ...change });
           }}
         />
       )}
@@ -603,7 +477,7 @@ function IssueWork({ object, repo, waiting }: { object: AlvObject; repo: RepoRef
           number={Number(object.properties.number)}
           onDone={(change) => {
             setOpen(null);
-            if (change) void requestGitHubChange(db, object.id, { kind: 'create_pull', head: branch, ...change }, types, repository?.id);
+            if (change) void requestGitHubChange(db, object.id, { kind: 'create_pull', head: branch, ...change }, repository?.id);
           }}
         />
       )}
@@ -698,19 +572,6 @@ function PullForm({
   );
 }
 
-function FormButtons({ submit, disabled, onCancel }: { submit: string; disabled: boolean; onCancel: () => void }) {
-  return (
-    <div className="flex items-center justify-end gap-2">
-      <button type="button" onClick={onCancel} className="h-9 rounded-xl px-3 text-ink-muted hover:text-ink">
-        Annuler
-      </button>
-      <button type="submit" disabled={disabled} className="btn-amber h-9 rounded-xl px-3.5 font-semibold disabled:opacity-60">
-        {submit}
-      </button>
-    </div>
-  );
-}
-
 const COMMITS_SHOWN = 5;
 
 /** Commits linked to an object: a repository's history, the work behind an issue, a pull request or a task. */
@@ -792,7 +653,7 @@ function CreateIssue({ object, types }: { object: AlvObject; types: TypeIndex })
           onSubmit={(e) => {
             e.preventDefault();
             if (!title.trim()) return;
-            void requestGitHubChange(db, object.id, { kind: 'create_issue', title: title.trim(), body: body.trim() }, types.byKey, repoId);
+            void requestGitHubChange(db, object.id, { kind: 'create_issue', title: title.trim(), body: body.trim() }, repoId);
             setOpen(false);
           }}
         >

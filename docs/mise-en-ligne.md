@@ -59,6 +59,21 @@ Pour partager une alvéole : clique sur son nom dans la barre du haut → **Cré
 
 Une fois ton compte et celui de ton collaborateur créés, tu peux fermer les inscriptions : **Authentication → Sign In / Providers → Allow new users to sign up**.
 
+## 5. Se connecter avec GitHub (≈ 5 min, une seule fois)
+
+Ensuite, chacun se connecte d'un clic, sans fabriquer de jeton.
+
+1. **Sur GitHub**, https://github.com/settings/developers → **New OAuth App** :
+   - Application name : `Alvéa`
+   - Homepage URL : `https://kikitobk.github.io/Alvea/`
+   - Authorization callback URL : `https://<projet>.supabase.co/auth/v1/callback` (affichée aussi dans Supabase, à l'étape 2)
+   - **Register application**, puis **Generate a new client secret**.
+2. **Dans Supabase**, Authentication → Sign In / Providers → **GitHub** : activer, coller le Client ID et le Client Secret, enregistrer. Le secret ne va nulle part ailleurs.
+3. **Dans Supabase**, au même endroit : activer **Allow manual linking** (pour relier GitHub à un compte Alvéa déjà créé par e-mail).
+4. **Dans Supabase**, Authentication → URL Configuration : mettre `https://kikitobk.github.io/Alvea/` dans **Site URL** et dans **Redirect URLs**.
+
+Dans Alvéa : Ctrl+K → « Ajouter ou créer un projet GitHub » → « Se connecter avec GitHub ».
+
 ## Installer l'app
 
 Ctrl+K (ou la loupe du rayon) → « Installer l'app ». Sur Android et dans Chrome ou Edge, le navigateur propose l'installation ; sur iPhone, dans Safari : Partager → Sur l'écran d'accueil. Une fois ouverte une première fois, l'app démarre sans réseau ; une nouvelle version s'annonce par « Mettre à jour ».

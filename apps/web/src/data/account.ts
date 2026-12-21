@@ -3,6 +3,7 @@ import type { Authenticator, MutationUploader, PowerSyncDatabase } from '@powers
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { AppSchema } from './schema';
+import { setGithubToken } from './github';
 import { ensureAccountBasics, refreshBuiltins, seedIfEmpty } from './seed';
 import { LOCAL_USER_ID, setCurrentUserId } from './user';
 
@@ -34,7 +35,9 @@ let client: Promise<SupabaseClient> | null = null;
 function supabase(): Promise<SupabaseClient> {
   if (!accountsEnabled) return Promise.reject(new Error('Comptes non configurés'));
   client ??= import('@supabase/supabase-js').then(({ createClient }) =>
-    createClient(config.supabaseUrl!, config.supabaseKey!, { auth: { persistSession: true, autoRefreshToken: true } }),
+    createClient(config.supabaseUrl!, config.supabaseKey!, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: returningFromGitHub },
+    }),
   );
   return client;
 }
@@ -64,6 +67,10 @@ interface AccountState {
   email: string | null;
   /** Last change the server refused: shown to the user, never silent. */
   rejected: string | null;
+  /** Signed in through GitHub on a device that has its own data: what to do with it is still to be asked. */
+  arriving: Session | null;
+  /** Back from GitHub: the project picker opens, with the reason when it failed. */
+  github: { error: string | null } | null;
   dialogOpen: boolean;
   setDialogOpen(open: boolean): void;
 }
@@ -72,9 +79,104 @@ export const useAccount = create<AccountState>((set) => ({
   mode: accountsEnabled ? 'local' : 'disabled',
   email: null,
   rejected: null,
+  arriving: null,
+  github: null,
   dialogOpen: false,
   setDialogOpen: (dialogOpen) => set({ dialogOpen }),
 }));
+
+// ---------------------------------------------------------------------------
+// GitHub, through Supabase (decision 0013): the person approves Alvéa once on
+// GitHub and comes back signed in, with a token for GitHub's API. Supabase
+// holds the app's secret, so no server of ours is needed.
+
+/** Set in this tab when leaving for GitHub: an answer nobody asked for is ignored. */
+const LEAVING_KEY = 'alvea.github.leaving';
+/** All repositories (code, issues, pull requests, new ones), workflow files included. */
+const GITHUB_SCOPES = 'repo workflow';
+
+const answer = new URLSearchParams(window.location.hash.slice(1) || window.location.search);
+const returningFromGitHub = (() => {
+  try {
+    const asked = sessionStorage.getItem(LEAVING_KEY) !== null;
+    sessionStorage.removeItem(LEAVING_KEY);
+    return asked && (answer.has('access_token') || answer.has('error') || answer.has('error_description'));
+  } catch {
+    return false;
+  }
+})();
+
+/** Whether the Supabase project has GitHub turned on: without it, its sign-in page is an error page. */
+let githubReady: Promise<boolean> | null = null;
+export function githubSignInReady(): Promise<boolean> {
+  if (!accountsEnabled) return Promise.resolve(false);
+  githubReady ??= fetch(`${config.supabaseUrl}/auth/v1/settings`, { headers: { apikey: config.supabaseKey! } })
+    .then((r) => r.json() as Promise<{ external?: { github?: boolean } }>)
+    .then(
+      (s) => s.external?.github === true,
+      () => {
+        githubReady = null; // offline: ask again next time
+        return false;
+      },
+    );
+  return githubReady;
+}
+
+/** Leaves for GitHub. Signed in, GitHub joins the account; signed out, it is the account. */
+export async function connectGitHub(): Promise<void> {
+  const auth = (await supabase()).auth;
+  const options = { scopes: GITHUB_SCOPES, redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}` };
+  const { data } = await auth.getSession();
+  let link = false;
+  if (data.session) {
+    const { data: known, error } = await auth.getUserIdentities();
+    if (error) throw new Error(frenchAuthError(error.message));
+    link = !known.identities.some((i) => i.provider === 'github');
+  }
+  sessionStorage.setItem(LEAVING_KEY, '1');
+  const { error } = link ? await auth.linkIdentity({ provider: 'github', options }) : await auth.signInWithOAuth({ provider: 'github', options });
+  if (!error) return;
+  sessionStorage.removeItem(LEAVING_KEY);
+  throw new Error(/manual linking/i.test(error.message) ? 'Supabase n’autorise pas encore à relier GitHub à un compte existant : active « Allow manual linking » (Authentication → Sign In / Providers).' : frenchAuthError(error.message));
+}
+
+/** Back from GitHub: keeps its token, and settles whose account this is. */
+async function arriveFromGitHub(db: PowerSyncDatabase) {
+  const refused = answer.get('error_description') ?? answer.get('error');
+  const token = answer.get('provider_token');
+  const clean = new URL(window.location.href);
+  clean.hash = '';
+  for (const key of ['error', 'error_code', 'error_description']) clean.searchParams.delete(key);
+  if (refused) {
+    window.history.replaceState(null, '', clean);
+    const already = answer.get('error_code') === 'identity_already_exists' || /already linked/i.test(refused);
+    const error = already ? 'Ce compte GitHub est déjà relié à un autre compte Alvéa.' : answer.get('error') === 'access_denied' ? 'Connexion annulée sur GitHub.' : `GitHub ou Supabase a refusé la connexion : ${refused}`;
+    useAccount.setState({ github: { error } });
+    return;
+  }
+  // Creating the client reads the session from the address, so it comes before cleaning it.
+  const api = await supabase();
+  const { data, error } = await api.auth.getSession();
+  window.history.replaceState(null, '', clean);
+  const session = data.session;
+  if (error || !session) {
+    useAccount.setState({ github: { error: `Connexion impossible : ${error?.message ?? 'réponse incomplète'}` } });
+    return;
+  }
+  const bound = boundAccount();
+  if (bound && bound !== session.user.id) {
+    await api.auth.signOut({ scope: 'local' });
+    useAccount.setState({ mode: 'expired', github: { error: 'Ce compte GitHub ouvre un autre compte Alvéa que celui de cet appareil. Reconnecte-toi avec ton e-mail, puis relie GitHub.' } });
+    return;
+  }
+  if (token) setGithubToken(token);
+  useAccount.setState({ email: session.user.email ?? null, github: { error: token ? null : 'GitHub n’a pas donné de jeton : réessaie la connexion.' } });
+  if (bound) {
+    // Also ends an expired session.
+    useAccount.setState({ mode: 'account' });
+    connect(db);
+  } else useAccount.setState({ arriving: session, dialogOpen: true });
+}
 
 // ---------------------------------------------------------------------------
 // Start-up
@@ -85,6 +187,7 @@ export async function startAccount(db: PowerSyncDatabase): Promise<void> {
   const bound = accountsEnabled ? boundAccount() : null;
   if (!bound) {
     await seedIfEmpty(db);
+    if (returningFromGitHub) void arriveFromGitHub(db).catch((e: unknown) => useAccount.setState({ github: { error: e instanceof Error ? e.message : String(e) } }));
     return;
   }
 
@@ -93,6 +196,10 @@ export async function startAccount(db: PowerSyncDatabase): Promise<void> {
   useAccount.setState({ mode: 'account' });
 
   void watchSession(db);
+  if (returningFromGitHub) {
+    void arriveFromGitHub(db).catch((e: unknown) => useAccount.setState({ github: { error: e instanceof Error ? e.message : String(e) } }));
+    return;
+  }
   // Loading the client and reading the session may need the network: never block the app on it.
   void supabase().then((api) =>
     api.auth.getSession().then(({ data, error }) => {
@@ -177,7 +284,7 @@ export async function adoptDevice(db: PowerSyncDatabase, userId: string, keep: b
   if (rows) await writeAll(db, adoptRows(rows, LOCAL_USER_ID, userId));
   await refreshBuiltins(db);
   setBoundAccount(userId);
-  useAccount.setState({ mode: 'account', rejected: null });
+  useAccount.setState({ mode: 'account', rejected: null, arriving: null });
   void watchSession(db);
   connect(db);
 }

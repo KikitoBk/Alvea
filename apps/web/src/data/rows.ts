@@ -109,6 +109,11 @@ export function toViewLayout<T>(layout: string | null): T | null {
   return parseJson<T | null>(layout, null);
 }
 
+/** A page read from GitHub, as kept on this device. */
+export function toCached<T>(row: { body: string | null } | undefined): T | null {
+  return row ? parseJson<T | null>(row.body, null) : null;
+}
+
 /** A change waiting to reach GitHub. */
 export interface OutboxEntry {
   id: string;

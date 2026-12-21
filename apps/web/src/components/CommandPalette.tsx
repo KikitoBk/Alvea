@@ -111,11 +111,9 @@ export function CommandPalette({
               <Settings2 size={14} className="text-ink-muted" /> Réglages et membres de l’alvéole
             </Item>
           )}
-          {currentSpace && (
-            <Item value="github relier dépôt repository issues pull requests" onSelect={() => run(() => setSpaceDialog({ mode: 'settings', spaceId: currentSpace }))}>
-              <GitBranch size={14} className="text-ink-muted" /> Relier un dépôt GitHub
-            </Item>
-          )}
+          <Item value="projets github dépôt repository relier ajouter créer connexion issues pull requests" onSelect={() => run(() => setSpaceDialog({ mode: 'github', spaceId: currentSpace ?? undefined }))}>
+            <GitBranch size={14} className="text-ink-muted" /> Ajouter ou créer un projet GitHub
+          </Item>
           {!installed && (
             <Item value="installer application app écran d'accueil hors ligne" onSelect={() => run(() => openInstall(true))}>
               <Download size={14} className="text-ink-muted" /> Installer l’app

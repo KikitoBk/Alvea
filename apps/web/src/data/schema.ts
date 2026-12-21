@@ -147,6 +147,12 @@ const github_outbox = new Table(
   { localOnly: true, indexes: { object: ['object_id'] } },
 );
 
+/**
+ * Conversations and diffs read from GitHub (decision 0013), kept to read again
+ * at once or offline. A cache: local only, rebuilt by reading GitHub again.
+ */
+const github_cache = new Table({ body: column.text, at: column.text }, { localOnly: true });
+
 export const AppSchema = new Schema({
   spaces,
   space_members,
@@ -160,6 +166,7 @@ export const AppSchema = new Schema({
   profiles,
   space_invites,
   github_outbox,
+  github_cache,
 });
 
 export type Database = (typeof AppSchema)['types'];

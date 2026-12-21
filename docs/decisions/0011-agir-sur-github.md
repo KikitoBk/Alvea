@@ -10,7 +10,7 @@ La décision 0010 apportait les issues et pull requests dans Alvéa, en lecture.
 ## Décisions
 
 - **Ce qu'on peut faire** depuis le panneau d'un objet :
-  - fermer ou rouvrir une issue ou une pull request (jamais fusionner : cela reste sur GitHub, où l'on voit le code) ;
+  - fermer ou rouvrir une issue ou une pull request (la fusion : décision 0013) ;
   - la commenter ;
   - la renommer, en modifiant son titre comme celui de n'importe quel objet ;
   - choisir ses étiquettes et les personnes assignées parmi celles du dépôt. La liste du dépôt est gardée sur l'appareil (`localStorage`, rafraîchie après une heure) : on peut choisir hors ligne. Les pastilles prennent la couleur que l'étiquette a sur GitHub : c'est une donnée, pas une couleur du thème ;

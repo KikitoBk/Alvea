@@ -29,7 +29,7 @@ interface UiState {
   setTheme(theme: Theme): void;
 }
 
-export type SpaceDialog = { mode: 'create' } | { mode: 'settings'; spaceId: Id } | { mode: 'join'; code?: string };
+export type SpaceDialog = { mode: 'create' } | { mode: 'settings'; spaceId: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
 
 export const THEMES = [
   { id: 'ambre', name: 'Ambre vivant' },
