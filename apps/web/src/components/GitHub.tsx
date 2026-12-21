@@ -89,7 +89,7 @@ export function GitHubSection({ spaceId }: { spaceId: Id }) {
     setLinkError(null);
     try {
       const { repositoryId, created, updated } = await linkRepository(db, spaceId, input, types);
-      const message = summary(created, updated);
+      const message = created + updated === 0 ? 'Aucune issue ni pull request pour l’instant.' : summary(created, updated);
       useGitHub.setState((s) => ({ message: { ...s.message, [repositoryId]: message } }));
       setInput('');
     } catch (err) {
