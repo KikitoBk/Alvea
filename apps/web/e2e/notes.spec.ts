@@ -23,7 +23,7 @@ test('a note is written where one double-clicks, coloured, resized, and found ag
   await area.fill('Idée pour le graphe\nregrouper par couleur\n- et garder les liens');
   await area.press('Escape');
   const note = page.getByTestId('canvas-note');
-  await expect(note).toContainText('regrouper par couleur');
+  expect(await note.innerText()).toContain('regrouper par couleur'); // at once: no empty note in between
 
   await note.click();
   await page.getByRole('button', { name: 'Couleur Sauge' }).click();

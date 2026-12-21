@@ -33,7 +33,12 @@ export function NoteCard({ id, data, selected }: NodeProps<NoteNode>) {
   const select = useUi((s) => s.select);
   const isOpen = useUi((s) => s.selectedId === id);
   const { object, type } = data;
-  const text = joinNote(object.title, object.properties.body);
+  const saved = joinNote(object.title, object.properties.body);
+  // What was just written shows at once, while the database takes it.
+  const [written, setWritten] = useState<string | null>(null);
+  useEffect(() => setWritten(null), [saved]);
+  const text = written ?? saved;
+  const shown = splitNote(text);
   const color = typeof object.properties.color === 'string' ? object.properties.color : 'honey';
   const colors = type?.properties.find((p) => p.key === 'color')?.options ?? [];
   const task = types.get('task');
@@ -63,13 +68,16 @@ export function NoteCard({ id, data, selected }: NodeProps<NoteNode>) {
             const { title, body } = splitNote(next);
             // Nothing written: there was no note.
             if (!title && !body) void deleteObject(db, id);
-            else if (next !== text) void patchObject(db, id, { title, properties: { body } }, type);
+            else if (joinNote(title, body) !== saved) {
+              setWritten(joinNote(title, body));
+              void patchObject(db, id, { title, properties: { body } }, type);
+            }
           }}
         />
       ) : (
         <div className="h-full overflow-hidden px-3.5 py-3 text-[14px] leading-[1.45] whitespace-pre-wrap">
-          {object.title && <span className="font-semibold">{object.title}</span>}
-          {typeof object.properties.body === 'string' && `\n${object.properties.body}`}
+          {shown.title && <span className="font-semibold">{shown.title}</span>}
+          {shown.body && `\n${shown.body}`}
           {!text && <span className="opacity-60">Note vide</span>}
         </div>
       )}

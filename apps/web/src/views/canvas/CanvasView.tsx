@@ -239,11 +239,14 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     const ids = await addFiles(files, { spaceId });
     await place(ids.map((id, i) => ({ id, x: at.x - CARD_WIDTH / 2 + (i % 4) * (CARD_WIDTH + 24), y: at.y - 60 + Math.floor(i / 4) * 240 })));
   };
+  const nudge = useRef(0);
   /** The middle of what is visible: under the bar, beside an open panel. */
   const middle = (): [number, number] => {
     const box = wrapper.current!.getBoundingClientRect();
     const panel = selectedId !== null && box.width > 1000 ? 420 : 0;
-    return [box.left + (box.width - panel) / 2, box.top + box.height / 2 - 40];
+    // Each addition a step aside from the last, so none hides another.
+    const step = (nudge.current++ % 6) * 44;
+    return [box.left + (box.width - panel) / 2 - 110 + step, box.top + box.height / 2 - 150 + step];
   };
 
   return (
