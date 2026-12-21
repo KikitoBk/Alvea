@@ -15,12 +15,16 @@ import {
   type ViewQuery,
   type ViewRenderer,
   type GitHubImportPlan,
+  type GitHubChange,
+  type RepoRef,
+  parseGitHubObjectId,
+  parseRepo,
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { currentUserId } from './user';
 import { createSpace as insertSpace } from './seed';
-import { toObject } from './rows';
-import type { ObjectRow } from './schema';
+import { toObject, toOutboxEntry } from './rows';
+import type { ObjectRow, OutboxRow } from './schema';
 
 /**
  * Every write goes through here: one transaction per user action, always
@@ -90,6 +94,10 @@ export async function patchObject(
       [object.title, JSON.stringify(object.properties), object.content == null ? null : JSON.stringify(object.content), at, id],
     );
     await logActivity(tx, id, 'update', diff, at);
+    // A GitHub issue renamed here is renamed on GitHub too.
+    const github = parseGitHubObjectId(id);
+    if (github && 'title' in diff && (type?.key === 'issue' || type?.key === 'pull_request'))
+      await enqueueGitHub(tx, { spaceId: row.space_id ?? '', objectId: id, repositoryId: null, repo: github.repo, number: github.number, itemKind: type.key, change: { kind: 'title', title: object.title }, before: row.title ?? '' }, at);
   });
 }
 
@@ -346,6 +354,8 @@ export async function applyGitHubImport(
   spaceId: Id,
   plan: GitHubImportPlan,
   types: ReadonlyMap<string, ObjectType>,
+  /** The outbox entry this import completes (a new issue), removed in the same transaction. */
+  doneOutboxId?: string,
 ): Promise<void> {
   const at = nowIso();
   await db.writeTransaction(async (tx) => {
@@ -376,6 +386,7 @@ export async function applyGitHubImport(
       ]);
       await logActivity(tx, u.id, 'update', diff, at);
     }
+    if (doneOutboxId) await tx.execute('DELETE FROM github_outbox WHERE id = ?', [doneOutboxId]);
     for (const l of plan.links) {
       const typeId = baseRelationTypeId(l.key);
       const exists = await tx.getOptional('SELECT id FROM relations WHERE from_id = ? AND to_id = ? AND type_id = ?', [l.fromId, l.toId, typeId]);
@@ -409,5 +420,141 @@ export async function setGitHubFields(db: PowerSyncDatabase, id: Id, fields: Pro
     for (const [k, v] of Object.entries(fields)) if (k !== 'synced_at' && (before[k] ?? null) !== v) diff[`properties.${k}`] = [before[k] ?? null, v];
     await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(properties), at, id]);
     if (Object.keys(diff).length > 0) await logActivity(tx, id, 'update', diff, at);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Changes for GitHub (decision 0011). Alvéa shows them at once, and keeps them
+// in a local outbox until GitHub has taken them (see data/github.ts).
+
+interface OutboxInput {
+  spaceId: Id;
+  objectId: Id;
+  repositoryId: Id | null;
+  repo: RepoRef;
+  number: number | null;
+  itemKind: 'issue' | 'pull_request';
+  change: GitHubChange;
+  before: unknown;
+}
+
+/**
+ * A newer state or title for the same item replaces the one still waiting,
+ * and keeps its "before". One that puts back that "before" cancels both.
+ */
+async function enqueueGitHub(tx: Transaction, e: OutboxInput, at: string) {
+  let before = e.before;
+  if (e.change.kind === 'state' || e.change.kind === 'title') {
+    const waiting = await tx.getOptional<{ id: string; before: string | null }>(
+      "SELECT id, before FROM github_outbox WHERE object_id = ? AND json_extract(change, '$.kind') = ?",
+      [e.objectId, e.change.kind],
+    );
+    if (waiting) {
+      before = JSON.parse(waiting.before ?? 'null');
+      await tx.execute('DELETE FROM github_outbox WHERE id = ?', [waiting.id]);
+      const value = e.change.kind === 'state' ? e.change.state : e.change.title;
+      if (value === before) return;
+    }
+  }
+  await tx.execute(
+    `INSERT INTO github_outbox (id, space_id, object_id, repository_id, repo, number, item_kind, change, before, created_at, error)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    [newId(), e.spaceId, e.objectId, e.repositoryId, `${e.repo.owner}/${e.repo.name}`, e.number, e.itemKind, JSON.stringify(e.change), JSON.stringify(before), at],
+  );
+}
+
+const typeOf = (types: ReadonlyMap<string, ObjectType>, typeId: Id | null | undefined) => [...types.values()].find((t) => t.id === typeId);
+
+/**
+ * Closes, reopens or comments an issue or pull request, or (with
+ * `repositoryId`) opens a new issue from an object. The change shows here at
+ * once and waits in the outbox for GitHub.
+ */
+export async function requestGitHubChange(
+  db: PowerSyncDatabase,
+  objectId: Id,
+  change: GitHubChange,
+  types: ReadonlyMap<string, ObjectType>,
+  repositoryId?: Id,
+): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [objectId]);
+    if (!row) return;
+    const object = toObject(row);
+
+    if (change.kind === 'create_issue') {
+      const repoRow = repositoryId ? await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [repositoryId]) : null;
+      const repo = repoRow ? parseRepo(String(toObject(repoRow).properties.repo ?? '')) : null;
+      if (!repo) throw new Error('Ce dépôt n’a pas d’adresse GitHub.');
+      await enqueueGitHub(tx, { spaceId: object.spaceId, objectId, repositoryId: repositoryId!, repo, number: null, itemKind: 'issue', change, before: null }, at);
+      return;
+    }
+
+    const github = parseGitHubObjectId(objectId);
+    const type = typeOf(types, object.typeId);
+    if (!github || !type || (type.key !== 'issue' && type.key !== 'pull_request')) return;
+    const item = { spaceId: object.spaceId, objectId, repositoryId: null, repo: github.repo, number: github.number, itemKind: type.key } as const;
+
+    if (change.kind === 'state') {
+      const { object: next, diff } = applyPatch(object, { properties: { state: change.state } }, type, at);
+      if (Object.keys(diff).length > 0) {
+        await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(next.properties), at, objectId]);
+        await logActivity(tx, objectId, 'update', diff, at);
+      }
+      await enqueueGitHub(tx, { ...item, change, before: object.properties.state ?? null }, at);
+    } else if (change.kind === 'title') {
+      // Renaming goes through patchObject, which queues the title itself.
+    } else {
+      await enqueueGitHub(tx, { ...item, change, before: null }, at);
+    }
+  });
+}
+
+/** Gives up a waiting change, and puts back what it had replaced here (unless that was changed since). */
+export async function cancelGitHubChange(db: PowerSyncDatabase, entryId: string, types: ReadonlyMap<string, ObjectType>): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<OutboxRow & { id: string }>('SELECT * FROM github_outbox WHERE id = ?', [entryId]);
+    if (!row) return;
+    const entry = toOutboxEntry(row);
+    await tx.execute('DELETE FROM github_outbox WHERE id = ?', [entryId]);
+    const objectRow = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [entry.objectId]);
+    if (!objectRow) return;
+    const object = toObject(objectRow);
+    const type = typeOf(types, object.typeId);
+    const c = entry.change;
+    const patch =
+      c.kind === 'state' && object.properties.state === c.state
+        ? { properties: { state: entry.before as string | null } }
+        : c.kind === 'title' && object.title === c.title
+          ? { title: String(entry.before ?? '') }
+          : null;
+    if (!patch) return;
+    const { object: next, diff } = applyPatch(object, patch, type, at);
+    if (Object.keys(diff).length === 0) return;
+    await tx.execute('UPDATE objects SET title = ?, properties = ?, updated_at = ? WHERE id = ?', [next.title, JSON.stringify(next.properties), at, object.id]);
+    await logActivity(tx, object.id, 'update', diff, at);
+  });
+}
+
+/** GitHub refused the change: it waits for the user (retry or cancel). */
+export async function failGitHubChange(db: PowerSyncDatabase, entryId: string, message: string): Promise<void> {
+  await db.execute('UPDATE github_outbox SET error = ? WHERE id = ?', [message, entryId]);
+}
+
+export async function retryGitHubChange(db: PowerSyncDatabase, entryId: string): Promise<void> {
+  await db.execute('UPDATE github_outbox SET error = NULL WHERE id = ?', [entryId]);
+}
+
+/** GitHub took the change. A comment joins the history of the issue. */
+export async function completeGitHubChange(db: PowerSyncDatabase, entryId: string): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<OutboxRow & { id: string }>('SELECT * FROM github_outbox WHERE id = ?', [entryId]);
+    if (!row) return;
+    const entry = toOutboxEntry(row);
+    await tx.execute('DELETE FROM github_outbox WHERE id = ?', [entryId]);
+    if (entry.change.kind === 'comment') await logActivity(tx, entry.objectId, 'update', { 'github.comment': [null, entry.change.body] }, at);
   });
 }

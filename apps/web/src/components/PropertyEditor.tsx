@@ -247,7 +247,7 @@ function SourcedValue({ def, value }: { def: PropertyDef; value: PropertyValue }
   const text = def.kind === 'date' && typeof value === 'string' && value.length > 10 ? new Date(value).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : formatPropertyValue(def, value);
   return (
     <span title={title} className="block truncate px-1.5 text-ink-muted tabular-nums">
-      {def.kind === 'number' && text ? `#${text}` : text}
+      {def.key === 'number' && text ? `#${text}` : text}
     </span>
   );
 }

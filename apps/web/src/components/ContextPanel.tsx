@@ -5,6 +5,7 @@ import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRela
 import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
+import { GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
 import { Hexagon, SectionTitle, TypeIcon } from './ui';
 
@@ -70,6 +71,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
           ))}
         </section>
 
+        <GitHubPanel object={object} types={types} />
         <PageSection object={object} />
         <RelationsSection object={object} types={types} />
         <ActivitySection objectId={object.id} type={type} />
@@ -301,6 +303,10 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
   const parts = Object.entries(entry.diff).map(([field, [before, after]]) => {
     if (field === 'title') return 'Titre modifié';
     if (field === 'content') return 'Page modifiée';
+    if (field === 'github.comment') {
+      const text = String(after ?? '').replace(/\s+/g, ' ');
+      return `Commenté sur GitHub : « ${text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text} »`;
+    }
     const key = field.replace(/^properties\./, '');
     const def = type?.properties.find((d) => d.key === key);
     if (!def) return `${key} modifié`;

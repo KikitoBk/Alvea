@@ -160,6 +160,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'labels', label: 'Étiquettes', kind: 'text', source: 'github' },
       { key: 'assignees', label: 'Assignée à', kind: 'text', source: 'github' },
       { key: 'author', label: 'Auteur', kind: 'text', source: 'github' },
+      { key: 'comments', label: 'Commentaires', kind: 'number', source: 'github' },
       { key: 'url', label: 'URL', kind: 'url', source: 'github' },
     ],
   }),
@@ -184,6 +185,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'number', label: 'Numéro', kind: 'number', source: 'github' },
       { key: 'labels', label: 'Étiquettes', kind: 'text', source: 'github' },
       { key: 'author', label: 'Auteur', kind: 'text', source: 'github' },
+      { key: 'comments', label: 'Commentaires', kind: 'number', source: 'github' },
       { key: 'url', label: 'URL', kind: 'url', source: 'github' },
     ],
   }),
@@ -237,6 +239,8 @@ export const BASE_RELATION_TYPES: readonly RelationType[] = [
   { key: 'documented_by', label: 'documenté par', inverseLabel: 'documente' },
   { key: 'blocks', label: 'bloque', inverseLabel: 'bloqué par' },
   { key: 'linked_to', label: 'lié à', inverseLabel: 'lié à' },
+  // An object sent to GitHub as an issue: the issue carries the work from there.
+  { key: 'tracked_in', label: 'suivi dans', inverseLabel: 'suit' },
   // Kept in step with the @mentions of a page: written by the editor, not by hand.
   { key: 'mentions', label: 'mentionne', inverseLabel: 'mentionné dans' },
 ].map((r) => ({ id: baseRelationTypeId(r.key), ...r }));

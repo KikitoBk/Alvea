@@ -124,6 +124,29 @@ const space_invites = new Table(
   { indexes: { space: ['space_id'] } },
 );
 
+/**
+ * Changes waiting to reach GitHub (decision 0011). Local only, never synced:
+ * the device that made a change is the one holding the token to send it.
+ */
+const github_outbox = new Table(
+  {
+    space_id: column.text,
+    /** The issue or pull request; for a new issue, the object it comes from. */
+    object_id: column.text,
+    repository_id: column.text,
+    /** owner/name */
+    repo: column.text,
+    number: column.integer,
+    item_kind: column.text,
+    change: column.text,
+    /** The value the change replaced, to put back if it is cancelled. */
+    before: column.text,
+    created_at: column.text,
+    error: column.text,
+  },
+  { localOnly: true, indexes: { object: ['object_id'] } },
+);
+
 export const AppSchema = new Schema({
   spaces,
   space_members,
@@ -136,6 +159,7 @@ export const AppSchema = new Schema({
   activity,
   profiles,
   space_invites,
+  github_outbox,
 });
 
 export type Database = (typeof AppSchema)['types'];
@@ -146,3 +170,4 @@ export type RelationTypeRow = Database['relation_types'];
 export type RelationRow = Database['relations'];
 export type ViewRow = Database['views'];
 export type ActivityRow = Database['activity'];
+export type OutboxRow = Database['github_outbox'];

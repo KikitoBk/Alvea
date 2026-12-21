@@ -76,3 +76,73 @@ export function pageExcerpt(content: unknown, titleOf: (id: string) => string | 
   const text = parts.join('').replace(/\s+/g, ' ').trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
+
+/**
+ * The page as Markdown, for places that speak it (a GitHub issue). Lists,
+ * headings, quotes, checklists, code and links survive; mentions become the
+ * title of the object, without "@", which on GitHub would ping someone.
+ */
+export function pageMarkdown(content: unknown, titleOf: (id: string) => string | undefined): string {
+  const inline = (node: unknown): string => {
+    if (Array.isArray(node)) return node.map(inline).join('');
+    if (!node || typeof node !== 'object') return '';
+    const n = node as Record<string, unknown>;
+    if (n.type === 'text' && typeof n.text === 'string') {
+      const styles = (n.styles ?? {}) as Record<string, unknown>;
+      // Markers hug the words: "** vite**" is not bold in Markdown.
+      const [, lead, word, trail] = n.text.match(/^(\s*)([\s\S]*?)(\s*)$/)!;
+      let t = word!;
+      if (!t) return n.text;
+      if (styles.code) t = `\`${t}\``;
+      else {
+        if (styles.bold) t = `**${t}**`;
+        if (styles.italic) t = `*${t}*`;
+        if (styles.strike) t = `~~${t}~~`;
+      }
+      return `${lead}${t}${trail}`;
+    }
+    if (n.type === 'link') return `[${inline(n.content)}](${String(n.href ?? '')})`;
+    if (n.type === MENTION) {
+      const props = (n.props ?? {}) as Record<string, unknown>;
+      return titleOf(String(props.id)) ?? String(props.title ?? '');
+    }
+    return n.content ? inline(n.content) : '';
+  };
+  const lines: string[] = [];
+  const blocks = (list: unknown, indent: string) => {
+    if (!Array.isArray(list)) return;
+    let number = 0;
+    for (const b of list) {
+      if (!b || typeof b !== 'object') continue;
+      const block = b as Record<string, unknown>;
+      const props = (block.props ?? {}) as Record<string, unknown>;
+      const text = inline(block.content);
+      number = block.type === 'numberedListItem' ? number + 1 : 0;
+      switch (block.type) {
+        case 'heading':
+          lines.push('', `${'#'.repeat(Math.min(Number(props.level) || 1, 6))} ${text}`, '');
+          break;
+        case 'bulletListItem':
+          lines.push(`${indent}- ${text}`);
+          break;
+        case 'numberedListItem':
+          lines.push(`${indent}${number}. ${text}`);
+          break;
+        case 'checkListItem':
+          lines.push(`${indent}- [${props.checked ? 'x' : ' '}] ${text}`);
+          break;
+        case 'quote':
+          lines.push('', `> ${text}`, '');
+          break;
+        case 'codeBlock':
+          lines.push('', `\`\`\`${String(props.language ?? '').replace('text', '')}`, ...text.split('\n'), '\`\`\`', '');
+          break;
+        default:
+          lines.push('', `${indent}${text}`, '');
+      }
+      blocks(block.children, `${indent}  `);
+    }
+  };
+  blocks(content, '');
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}

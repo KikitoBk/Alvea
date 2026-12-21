@@ -2,7 +2,7 @@ import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
 import type { AlvObject, Id, ObjectType, Relation, RelationType, Space, ViewDef } from '@alvea/model';
-import { toActivity, toObject, toObjectType, toRelation, toRelationType, toSpace, toView, toViewLayout } from './rows';
+import { toActivity, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
 /**
  * Reactive reads. Each hook re-renders when its tables change, whoever made
@@ -130,4 +130,13 @@ export function useInviteCode(spaceId: Id | null): string | null {
 export function useProfileNames(): Map<string, string> {
   const { data } = useQuery<{ id: string; name: string | null }>('SELECT id, name FROM profiles');
   return useMemo(() => new Map(data.filter((p) => p.name).map((p) => [p.id, p.name!])), [data]);
+}
+
+/** Changes for GitHub still waiting on this device, for one object (or all of them). */
+export function useGitHubOutbox(objectId?: Id): OutboxEntry[] {
+  const { data } = useQuery(
+    objectId ? 'SELECT * FROM github_outbox WHERE object_id = ? ORDER BY created_at' : 'SELECT * FROM github_outbox ORDER BY created_at',
+    objectId ? [objectId] : [],
+  );
+  return useMemo(() => data.map((r) => toOutboxEntry(r as never)), [data]);
 }

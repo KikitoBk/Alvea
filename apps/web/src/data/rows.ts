@@ -10,9 +10,12 @@ import type {
   SpaceKind,
   ViewDef,
   ViewRenderer,
+  GitHubChange,
+  RepoRef,
 } from '@alvea/model';
 import type {
   ActivityRow,
+  OutboxRow,
   ObjectRow,
   ObjectTypeRow,
   RelationRow,
@@ -104,4 +107,36 @@ export const toActivity = (r: WithId<ActivityRow>): Activity => ({
 /** View-owned data of one object (canvas position…). null when missing or broken. */
 export function toViewLayout<T>(layout: string | null): T | null {
   return parseJson<T | null>(layout, null);
+}
+
+/** A change waiting to reach GitHub. */
+export interface OutboxEntry {
+  id: string;
+  spaceId: string;
+  objectId: string;
+  repositoryId: string | null;
+  repo: RepoRef;
+  number: number | null;
+  itemKind: 'issue' | 'pull_request';
+  change: GitHubChange;
+  before: unknown;
+  createdAt: string;
+  error: string | null;
+}
+
+export function toOutboxEntry(row: OutboxRow & { id: string }): OutboxEntry {
+  const [owner = '', name = ''] = (row.repo ?? '').split('/');
+  return {
+    id: row.id,
+    spaceId: row.space_id ?? '',
+    objectId: row.object_id ?? '',
+    repositoryId: row.repository_id ?? null,
+    repo: { owner, name },
+    number: row.number ?? null,
+    itemKind: row.item_kind === 'pull_request' ? 'pull_request' : 'issue',
+    change: parseJson<GitHubChange>(row.change, { kind: 'comment', body: '' }),
+    before: parseJson<unknown>(row.before, null),
+    createdAt: row.created_at ?? '',
+    error: row.error ?? null,
+  };
 }

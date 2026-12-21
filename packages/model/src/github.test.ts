@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { closingRefs, fromGitHubApi, githubObjectId, parseRepo, planGitHubImport, type AlvObject } from './index';
+import {
+  githubRequest,
+  heldFields,
+  nextState,
+  parseGitHubObjectId, closingRefs, fromGitHubApi, githubObjectId, parseRepo, planGitHubImport, type AlvObject } from './index';
 
 describe('linking a repository', () => {
   it('reads "owner/name" or a github.com address', () => {
@@ -38,6 +42,7 @@ describe('importing', () => {
     author: 'kiki',
     assignees: [],
     url: `https://github.com/KikitoBk/Alvea/issues/${number}`,
+    comments: 0,
     body: '',
     ...extra,
   });
@@ -81,5 +86,49 @@ describe('importing', () => {
     expect(same.update).toEqual([]);
     const closed = planGitHubImport({ spaceId: 's1', repo, repositoryId: 'r', items: [item(1, 'issue', { state: 'closed', title: 'Renamed' })], existing: new Map([[id, existing]]) });
     expect(closed.update).toEqual([{ id, title: 'Renamed', properties: { state: 'closed' } }]);
+  });
+});
+
+describe('writing to GitHub', () => {
+  const repo = { owner: 'KikitoBk', name: 'Alvea' };
+
+  it('reads an issue back from its object id', () => {
+    expect(parseGitHubObjectId(githubObjectId('s1', repo, 12))).toEqual({ spaceId: 's1', repo: { owner: 'kikitobk', name: 'alvea' }, number: 12 });
+    expect(parseGitHubObjectId('0193a-task')).toBeNull();
+  });
+
+  it('closes and reopens issues and pull requests, never a merged one', () => {
+    expect(nextState('open')).toBe('closed');
+    expect(nextState('draft')).toBe('closed');
+    expect(nextState('closed')).toBe('open');
+    expect(nextState('merged')).toBeNull();
+  });
+
+  it('builds the call for each change', () => {
+    const issue = { kind: 'issue' as const, number: 3 };
+    const pr = { kind: 'pull_request' as const, number: 4 };
+    expect(githubRequest(repo, issue, { kind: 'state', state: 'closed' })).toEqual({
+      method: 'PATCH',
+      path: '/repos/KikitoBk/Alvea/issues/3',
+      body: { state: 'closed', state_reason: 'completed' },
+    });
+    expect(githubRequest(repo, pr, { kind: 'state', state: 'open' })).toEqual({ method: 'PATCH', path: '/repos/KikitoBk/Alvea/pulls/4', body: { state: 'open' } });
+    expect(githubRequest(repo, pr, { kind: 'comment', body: 'Merci' }).path).toBe('/repos/KikitoBk/Alvea/issues/4/comments');
+    expect(githubRequest(repo, issue, { kind: 'title', title: 'Nouveau' }).body).toEqual({ title: 'Nouveau' });
+    expect(githubRequest(repo, null, { kind: 'create_issue', title: 'T', body: 'B' })).toEqual({
+      method: 'POST',
+      path: '/repos/KikitoBk/Alvea/issues',
+      body: { title: 'T', body: 'B' },
+    });
+  });
+
+  it('leaves alone what a waiting change already shows', () => {
+    const id = githubObjectId('s1', repo, 1);
+    const existing = new Map([[id, { id, spaceId: 's1', typeId: 'type.issue', title: 'Renommée ici', properties: { state: 'closed', number: 1 } } as never]]);
+    const item = { kind: 'issue' as const, number: 1, title: 'Ancien titre', state: 'open' as const, labels: ['bug'], author: 'k', assignees: [], url: 'u', body: '', comments: 2 };
+    const plan = planGitHubImport({ spaceId: 's1', repo, repositoryId: 'r', items: [item], existing, held: new Map([[id, new Set(heldFields({ kind: 'state', state: 'closed' }).concat(heldFields({ kind: 'title', title: 'x' })))]]) });
+    expect(plan.update[0]!.title).toBeUndefined();
+    expect(plan.update[0]!.properties.state).toBeUndefined();
+    expect(plan.update[0]!.properties.labels).toBe('bug');
   });
 });

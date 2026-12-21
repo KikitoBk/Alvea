@@ -40,6 +40,7 @@ export interface GitHubItem {
   assignees: string[];
   url: string;
   body: string;
+  comments: number;
 }
 
 /** One entry of GitHub's "list repository issues" (which includes pull requests). */
@@ -69,6 +70,7 @@ export function fromGitHubApi(json: Record<string, unknown>): GitHubItem {
     assignees: names(json.assignees, 'login'),
     url: String(json.html_url ?? ''),
     body: String(json.body ?? ''),
+    comments: Number(json.comments ?? 0),
   };
 }
 
@@ -86,6 +88,7 @@ function githubProperties(item: GitHubItem): PropertyValues {
     number: item.number,
     labels: item.labels.join(', ') || null,
     author: item.author || null,
+    comments: item.comments || null,
     url: item.url || null,
   };
   if (item.kind === 'issue') props.assignees = item.assignees.join(', ') || null;
@@ -97,7 +100,7 @@ export interface GitHubImportPlan {
   /** Only what changed on GitHub; Alvéa's own properties are left alone. */
   update: Array<{ id: Id; title?: string; properties: PropertyValues }>;
   /** Links to make sure of (each item belongs to the repository; a PR implements the issues it closes). */
-  links: Array<{ fromId: Id; toId: Id; key: 'belongs_to' | 'implements' }>;
+  links: Array<{ fromId: Id; toId: Id; key: 'belongs_to' | 'implements' | 'tracked_in' }>;
 }
 
 /**
@@ -110,6 +113,8 @@ export function planGitHubImport(input: {
   repositoryId: Id;
   items: readonly GitHubItem[];
   existing: ReadonlyMap<Id, AlvObject>;
+  /** Fields with a change of ours not yet on GitHub: GitHub's older value must not overwrite them. */
+  held?: ReadonlyMap<Id, ReadonlySet<string>>;
 }): GitHubImportPlan {
   const plan: GitHubImportPlan = { create: [], update: [], links: [] };
   const idOf = (n: number) => githubObjectId(input.spaceId, input.repo, n);
@@ -123,9 +128,10 @@ export function planGitHubImport(input: {
       plan.create.push({ id, typeKey: item.kind, title: item.title, properties: props });
       known.add(id);
     } else {
+      const held = input.held?.get(id);
       const changed: PropertyValues = {};
-      for (const [k, v] of Object.entries(props)) if ((current.properties[k] ?? null) !== v) changed[k] = v;
-      const title = current.title !== item.title ? item.title : undefined;
+      for (const [k, v] of Object.entries(props)) if (!held?.has(k) && (current.properties[k] ?? null) !== v) changed[k] = v;
+      const title = !held?.has('title') && current.title !== item.title ? item.title : undefined;
       if (title !== undefined || Object.keys(changed).length > 0) plan.update.push({ id, ...(title !== undefined ? { title } : {}), properties: changed });
     }
     plan.links.push({ fromId: id, toId: input.repositoryId, key: 'belongs_to' });
@@ -139,4 +145,62 @@ export function planGitHubImport(input: {
     }
   }
   return plan;
+}
+
+/** The issue or pull request an object id stands for, when it is one. */
+export function parseGitHubObjectId(id: Id): { spaceId: Id; repo: RepoRef; number: number } | null {
+  const m = id.match(/^github:([^:]+):([\w.-]+)\/([\w.-]+)#(\d+)$/);
+  if (!m) return null;
+  return { spaceId: m[1]!, repo: { owner: m[2]!, name: m[3]! }, number: Number(m[4]) };
+}
+
+/**
+ * Something to do on GitHub, decided in Alvéa. It waits on the device that
+ * asked for it until GitHub has taken it (network, token).
+ */
+export type GitHubChange =
+  | { kind: 'state'; state: 'open' | 'closed' }
+  | { kind: 'title'; title: string }
+  | { kind: 'comment'; body: string }
+  | { kind: 'create_issue'; title: string; body: string };
+
+/** What the next state change can be: none once a pull request is merged. */
+export function nextState(state: unknown): 'open' | 'closed' | null {
+  if (state === 'open' || state === 'draft') return 'closed';
+  if (state === 'closed') return 'open';
+  return null;
+}
+
+/** The object fields a waiting change already shows, which an import must leave alone. */
+export function heldFields(change: GitHubChange): string[] {
+  if (change.kind === 'state') return ['state'];
+  if (change.kind === 'title') return ['title'];
+  return [];
+}
+
+export interface GitHubRequest {
+  method: 'PATCH' | 'POST';
+  path: string;
+  body: Record<string, unknown>;
+}
+
+/** The API call that carries a change. `target` is the issue or pull request, absent when creating one. */
+export function githubRequest(repo: RepoRef, target: { kind: 'issue' | 'pull_request'; number: number } | null, change: GitHubChange): GitHubRequest {
+  const base = `/repos/${repo.owner}/${repo.name}`;
+  if (change.kind === 'create_issue') return { method: 'POST', path: `${base}/issues`, body: { title: change.title, body: change.body } };
+  if (!target) throw new Error('This change needs an existing issue or pull request.');
+  const item = `${base}/${target.kind === 'pull_request' ? 'pulls' : 'issues'}/${target.number}`;
+  switch (change.kind) {
+    case 'comment':
+      // Pull requests are issues for conversation comments.
+      return { method: 'POST', path: `${base}/issues/${target.number}/comments`, body: { body: change.body } };
+    case 'title':
+      return { method: 'PATCH', path: item, body: { title: change.title } };
+    case 'state':
+      return {
+        method: 'PATCH',
+        path: item,
+        body: target.kind === 'issue' ? { state: change.state, state_reason: change.state === 'closed' ? 'completed' : 'reopened' } : { state: change.state },
+      };
+  }
 }
