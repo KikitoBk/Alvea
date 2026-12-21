@@ -1,4 +1,4 @@
-import { baseRelationTypeId, type Id } from '@alvea/model';
+import { QUIET_TYPE_KEYS, baseRelationTypeId, type Id } from '@alvea/model';
 import { ArrowLeft } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TypeIcon } from '../components/ui';
@@ -56,7 +56,7 @@ export function PageView({ id }: { id: Id }) {
   const targets: MentionTarget[] = useMemo(
     () =>
       [...index.values()]
-        .filter((o) => o.id !== id)
+        .filter((o) => o.id !== id && !QUIET_TYPE_KEYS.has(types.byId.get(o.typeId)?.key ?? ''))
         .map((o) => {
           const type = types.byId.get(o.typeId);
           const typeName = type?.name ?? 'Objet';

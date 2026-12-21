@@ -10,13 +10,14 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { findOption, groupBySelect, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
+import { findOption, groupBySelect, nextState, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { CalendarDays, Plus } from 'lucide-react';
+import { githubToken } from '../data/github';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Badge, TypeIcon } from '../components/ui';
 import { useDb, type TypeIndex } from '../data/hooks';
-import { patchObject } from '../data/repo';
+import { patchObject, requestGitHubChange } from '../data/repo';
 import { useUi } from '../state/ui';
 import { defaultTypeFor, useViewObjects } from './viewModel';
 
@@ -72,6 +73,12 @@ export function KanbanView({
     if (!object || !e.over) return;
     const target = e.over.id === NONE ? null : String(e.over.id);
     if ((object.properties[groupKey] ?? null) === target) return;
+    if (groupDef.source === 'github') {
+      // GitHub's own field: only opening and closing can be asked of it.
+      if (groupKey === 'state' && githubToken() && (target === 'open' || target === 'closed') && nextState(object.properties.state) === target)
+        void requestGitHubChange(db, object.id, { kind: 'state', state: target }, types.byKey);
+      return;
+    }
     void patchObject(db, object.id, { properties: { [groupKey]: target } }, types.byId.get(object.typeId));
   };
 

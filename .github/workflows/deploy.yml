@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -45,5 +46,18 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # While the repository's Pages source is "Deploy from a branch", GitHub
+      # also publishes the README on each push; whichever ends last wins. Let it
+      # end first. With the source on "GitHub Actions" there is nothing to wait for.
+      - name: Wait for GitHub's own Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 60); do
+            left=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=dynamic" \
+              --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment" and .status != "completed")] | length' || echo 0)
+            [ "$left" = "0" ] && exit 0
+            sleep 5
+          done
       - id: deployment
         uses: actions/deploy-pages@v5

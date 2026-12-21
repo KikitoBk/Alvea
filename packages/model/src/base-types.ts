@@ -134,7 +134,21 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'repo', label: 'Dépôt GitHub', kind: 'text' },
       { key: 'url', label: 'URL', kind: 'url', source: 'github' },
       { key: 'description', label: 'Description', kind: 'text', source: 'github' },
+      { key: 'default_branch', label: 'Branche principale', kind: 'text', source: 'github' },
       { key: 'synced_at', label: 'Mis à jour depuis GitHub', kind: 'date', source: 'github' },
+    ],
+  }),
+  // A commit never changes: everything it has comes from GitHub, its title included.
+  define({
+    key: 'commit',
+    name: 'Commit',
+    pluralName: 'Commits',
+    icon: 'git-commit',
+    properties: [
+      { key: 'sha', label: 'Identifiant', kind: 'text', source: 'github' },
+      { key: 'author', label: 'Auteur', kind: 'text', source: 'github' },
+      { key: 'date', label: 'Date', kind: 'date', source: 'github' },
+      { key: 'url', label: 'URL', kind: 'url', source: 'github' },
     ],
   }),
   // Copies of GitHub issues and pull requests: GitHub's fields are read-only here;
@@ -159,6 +173,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'number', label: 'Numéro', kind: 'number', source: 'github' },
       { key: 'labels', label: 'Étiquettes', kind: 'text', source: 'github' },
       { key: 'assignees', label: 'Assignée à', kind: 'text', source: 'github' },
+      { key: 'branch', label: 'Branche', kind: 'text', source: 'github' },
       { key: 'author', label: 'Auteur', kind: 'text', source: 'github' },
       { key: 'comments', label: 'Commentaires', kind: 'number', source: 'github' },
       { key: 'url', label: 'URL', kind: 'url', source: 'github' },
@@ -233,6 +248,12 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     properties: [tags],
   }),
 ];
+
+/**
+ * Types that come in numbers and would drown the rest: a view shows them only
+ * when it names them. They stay reachable from what they are linked to.
+ */
+export const QUIET_TYPE_KEYS: ReadonlySet<string> = new Set(['commit']);
 
 export const BASE_RELATION_TYPES: readonly RelationType[] = [
   { key: 'belongs_to', label: 'appartient à', inverseLabel: 'contient' },

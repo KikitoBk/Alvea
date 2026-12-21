@@ -12,7 +12,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - pages : un éditeur par blocs pour chaque objet ; « @ » cite un objet et crée la relation, visible dans le graphe ;
 - vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
 - alvéoles : création, réglages, membres ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
-- GitHub : relier un dépôt à une alvéole y importe ses issues et pull requests comme objets, reliés au dépôt et aux issues qu'elles ferment, mis à jour à l'ouverture de l'alvéole. Depuis le panneau d'un objet, on les ferme, les rouvre, les commente, les renomme, on choisit leurs étiquettes et les personnes assignées, ou on crée une issue à partir d'une tâche ; la branche de chaque pull request est affichée. Hors ligne, les changements attendent le réseau. Un jeton, gardé sur l'appareil, sert pour les dépôts privés et pour écrire ;
+- GitHub : relier un dépôt à une alvéole y importe ses issues et pull requests comme objets, reliés au dépôt et aux issues qu'elles ferment, mis à jour à l'ouverture de l'alvéole. Depuis le panneau d'un objet, on les ferme, les rouvre, les commente, les renomme, on choisit leurs étiquettes et les personnes assignées, ou on crée une issue à partir d'une tâche ; les commits sont reliés à leur issue et à leur pull request, et depuis une issue on crée sa branche puis on ouvre la pull request. Hors ligne, les changements attendent le réseau. Un jeton, gardé sur l'appareil, sert pour les dépôts privés et pour écrire ;
 - comptes et synchronisation (Supabase + PowerSync, offres gratuites) : à la première connexion, on choisit de garder ou non les alvéoles de l'appareil ; l'icône nuage indique l'état de la synchro ;
 - navigation par alvéoles et Accueil (vue sur toutes les alvéoles) ;
 - vues Table et Kanban sur les mêmes objets, glisser-déposer dans le Kanban ;
@@ -62,7 +62,7 @@ docs             décisions d'architecture, guide de mise en ligne
 
 ## Suite prévue
 
-1. Notes libres sur le canvas ; fichiers, 3D, collections ; commits GitHub.
+1. Notes libres sur le canvas ; fichiers, 3D, collections.
 2. Penpot en v2, collaboration temps réel en v3.
 
 La spécification complète est tenue à jour dans un document séparé (« Alvéa — spécification v2 »).

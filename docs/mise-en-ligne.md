@@ -44,7 +44,7 @@ VITE_POWERSYNC_URL=https://xxxx.powersync.journeyapps.com
 
 Ces valeurs sont publiques par conception (elles sont dans l'app) : ce sont les règles d'accès de Supabase qui protègent les données.
 
-Le site est publié par le workflow « Mise en ligne ». Dans le dépôt GitHub, **Settings → Pages → Build and deployment → Source** doit être sur **GitHub Actions**. Avec « Deploy from a branch », GitHub publie aussi le README à chaque push, et celui des deux qui finit le dernier remplace l'autre.
+Le site est publié par le workflow « Mise en ligne ». Dans le dépôt GitHub, **Settings → Pages → Build and deployment → Source** doit être sur **GitHub Actions**. Avec « Deploy from a branch », GitHub publie aussi le README à chaque push, et celui des deux qui finit le dernier remplace l'autre. Le workflow attend la fin de cette autre publication pour passer en dernier, mais le README peut s'afficher un instant à chaque push.
 
 ## Mettre à jour le serveur
 

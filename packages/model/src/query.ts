@@ -1,3 +1,4 @@
+import { QUIET_TYPE_KEYS } from './base-types';
 import { coercePropertyValue, isEmptyValue } from './properties';
 import type {
   AlvObject,
@@ -64,10 +65,8 @@ export function runQuery(
 
   const kept = objects.filter((o) => {
     if (o.deletedAt) return false;
-    if (typeKeys) {
-      const type = typesById.get(o.typeId);
-      if (!type || !typeKeys.has(type.key)) return false;
-    }
+    const type = typesById.get(o.typeId);
+    if (typeKeys ? !type || !typeKeys.has(type.key) : type && QUIET_TYPE_KEYS.has(type.key)) return false;
     return filters.every((f) => matchesFilter(o, f));
   });
 

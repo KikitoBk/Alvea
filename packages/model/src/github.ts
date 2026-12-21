@@ -115,7 +115,7 @@ function githubProperties(item: GitHubItem): PropertyValues {
 }
 
 export interface GitHubImportPlan {
-  create: Array<{ id: Id; typeKey: 'issue' | 'pull_request'; title: string; properties: PropertyValues }>;
+  create: Array<{ id: Id; typeKey: 'issue' | 'pull_request' | 'commit'; title: string; properties: PropertyValues }>;
   /** Only what changed on GitHub; Alvéa's own properties are left alone. */
   update: Array<{ id: Id; title?: string; properties: PropertyValues }>;
   /** Links to make sure of (each item belongs to the repository; a PR implements the issues it closes). */
@@ -183,7 +183,11 @@ export type GitHubChange =
   | { kind: 'labels'; labels: string[] }
   | { kind: 'assignees'; assignees: string[] }
   | { kind: 'comment'; body: string }
-  | { kind: 'create_issue'; title: string; body: string };
+  | { kind: 'create_issue'; title: string; body: string }
+  /** A branch for an issue, started from `base`. */
+  | { kind: 'create_branch'; name: string; base: string }
+  /** A pull request that closes the issue it is asked from. */
+  | { kind: 'create_pull'; title: string; body: string; head: string; base: string; draft: boolean };
 
 /** What the next state change can be: none once a pull request is merged. */
 export function nextState(state: unknown): 'open' | 'closed' | null {
@@ -207,6 +211,8 @@ export function changedField(change: GitHubChange): { field: string; value: stri
       return { field: 'labels', value: joinList(change.labels) };
     case 'assignees':
       return { field: 'assignees', value: joinList(change.assignees) };
+    case 'create_branch':
+      return { field: 'branch', value: change.name };
     default:
       return null;
   }
@@ -224,10 +230,24 @@ export interface GitHubRequest {
   body: Record<string, unknown>;
 }
 
-/** The API call that carries a change. `target` is the issue or pull request, absent when creating one. */
-export function githubRequest(repo: RepoRef, target: { kind: 'issue' | 'pull_request'; number: number } | null, change: GitHubChange): GitHubRequest {
+/**
+ * The API call that carries a change. `target` is the issue or pull request,
+ * absent when creating an issue. A new branch needs the commit it starts from.
+ */
+export function githubRequest(
+  repo: RepoRef,
+  target: { kind: 'issue' | 'pull_request'; number: number } | null,
+  change: GitHubChange,
+  startSha?: string,
+): GitHubRequest {
   const base = `/repos/${repo.owner}/${repo.name}`;
   if (change.kind === 'create_issue') return { method: 'POST', path: `${base}/issues`, body: { title: change.title, body: change.body } };
+  if (change.kind === 'create_branch') {
+    if (!startSha) throw new Error('A new branch needs the commit it starts from.');
+    return { method: 'POST', path: `${base}/git/refs`, body: { ref: `refs/heads/${change.name}`, sha: startSha } };
+  }
+  if (change.kind === 'create_pull')
+    return { method: 'POST', path: `${base}/pulls`, body: { title: change.title, body: change.body, head: change.head, base: change.base, draft: change.draft } };
   if (!target) throw new Error('This change needs an existing issue or pull request.');
   const item = `${base}/${target.kind === 'pull_request' ? 'pulls' : 'issues'}/${target.number}`;
   switch (change.kind) {
@@ -248,4 +268,153 @@ export function githubRequest(repo: RepoRef, target: { kind: 'issue' | 'pull_req
         body: target.kind === 'issue' ? { state: change.state, state_reason: change.state === 'closed' ? 'completed' : 'reopened' } : { state: change.state },
       };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Branches and commits (decision 0012).
+
+/** A pull request as "get / create a pull request" returns it (unlike the issue list). */
+export function fromGitHubPull(json: Record<string, unknown>): GitHubItem {
+  return { ...fromGitHubApi({ ...json, pull_request: { merged_at: json.merged_at ?? null } }), branch: branchOf(json) };
+}
+
+/** Branch name proposed for an issue, in GitHub's own style: "12-le-graphe-saute". */
+export function branchNameFor(number: number, title: string): string {
+  const words = title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  let name = String(number);
+  for (const w of words) {
+    if (name.length + 1 + w.length > 50) break;
+    name += `-${w}`;
+  }
+  return name;
+}
+
+/** Git's rules for a branch name, those a person can run into. */
+export function isBranchName(name: string): boolean {
+  return (
+    name !== '' &&
+    name !== '@' &&
+    !/[\s~^:?*[\\\x00-\x1f\x7f]|\.\.|@\{|\/\/|\.$|\/$/.test(name) &&
+    !name.startsWith('-') &&
+    name.split('/').every((part) => part !== '' && !part.startsWith('.') && !part.endsWith('.lock'))
+  );
+}
+
+/** The issue a branch is for, by its name: "12-…" or "fix/12-…". */
+export function issueOfBranch(name: string): number | null {
+  const m = name.match(/(?:^|\/)(\d+)-/);
+  return m ? Number(m[1]) : null;
+}
+
+export interface GitHubBranch {
+  name: string;
+  /** Its latest commit. */
+  sha: string;
+}
+
+export interface GitHubCommit {
+  sha: string;
+  message: string;
+  author: string;
+  date: string;
+  url: string;
+}
+
+/** One entry of GitHub's "list commits" (also of a comparison, or of a pull request). */
+export function fromGitHubCommit(json: Record<string, unknown>): GitHubCommit {
+  const commit = (json.commit ?? {}) as Record<string, unknown>;
+  const by = (commit.author ?? {}) as Record<string, unknown>;
+  const committer = (commit.committer ?? {}) as Record<string, unknown>;
+  return {
+    sha: String(json.sha ?? ''),
+    message: String(commit.message ?? ''),
+    author: String((json.author as Record<string, unknown> | null)?.login ?? by.name ?? ''),
+    date: String(committer.date ?? by.date ?? ''),
+    url: String(json.html_url ?? ''),
+  };
+}
+
+export const githubCommitPrefix = (spaceId: Id, repo: RepoRef) => `github:${spaceId}:${repoSlug(repo)}@`;
+export const githubCommitId = (spaceId: Id, repo: RepoRef, sha: string): Id => `${githubCommitPrefix(spaceId, repo)}${sha}`;
+export const isGitHubCommitId = (id: Id) => /^github:[^:]+:[\w.-]+\/[\w.-]+@[0-9a-f]+$/.test(id);
+
+/** Issues and pull requests a commit message names: "Corrige #12", "Titre (#14)". */
+export function mentionedNumbers(message: string): number[] {
+  const out = new Set<number>();
+  for (const m of message.matchAll(/(?:^|[\s([,:;])#(\d+)\b/g)) out.add(Number(m[1]));
+  return [...out];
+}
+
+/**
+ * New commits as objects, oldest first. Each belongs to the repository, and is
+ * linked to its pull request or issue: known from where it was read (`number`),
+ * or named in its message.
+ */
+export function planCommits(input: {
+  spaceId: Id;
+  repo: RepoRef;
+  repositoryId: Id;
+  commits: ReadonlyArray<GitHubCommit & { number?: number }>;
+  /** Ids of the commits already here. */
+  known: ReadonlySet<Id>;
+  /** What each number is, for those that are here. */
+  kinds: ReadonlyMap<number, 'issue' | 'pull_request'>;
+}): Pick<GitHubImportPlan, 'create' | 'links'> {
+  const create: GitHubImportPlan['create'] = [];
+  const links = new Map<string, GitHubImportPlan['links'][number]>();
+  const seen = new Set(input.known);
+  const link = (fromId: Id, toId: Id, key: 'belongs_to' | 'implements') => links.set(`${fromId}>${key}>${toId}`, { fromId, toId, key });
+  const linkTo = (id: Id, n: number) => {
+    const kind = input.kinds.get(n);
+    if (kind) link(id, githubObjectId(input.spaceId, input.repo, n), kind === 'issue' ? 'implements' : 'belongs_to');
+  };
+
+  for (const c of [...input.commits].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (!c.sha) continue;
+    const id = githubCommitId(input.spaceId, input.repo, c.sha);
+    if (!seen.has(id)) {
+      seen.add(id);
+      create.push({
+        id,
+        typeKey: 'commit',
+        title: c.message.split('\n')[0]!.trim() || c.sha.slice(0, 7),
+        properties: { sha: c.sha.slice(0, 7), author: c.author || null, date: c.date || null, url: c.url || null },
+      });
+      link(id, input.repositoryId, 'belongs_to');
+      for (const n of mentionedNumbers(c.message)) linkTo(id, n);
+    }
+    if (c.number !== undefined) linkTo(id, c.number);
+  }
+  return { create, links: [...links.values()] };
+}
+
+/**
+ * The branch of each issue, from the repository's branches: the one it already
+ * has while it exists, else one named after it. A branch gone from GitHub is
+ * cleared, but only when the whole list was read (`complete`).
+ */
+export function planIssueBranches(input: {
+  branches: readonly GitHubBranch[];
+  complete: boolean;
+  /** Issues with the branch they show now; those with a branch still on its way are left out by the caller. */
+  issues: ReadonlyArray<{ id: Id; number: number; branch: string | null }>;
+}): Array<{ id: Id; branch: string | null }> {
+  const names = new Set(input.branches.map((b) => b.name));
+  const byIssue = new Map<number, string>();
+  for (const b of input.branches) {
+    const n = issueOfBranch(b.name);
+    if (n !== null && !byIssue.has(n)) byIssue.set(n, b.name);
+  }
+  const out: Array<{ id: Id; branch: string | null }> = [];
+  for (const issue of input.issues) {
+    if (issue.branch && names.has(issue.branch)) continue;
+    const branch = byIssue.get(issue.number) ?? (input.complete ? null : issue.branch);
+    if (branch !== issue.branch) out.push({ id: issue.id, branch });
+  }
+  return out;
 }

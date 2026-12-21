@@ -174,7 +174,7 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
         </div>
       </Section>
 
-      <Section title="Types d’objets" hint={(view.query.typeKeys?.length ?? 0) === 0 ? 'Aucun choisi : tous les types' : undefined}>
+      <Section title="Types d’objets" hint={(view.query.typeKeys?.length ?? 0) === 0 ? 'Aucun choisi : tous les types, sauf les commits' : undefined}>
         <div className="flex flex-wrap gap-1.5">
           {types.list.map((t) => {
             const on = view.query.typeKeys?.includes(t.key) ?? false;

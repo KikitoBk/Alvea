@@ -1,11 +1,11 @@
-import { runQuery, type AlvObject, type ObjectType, type PropertyDef, type ViewDef } from '@alvea/model';
+import { QUIET_TYPE_KEYS, runQuery, type AlvObject, type ObjectType, type PropertyDef, type ViewDef } from '@alvea/model';
 import { useMemo } from 'react';
 import type { TypeIndex } from '../data/hooks';
 
-/** Types a view is about: its typeKeys, or every type when it has none. */
+/** Types a view is about: its typeKeys, or every type but the quiet ones (commits) when it has none. */
 export function viewTypes(view: ViewDef, types: TypeIndex): ObjectType[] {
   const keys = view.query.typeKeys;
-  if (!keys || keys.length === 0) return types.list;
+  if (!keys || keys.length === 0) return types.list.filter((t) => !QUIET_TYPE_KEYS.has(t.key));
   return keys.map((k) => types.byKey.get(k)).filter((t): t is ObjectType => !!t);
 }
 
@@ -14,7 +14,7 @@ export function defaultTypeFor(view: ViewDef, types: TypeIndex): ObjectType | un
   // A view over every type (canvas, graph, "Tous les objets") creates tasks.
   const keys = view.query.typeKeys;
   if (!keys || keys.length === 0) return types.byKey.get('task');
-  return viewTypes(view, types)[0] ?? types.byKey.get('task');
+  return viewTypes(view, types).find((t) => !QUIET_TYPE_KEYS.has(t.key)) ?? types.byKey.get('task');
 }
 
 /**

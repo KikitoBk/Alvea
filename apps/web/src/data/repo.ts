@@ -18,6 +18,7 @@ import {
   type GitHubChange,
   type RepoRef,
   changedField,
+  isGitHubCommitId,
   parseGitHubObjectId,
   parseRepo,
 } from '@alvea/model';
@@ -87,7 +88,9 @@ export async function patchObject(
     const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
     if (!row) return;
     const at = nowIso();
-    const { object, diff } = applyPatch(toObject(row), patch, type, at);
+    // A commit's title is its message: it cannot change.
+    const { title, ...rest } = patch;
+    const { object, diff } = applyPatch(toObject(row), title === undefined || isGitHubCommitId(id) ? rest : patch, type, at);
     if (Object.keys(diff).length === 0) return;
 
     await tx.execute(
@@ -467,8 +470,9 @@ async function enqueueGitHub(tx: Transaction, e: OutboxInput, at: string) {
 const typeOf = (types: ReadonlyMap<string, ObjectType>, typeId: Id | null | undefined) => [...types.values()].find((t) => t.id === typeId);
 
 /**
- * Closes, reopens or comments an issue or pull request, or (with
- * `repositoryId`) opens a new issue from an object. The change shows here at
+ * Closes, reopens or comments an issue or pull request, gives an issue its
+ * branch or its pull request, or opens a new issue from an object (new items
+ * join the repository `repositoryId`). The change shows here at
  * once and waits in the outbox for GitHub.
  */
 export async function requestGitHubChange(
@@ -495,7 +499,7 @@ export async function requestGitHubChange(
     const github = parseGitHubObjectId(objectId);
     const type = typeOf(types, object.typeId);
     if (!github || !type || (type.key !== 'issue' && type.key !== 'pull_request')) return;
-    const item = { spaceId: object.spaceId, objectId, repositoryId: null, repo: github.repo, number: github.number, itemKind: type.key } as const;
+    const item = { spaceId: object.spaceId, objectId, repositoryId: repositoryId ?? null, repo: github.repo, number: github.number, itemKind: type.key } as const;
 
     const set = changedField(change);
     if (change.kind === 'title') {

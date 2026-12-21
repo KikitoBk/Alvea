@@ -1,13 +1,23 @@
 import {
   branchOf,
   fromGitHubApi,
+  fromGitHubCommit,
+  fromGitHubPull,
+  githubCommitId,
+  githubCommitPrefix,
   githubObjectId,
   githubRequest,
   heldFields,
   parseRepo,
+  planCommits,
   planGitHubImport,
+  planIssueBranches,
   repoSlug,
   type AlvObject,
+  type GitHubBranch,
+  type GitHubChange,
+  type GitHubCommit,
+  type GitHubImportPlan,
   type GitHubItem,
   type Id,
   type ObjectType,
@@ -46,13 +56,15 @@ export function setGithubToken(token: string | null) {
 /** A refusal from GitHub, worded for the person. Network failures are not one: they only wait. */
 export class GitHubRefusal extends Error {}
 
+class NoNetwork extends Error {}
+
 const headers = (token: string | null) => ({
   Accept: 'application/vnd.github+json',
   'X-GitHub-Api-Version': '2022-11-28',
   ...(token ? { Authorization: `Bearer ${token}` } : {}),
 });
 
-async function refusal(res: Response, token: string | null, writing: boolean): Promise<GitHubRefusal> {
+async function refusal(res: Response, token: string | null, writing?: GitHubChange): Promise<GitHubRefusal> {
   if (res.status === 401) return new GitHubRefusal('GitHub refuse le jeton enregistré sur cet appareil : il a peut-être expiré. Remplace-le ou retire-le.');
   if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {
     const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000;
@@ -64,12 +76,22 @@ async function refusal(res: Response, token: string | null, writing: boolean): P
     );
   }
   if (writing) {
+    if (writing.kind === 'create_branch') {
+      if (res.status === 403 || res.status === 404)
+        return new GitHubRefusal('Ce jeton ne peut pas créer de branche : donne-lui la lecture et l’écriture du contenu du dépôt (« Contents »).');
+      if (res.status === 409) return new GitHubRefusal('Ce dépôt est vide : il faut un premier commit avant de créer une branche.');
+    }
     if (res.status === 403) return new GitHubRefusal('Ce jeton ne peut pas écrire dans ce dépôt : donne-lui la lecture et l’écriture des issues et des pull requests.');
     if (res.status === 404) return new GitHubRefusal('GitHub ne trouve pas cet élément, ou le jeton n’a pas accès au dépôt.');
     if (res.status === 410) return new GitHubRefusal('Les issues sont désactivées sur ce dépôt.');
     if (res.status === 422) {
       const json = (await res.json().catch(() => ({}))) as { message?: string; errors?: Array<{ message?: string }> };
       const detail = json.errors?.[0]?.message ?? json.message;
+      if (writing.kind === 'create_branch' && /already exists/i.test(detail ?? '')) return new GitHubRefusal(`La branche « ${writing.name} » existe déjà sur GitHub. Mets le dépôt à jour, ou choisis un autre nom.`);
+      if (writing.kind === 'create_pull') {
+        if (/no commits between/i.test(detail ?? '')) return new GitHubRefusal(`« ${writing.head} » n’a pas encore de commit de plus que « ${writing.base} ». Pousse ton travail, puis réessaie.`);
+        if (/already exists/i.test(detail ?? '')) return new GitHubRefusal('Cette branche a déjà une pull request. Mets le dépôt à jour pour la voir ici.');
+      }
       return new GitHubRefusal(`GitHub refuse ce changement${detail ? ` : ${detail}` : '.'}`);
     }
   }
@@ -82,19 +104,26 @@ async function get(path: string): Promise<Response> {
   const token = githubToken();
   let res: Response;
   try {
-    res = await fetch(`${API}${path}`, { headers: headers(token) });
+    // GitHub lets browsers reuse an answer for a minute: always ask, or a refresh could miss what was just sent.
+    res = await fetch(`${API}${path}`, { headers: headers(token), cache: 'no-cache' });
   } catch {
-    throw new Error('Pas de réseau : la mise à jour depuis GitHub attendra.');
+    throw new NoNetwork('Pas de réseau : la mise à jour depuis GitHub attendra.');
   }
   if (res.ok) return res;
-  throw await refusal(res, token, false);
+  throw await refusal(res, token);
 }
+
+const getList = async (path: string) => (await (await get(path)).json()) as Record<string, unknown>[];
+
+/** A branch name in an address: slashes separate, the rest is escaped. */
+const inPath = (branch: string) => branch.split('/').map(encodeURIComponent).join('/');
 
 export interface RepoInfo {
   ref: RepoRef;
   url: string;
   description: string | null;
   isPrivate: boolean;
+  defaultBranch: string;
 }
 
 export async function fetchRepo(ref: RepoRef): Promise<RepoInfo> {
@@ -105,6 +134,7 @@ export async function fetchRepo(ref: RepoRef): Promise<RepoInfo> {
     url: String(json.html_url ?? ''),
     description: (json.description as string | null) ?? null,
     isPrivate: Boolean(json.private),
+    defaultBranch: String(json.default_branch ?? 'main'),
   };
 }
 
@@ -138,10 +168,41 @@ async function addBranches(ref: RepoRef, items: GitHubItem[]) {
   }
 }
 
-/** What a repository offers to pick from: its labels, and who can be assigned. */
+// Commits and branches (decision 0012).
+
+/** The first import takes the 100 latest commits of the main branch; later ones, everything new. */
+const COMMITS_PER_PAGE = 100;
+/** Pull requests, then issue branches, whose commits are read in one import. */
+const MAX_BRANCH_READS = 10;
+
+async function fetchBranches(ref: RepoRef): Promise<{ branches: GitHubBranch[]; complete: boolean }> {
+  const branches: GitHubBranch[] = [];
+  for (let page = 1; page <= 3; page++) {
+    const batch = await getList(`/repos/${ref.owner}/${ref.name}/branches?per_page=100&page=${page}`);
+    branches.push(...batch.map((b) => ({ name: String(b.name), sha: String((b.commit as Record<string, unknown> | undefined)?.sha ?? '') })));
+    if (batch.length < 100) return { branches, complete: true };
+  }
+  return { branches, complete: false };
+}
+
+/** Latest commits of a branch, back to the first one already here. */
+async function fetchCommits(ref: RepoRef, branch: string, known: (sha: string) => boolean, firstTime: boolean): Promise<GitHubCommit[]> {
+  const commits: GitHubCommit[] = [];
+  for (let page = 1; page <= (firstTime ? 1 : MAX_PAGES); page++) {
+    const query = new URLSearchParams({ sha: branch, per_page: String(COMMITS_PER_PAGE), page: String(page) });
+    const batch = (await getList(`/repos/${ref.owner}/${ref.name}/commits?${query}`)).map(fromGitHubCommit);
+    commits.push(...batch);
+    if (batch.length < COMMITS_PER_PAGE || batch.some((c) => known(c.sha))) break;
+  }
+  return commits;
+}
+
+/** What a repository offers to pick from: its labels, its branches, and who can be assigned. */
 export interface RepoCatalog {
   labels: Array<{ name: string; color: string; description: string | null }>;
   people: string[];
+  /** Absent from a list kept by an older version of the app. */
+  branches?: string[];
   at: string;
 }
 
@@ -159,13 +220,16 @@ export function cachedCatalog(ref: RepoRef): RepoCatalog | null {
 
 export async function fetchCatalog(ref: RepoRef): Promise<RepoCatalog> {
   const base = `/repos/${ref.owner}/${ref.name}`;
-  const [labels, people] = await Promise.all([
+  const [labels, people, branches] = await Promise.all([
     get(`${base}/labels?per_page=100`).then((r) => r.json() as Promise<Record<string, unknown>[]>),
     get(`${base}/assignees?per_page=100`).then((r) => r.json() as Promise<Record<string, unknown>[]>),
+    // A token without access to the code still offers labels and people.
+    fetchBranches(ref).then((b) => b.branches.map((x) => x.name), () => []),
   ]);
   const catalog: RepoCatalog = {
     labels: labels.map((l) => ({ name: String(l.name ?? ''), color: String(l.color ?? ''), description: (l.description as string | null) ?? null })).filter((l) => l.name),
     people: people.map((p) => String(p.login ?? '')).filter(Boolean),
+    branches,
     at: new Date().toISOString(),
   };
   try {
@@ -179,6 +243,10 @@ export async function fetchCatalog(ref: RepoRef): Promise<RepoCatalog> {
 export interface ImportResult {
   created: number;
   updated: number;
+  /** New commits, counted apart. */
+  commits: number;
+  /** Why commits and branches could not be read, when the rest could. */
+  codeError: string | null;
 }
 
 /**
@@ -222,9 +290,107 @@ async function importNow(db: PowerSyncDatabase, repository: AlvObject, types: Re
     held.set(id, new Set([...(held.get(id) ?? []), ...heldFields(e.change)]));
   }
   const plan = planGitHubImport({ spaceId: repository.spaceId, repo: info.ref, repositoryId: repository.id, items, existing, held });
+  const counts = { created: plan.create.length, updated: plan.update.length };
+
+  // Commits and branches come on top: without access to the code, issues and pull requests still arrive.
+  let codeError: string | null = null;
+  let commits = 0;
+  try {
+    commits = await addCode(db, { repository, info, plan, existing, held, changed: new Set(items.map((i) => i.number)) });
+  } catch (e) {
+    if (e instanceof NoNetwork) throw e;
+    codeError = e instanceof Error ? e.message : String(e);
+  }
   await applyGitHubImport(db, repository.spaceId, plan, types);
-  await setGitHubFields(db, repository.id, { url: info.url, description: info.description, synced_at: startedAt });
-  return { created: plan.create.length, updated: plan.update.length };
+  await setGitHubFields(db, repository.id, { url: info.url, description: info.description, default_branch: info.defaultBranch, synced_at: startedAt });
+  return { ...counts, commits, codeError };
+}
+
+/**
+ * Adds to an import plan the branch of each issue, and the new commits: those
+ * of the main branch, then those of the pull requests and issue branches that
+ * have something new.
+ */
+async function addCode(
+  db: PowerSyncDatabase,
+  {
+    repository,
+    info,
+    plan,
+    existing,
+    held,
+    changed,
+  }: { repository: AlvObject; info: RepoInfo; plan: GitHubImportPlan; existing: ReadonlyMap<Id, AlvObject>; held: ReadonlyMap<Id, ReadonlySet<string>>; changed: ReadonlySet<number> },
+): Promise<number> {
+  const { spaceId } = repository;
+  const ref = info.ref;
+  const { branches, complete } = await fetchBranches(ref);
+  if (branches.length === 0) return 0; // empty repository
+
+  // Issues and pull requests as they will be once the plan is written.
+  interface Item {
+    id: Id;
+    number: number;
+    kind: 'issue' | 'pull_request';
+    state: unknown;
+    branch: string | null;
+  }
+  const items = new Map<Id, Item>();
+  const add = (id: Id, kind: Item['kind'], p: AlvObject['properties']) =>
+    items.set(id, { id, kind, number: Number(p.number), state: p.state, branch: typeof p.branch === 'string' ? p.branch : null });
+  for (const o of existing.values()) add(o.id, o.typeId === 'type.pull_request' ? 'pull_request' : 'issue', o.properties);
+  for (const u of plan.update) {
+    const before = existing.get(u.id);
+    if (before) add(u.id, items.get(u.id)!.kind, { ...before.properties, ...u.properties });
+  }
+  for (const c of plan.create) if (c.typeKey !== 'commit') add(c.id, c.typeKey, c.properties);
+
+  const issues = [...items.values()].filter((i) => i.kind === 'issue' && !held.get(i.id)?.has('branch'));
+  for (const { id, branch } of planIssueBranches({ branches, complete, issues })) {
+    items.get(id)!.branch = branch;
+    const target = plan.create.find((c) => c.id === id) ?? plan.update.find((u) => u.id === id);
+    if (target) target.properties.branch = branch;
+    else plan.update.push({ id, properties: { branch } });
+  }
+
+  const prefix = githubCommitPrefix(spaceId, ref);
+  const rows = await db.getAll<{ id: string }>("SELECT id FROM objects WHERE id >= ? AND id < ? || '~'", [prefix, prefix]);
+  const known = new Set(rows.map((r) => r.id));
+  const seen = new Set(rows.map((r) => r.id));
+  const has = (sha: string) => seen.has(githubCommitId(spaceId, ref, sha));
+
+  const commits: Array<GitHubCommit & { number?: number }> = await fetchCommits(ref, info.defaultBranch, has, known.size === 0);
+  for (const c of commits) seen.add(githubCommitId(spaceId, ref, c.sha));
+
+  // Pull requests first: those that just changed, and open ones with a commit not here yet.
+  const heads = new Map(branches.map((b) => [b.name, b.sha]));
+  const isNew = (branch: string | undefined) => branch !== undefined && branch !== info.defaultBranch && heads.has(branch) && !has(heads.get(branch)!);
+  const isOpen = (i: Item) => i.state === 'open' || i.state === 'draft';
+  const headOf = (i: Item) => i.branch?.split(' → ')[0];
+  const all = [...items.values()];
+  const pulls = all
+    .filter((i) => i.kind === 'pull_request' && (changed.has(i.number) || (isOpen(i) && isNew(headOf(i)))))
+    .sort((x, y) => Number(isOpen(y)) - Number(isOpen(x)) || y.number - x.number)
+    .slice(0, MAX_BRANCH_READS);
+  const base = `/repos/${ref.owner}/${ref.name}`;
+  const read = new Set<string>();
+  const take = (list: Record<string, unknown>[], branch: string | undefined, numbers: number[]) => {
+    if (branch) read.add(branch);
+    for (const c of list.map(fromGitHubCommit)) for (const number of numbers) commits.push({ ...c, number });
+  };
+  const issuesOn = (branch: string | undefined) => (branch ? all.filter((i) => i.kind === 'issue' && i.branch === branch).map((i) => i.number) : []);
+  for (const pr of pulls) take(await getList(`${base}/pulls/${pr.number}/commits?per_page=100`), headOf(pr), [pr.number, ...issuesOn(headOf(pr))]);
+  // Then the branches of issues that have no pull request yet.
+  const work = [...new Set(all.filter((i) => i.kind === 'issue' && i.branch).map((i) => i.branch!))].filter((b) => !read.has(b) && isNew(b)).slice(0, MAX_BRANCH_READS);
+  for (const branch of work) {
+    const diff = (await (await get(`${base}/compare/${inPath(info.defaultBranch)}...${inPath(branch)}`)).json()) as { commits?: Record<string, unknown>[] };
+    take(diff.commits ?? [], branch, issuesOn(branch));
+  }
+
+  const added = planCommits({ spaceId, repo: ref, repositoryId: repository.id, commits, known, kinds: new Map([...items.values()].map((i) => [i.number, i.kind])) });
+  plan.create.push(...added.create);
+  plan.links.push(...added.links);
+  return added.create.length;
 }
 
 /**
@@ -271,18 +437,28 @@ class Offline extends Error {}
 
 async function send(entry: OutboxEntry, token: string): Promise<Record<string, unknown>> {
   const target = entry.number === null ? null : { kind: entry.itemKind, number: entry.number };
-  const req = githubRequest(entry.repo, target, entry.change);
-  let res: Response;
-  try {
-    res = await fetch(`${API}${req.path}`, {
-      method: req.method,
-      headers: { ...headers(token), 'Content-Type': 'application/json' },
-      body: JSON.stringify(req.body),
-    });
-  } catch {
-    throw new Offline();
+  const { change } = entry;
+  const call = async (path: string, init: RequestInit) => {
+    try {
+      return await fetch(`${API}${path}`, init);
+    } catch {
+      throw new Offline();
+    }
+  };
+  let startSha: string | undefined;
+  if (change.kind === 'create_branch') {
+    const from = await call(`/repos/${entry.repo.owner}/${entry.repo.name}/git/ref/heads/${inPath(change.base)}`, { headers: headers(token), cache: 'no-cache' });
+    if (from.status === 404) throw new GitHubRefusal(`Impossible de lire la branche « ${change.base} » : vérifie qu’elle existe, et que le jeton peut lire et écrire le contenu du dépôt (« Contents »).`);
+    if (!from.ok) throw await refusal(from, token, change);
+    startSha = String(((await from.json()) as { object?: { sha?: string } }).object?.sha ?? '');
   }
-  if (!res.ok) throw await refusal(res, token, true);
+  const req = githubRequest(entry.repo, target, change, startSha);
+  const res = await call(req.path, {
+    method: req.method,
+    headers: { ...headers(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify(req.body),
+  });
+  if (!res.ok) throw await refusal(res, token, change);
   return (await res.json().catch(() => ({}))) as Record<string, unknown>;
 }
 
@@ -313,6 +489,7 @@ export function flushGitHubOutbox(db: PowerSyncDatabase, types: ReadonlyMap<stri
         try {
           const json = await send(entry, token);
           if (entry.change.kind === 'create_issue') await completeIssue(db, entry, json, types);
+          else if (entry.change.kind === 'create_pull') await completePull(db, entry, json, types);
           else await completeGitHubChange(db, entry.id);
         } catch (e) {
           if (e instanceof Offline) {
@@ -340,5 +517,14 @@ async function completeIssue(db: PowerSyncDatabase, entry: OutboxEntry, json: Re
   const plan = planGitHubImport({ spaceId: entry.spaceId, repo: entry.repo, repositoryId: entry.repositoryId ?? '', items: [item], existing: new Map() });
   if (!entry.repositoryId) plan.links = plan.links.filter((l) => l.key !== 'belongs_to');
   plan.links.push({ fromId: entry.objectId, toId: githubObjectId(entry.spaceId, entry.repo, item.number), key: 'tracked_in' });
+  await applyGitHubImport(db, entry.spaceId, plan, types, entry.id);
+}
+
+/** The new pull request joins the alvéole at once, linked to the issue it closes. */
+async function completePull(db: PowerSyncDatabase, entry: OutboxEntry, json: Record<string, unknown>, types: ReadonlyMap<string, ObjectType>) {
+  const item = fromGitHubPull(json);
+  const plan = planGitHubImport({ spaceId: entry.spaceId, repo: entry.repo, repositoryId: entry.repositoryId ?? '', items: [item], existing: new Map() });
+  if (!entry.repositoryId) plan.links = plan.links.filter((l) => l.key !== 'belongs_to');
+  plan.links.push({ fromId: githubObjectId(entry.spaceId, entry.repo, item.number), toId: entry.objectId, key: 'implements' });
   await applyGitHubImport(db, entry.spaceId, plan, types, entry.id);
 }

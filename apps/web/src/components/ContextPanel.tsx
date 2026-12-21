@@ -1,11 +1,11 @@
-import { formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
+import { QUIET_TYPE_KEYS, formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
 import { Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
-import { GitHubPanel } from './GitHub';
+import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
 import { Hexagon, SectionTitle, TypeIcon } from './ui';
 
@@ -72,6 +72,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
         </section>
 
         <GitHubPanel object={object} types={types} />
+        <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
         <PageSection object={object} />
         <RelationsSection object={object} types={types} />
         <ActivitySection objectId={object.id} type={type} />
@@ -99,6 +100,7 @@ function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | u
   return (
     <textarea
       aria-label="Titre"
+      readOnly={type?.key === 'commit'}
       rows={3}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
@@ -164,10 +166,11 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
       const label = rt ? (outgoing ? rt.label : rt.inverseLabel) : r.typeId;
       const line = { relation: r, label, other: index.get(outgoing ? r.toId : r.fromId) };
       if (!line.other) continue; // target deleted or not visible
+      if (QUIET_TYPE_KEYS.has(types.byId.get(line.other.typeId)?.key ?? '')) continue; // commits have their own section
       map.set(label, [...(map.get(label) ?? []), line]);
     }
     return [...map.entries()];
-  }, [relations, relationTypes, index, object.id]);
+  }, [relations, relationTypes, index, object.id, types]);
 
   return (
     <section className="px-5 pt-1 pb-4" data-testid="relations">
@@ -240,7 +243,11 @@ function RelationPicker({
   const [typeId, setTypeId] = useState(relationTypes.find((r) => r.key === 'linked_to')?.id ?? relationTypes[0]?.id ?? '');
   const [search, setSearch] = useState('');
   const needle = search.trim().toLocaleLowerCase('fr');
-  const matches = candidates.filter((o) => o.title.toLocaleLowerCase('fr').includes(needle)).slice(0, 8);
+  const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.byId.get(o.typeId)?.key ?? '');
+  const matches = candidates
+    .filter((o) => o.title.toLocaleLowerCase('fr').includes(needle))
+    .sort((a, b) => Number(quiet(a)) - Number(quiet(b)))
+    .slice(0, 8);
 
   return (
     <div className="glass-strong mt-2 animate-pop rounded-xl p-2">

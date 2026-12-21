@@ -1,9 +1,9 @@
-import { baseRelationTypeId, nextState, pageMarkdown, parseGitHubObjectId, parseRepo, splitList, type AlvObject, type Id, type ObjectType, type RepoRef } from '@alvea/model';
+import { baseRelationTypeId, branchNameFor, isBranchName, nextState, pageMarkdown, parseGitHubObjectId, parseRepo, repoSlug, splitList, type AlvObject, type Id, type ObjectType, type RepoRef } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { Check, CircleDot, ExternalLink, KeyRound, LoaderCircle, RefreshCw, RotateCcw, Send, Tag, UserRound, X } from 'lucide-react';
+import { Check, CircleDot, Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitPullRequest, KeyRound, LoaderCircle, RefreshCw, RotateCcw, Send, Tag, UserRound, X } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { create } from 'zustand';
-import { cachedCatalog, fetchCatalog, flushGitHubOutbox, githubToken, importRepository, linkRepository, setGithubToken, type RepoCatalog } from '../data/github';
+import { cachedCatalog, fetchCatalog, flushGitHubOutbox, githubToken, importRepository, linkRepository, setGithubToken, type ImportResult, type RepoCatalog } from '../data/github';
 import { useDb, useGitHubOutbox, useObjectIndex, useObjects, useObjectTypes, useRelationsOf, type TypeIndex } from '../data/hooks';
 import { cancelGitHubChange, requestGitHubChange, retryGitHubChange } from '../data/repo';
 import type { OutboxEntry } from '../data/rows';
@@ -26,15 +26,21 @@ const useGitHub = create<GitHubState>(() => ({ token: Boolean(githubToken()), ed
 
 const REFRESH_AFTER_MS = 15 * 60 * 1000;
 
-const summary = (created: number, updated: number) => `${created} ajouté${created > 1 ? 's' : ''}, ${updated} mis à jour.`;
+/** What an import brought, in words. `empty` is said when it brought nothing. */
+function summary(r: ImportResult, empty: string): string {
+  const parts: string[] = [];
+  if (r.created + r.updated > 0) parts.push(`${r.created} ajouté${r.created > 1 ? 's' : ''}, ${r.updated} mis à jour`);
+  if (r.commits > 0) parts.push(r.commits > 1 ? `${r.commits} nouveaux commits` : '1 nouveau commit');
+  const text = parts.length > 0 ? `${parts.join(', ')}.` : empty;
+  return r.codeError ? `${text} Commits et branches non lus : ${r.codeError}` : text;
+}
 
 async function refresh(db: PowerSyncDatabase, repository: AlvObject, types: ReadonlyMap<string, ObjectType>, quiet = false) {
   const id = repository.id;
   if (useGitHub.getState().busy[id]) return;
   useGitHub.setState((s) => ({ busy: { ...s.busy, [id]: true }, error: { ...s.error, [id]: undefined } }));
   try {
-    const { created, updated } = await importRepository(db, repository, types);
-    const message = created + updated === 0 ? 'Déjà à jour.' : summary(created, updated);
+    const message = summary(await importRepository(db, repository, types), 'Déjà à jour.');
     useGitHub.setState((s) => ({ message: { ...s.message, [id]: message } }));
   } catch (e) {
     if (!quiet) useGitHub.setState((s) => ({ error: { ...s.error, [id]: e instanceof Error ? e.message : String(e) } }));
@@ -97,8 +103,8 @@ export function GitHubSection({ spaceId }: { spaceId: Id }) {
     useGitHub.setState({ linking: true });
     setLinkError(null);
     try {
-      const { repositoryId, created, updated } = await linkRepository(db, spaceId, input, types);
-      const message = created + updated === 0 ? 'Aucune issue ni pull request pour l’instant.' : summary(created, updated);
+      const { repositoryId, ...result } = await linkRepository(db, spaceId, input, types);
+      const message = summary(result, 'Aucune issue ni pull request pour l’instant.');
       useGitHub.setState((s) => ({ message: { ...s.message, [repositoryId]: message } }));
       setInput('');
     } catch (err) {
@@ -112,7 +118,7 @@ export function GitHubSection({ spaceId }: { spaceId: Id }) {
   return (
     <section className="rounded-2xl bg-well p-4" data-testid="github-section">
       <h3 className="mb-1 font-semibold">GitHub</h3>
-      <p className="mb-3 text-[13px] text-ink-muted">Les issues et pull requests d’un dépôt arrivent dans l’alvéole, reliées au dépôt et aux tâches que tu y relies.</p>
+      <p className="mb-3 text-[13px] text-ink-muted">Les issues, pull requests et commits d’un dépôt arrivent dans l’alvéole, reliés entre eux et aux tâches que tu y relies.</p>
 
       {repos.length > 0 && (
         <ul className="mb-3 flex flex-col gap-2">
@@ -208,7 +214,7 @@ function TokenSetting() {
         <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer" className="font-medium text-amber-strong hover:underline">
           github.com/settings/personal-access-tokens
         </a>
-        , avec l’accès aux issues et aux pull requests : en lecture pour suivre un dépôt privé, en lecture et écriture pour fermer, commenter et créer des issues depuis Alvéa. Il reste sur cet appareil et ne part que vers GitHub.
+        , avec trois accès : « Issues », « Pull requests » et « Contents » (commits et branches). En lecture, pour suivre un dépôt privé ; en lecture et écriture, pour agir depuis Alvéa. Il reste sur cet appareil et ne part que vers GitHub.
       </p>
       <div className="flex gap-2">
         <input autoFocus className={FIELD} type="password" autoComplete="off" aria-label="Jeton GitHub" placeholder="github_pat_…" value={value} onChange={(e) => setValue(e.target.value)} />
@@ -282,6 +288,10 @@ function describeChange(entry: OutboxEntry): string {
       return `Commentaire « ${clip(c.body.replace(/\s+/g, ' '))} »`;
     case 'create_issue':
       return `Nouvelle issue sur ${entry.repo.owner}/${entry.repo.name}`;
+    case 'create_branch':
+      return `Nouvelle branche « ${c.name} »`;
+    case 'create_pull':
+      return `Nouvelle pull request « ${clip(c.title)} »`;
   }
 }
 
@@ -349,7 +359,7 @@ function TokenHint({ spaceId }: { spaceId: Id }) {
 export function GitHubPanel({ object, types }: { object: AlvObject; types: TypeIndex }) {
   const key = types.byId.get(object.typeId)?.key;
   if (key === 'issue' || key === 'pull_request') return <ItemActions key={object.id} object={object} kind={key} />;
-  if (key === 'repository') return null;
+  if (key === 'repository' || key === 'commit') return null;
   return <CreateIssue key={object.id} object={object} types={types} />;
 }
 
@@ -402,6 +412,7 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
           }}
         />
       )}
+      {kind === 'issue' && repo && <IssueWork object={object} repo={repo} waiting={waiting} />}
       {token ? (
         <form
           className="mt-2 flex flex-col gap-2"
@@ -431,13 +442,13 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
 
 const CATALOG_FRESH_MS = 60 * 60 * 1000;
 
-/** The repository's labels and people: the copy kept on this device at once, refreshed if old. */
+/** The repository's labels, people and branches: the copy kept on this device at once, refreshed if old. */
 function useCatalog(repo: RepoRef) {
   const [catalog, setCatalog] = useState<RepoCatalog | null>(() => cachedCatalog(repo));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (catalog && Date.now() - Date.parse(catalog.at) < CATALOG_FRESH_MS) return;
+    if (catalog?.branches && Date.now() - Date.parse(catalog.at) < CATALOG_FRESH_MS) return;
     setLoading(true);
     fetchCatalog(repo)
       .then(setCatalog, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
@@ -510,6 +521,236 @@ function ListPicker({
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * From an issue to its code: create its branch, then open the pull request
+ * that closes it. Each step shows once the one before is done.
+ */
+function IssueWork({ object, repo, waiting }: { object: AlvObject; repo: RepoRef; waiting: OutboxEntry[] }) {
+  const db = useDb();
+  const types = useObjectTypes().byKey;
+  const token = useGitHub((s) => s.token);
+  const objects = useObjects(object.spaceId);
+  const relations = useRelationsOf(object.id);
+  const [open, setOpen] = useState<'branch' | 'pull' | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const repository = objects.find((o) => isLinked(o, types) && repoSlug(parseRepo(String(o.properties.repo))!) === repoSlug(repo));
+  const mainBranch = typeof repository?.properties.default_branch === 'string' ? repository.properties.default_branch : 'main';
+  const branch = typeof object.properties.branch === 'string' ? object.properties.branch : null;
+  const branchWaiting = waiting.some((e) => e.change.kind === 'create_branch');
+  const pullWaiting = waiting.some((e) => e.change.kind === 'create_pull');
+  const pullType = types.get('pull_request')?.id;
+  const implementsType = baseRelationTypeId('implements');
+  const hasPull = relations.some((r) => {
+    if (r.toId !== object.id || r.typeId !== implementsType) return false;
+    const pr = objects.find((o) => o.id === r.fromId);
+    return pr?.typeId === pullType && (pr?.properties.state === 'open' || pr?.properties.state === 'draft');
+  });
+  const isOpen = object.properties.state === 'open';
+  const canBranch = token && isOpen && !branch && !hasPull;
+  const canPull = token && isOpen && branch && !branchWaiting && !pullWaiting && !hasPull;
+  if (!canBranch && !canPull && !(branch && !branchWaiting)) return null;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`git fetch && git switch ${branch}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard refused by the browser: the branch name is still there to read.
+    }
+  };
+
+  return (
+    <div className="mt-2" data-testid="github-work">
+      <div className="flex flex-wrap gap-2">
+        {canBranch && (
+          <button type="button" className={CHIP} aria-expanded={open === 'branch'} onClick={() => setOpen(open === 'branch' ? null : 'branch')}>
+            <GitBranch size={13} /> Créer une branche
+          </button>
+        )}
+        {canPull && (
+          <button type="button" className={CHIP} aria-expanded={open === 'pull'} onClick={() => setOpen(open === 'pull' ? null : 'pull')}>
+            <GitPullRequest size={13} /> Ouvrir une pull request
+          </button>
+        )}
+        {branch && !branchWaiting && (
+          <button type="button" className={CHIP} title={`git fetch && git switch ${branch}`} onClick={() => void copy()}>
+            {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copié' : 'Copier la commande git'}
+          </button>
+        )}
+      </div>
+      {open === 'branch' && canBranch && (
+        <BranchForm
+          repo={repo}
+          mainBranch={mainBranch}
+          suggested={branchNameFor(Number(object.properties.number), object.title)}
+          onDone={(change) => {
+            setOpen(null);
+            if (change) void requestGitHubChange(db, object.id, { kind: 'create_branch', ...change }, types);
+          }}
+        />
+      )}
+      {open === 'pull' && canPull && (
+        <PullForm
+          repo={repo}
+          mainBranch={mainBranch}
+          head={branch}
+          title={object.title}
+          number={Number(object.properties.number)}
+          onDone={(change) => {
+            setOpen(null);
+            if (change) void requestGitHubChange(db, object.id, { kind: 'create_pull', head: branch, ...change }, types, repository?.id);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Picks the branch to start from, or to merge into: the main one unless told otherwise. */
+function BaseSelect({ label, repo, mainBranch, not, value, onChange }: { label: string; repo: RepoRef; mainBranch: string; not?: string; value: string; onChange: (branch: string) => void }) {
+  const { catalog } = useCatalog(repo);
+  const names = [mainBranch, ...(catalog?.branches ?? []).filter((b) => b !== mainBranch && b !== not)];
+  return (
+    <label className="flex items-center gap-2 text-[13px] text-ink-muted">
+      <span className="shrink-0">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="h-9 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-ink/12 ring-inset">
+        {names.map((b) => (
+          <option key={b} value={b}>
+            {b}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function BranchForm({
+  repo,
+  mainBranch,
+  suggested,
+  onDone,
+}: {
+  repo: RepoRef;
+  mainBranch: string;
+  suggested: string;
+  onDone: (change: { name: string; base: string } | null) => void;
+}) {
+  const [name, setName] = useState(suggested);
+  const [base, setBase] = useState(mainBranch);
+  const valid = isBranchName(name.trim());
+  return (
+    <form
+      className="glass-lite mt-2 flex flex-col gap-2 rounded-2xl p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onDone({ name: name.trim(), base });
+      }}
+    >
+      <input aria-label="Nom de la branche" aria-invalid={!valid} className={`${AREA} h-10 py-0`} value={name} onChange={(e) => setName(e.target.value)} />
+      {!valid && name.trim() !== '' && <p className="text-[13px] text-danger">Git n’accepte pas ce nom : pas d’espace, ni de ~ ^ : ? * [ \ ou « .. ».</p>}
+      <BaseSelect label="À partir de" repo={repo} mainBranch={mainBranch} value={base} onChange={setBase} />
+      <FormButtons submit="Créer la branche" disabled={!valid} onCancel={() => onDone(null)} />
+    </form>
+  );
+}
+
+function PullForm({
+  repo,
+  mainBranch,
+  head,
+  title: initialTitle,
+  number,
+  onDone,
+}: {
+  repo: RepoRef;
+  mainBranch: string;
+  head: string;
+  title: string;
+  number: number;
+  onDone: (change: { title: string; body: string; base: string; draft: boolean } | null) => void;
+}) {
+  const [title, setTitle] = useState(initialTitle);
+  const [body, setBody] = useState(`Fixes #${number}`);
+  const [base, setBase] = useState(mainBranch);
+  const [draft, setDraft] = useState(false);
+  return (
+    <form
+      className="glass-lite mt-2 flex flex-col gap-2 rounded-2xl p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (title.trim()) onDone({ title: title.trim(), body: body.trim(), base, draft });
+      }}
+    >
+      <p className="text-[13px] break-words text-ink-muted">Depuis la branche {head}. «&nbsp;Fixes #{number}&nbsp;» ferme l’issue à la fusion.</p>
+      <input aria-label="Titre de la pull request" className={`${AREA} h-10 py-0`} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <textarea rows={4} aria-label="Description de la pull request" className={AREA} value={body} onChange={(e) => setBody(e.target.value)} />
+      <BaseSelect label="À fusionner dans" repo={repo} mainBranch={mainBranch} not={head} value={base} onChange={setBase} />
+      <label className="flex items-center gap-2 text-[13px] text-ink-muted">
+        <input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} className="accent-(--color-amber)" /> Brouillon, pas encore à relire
+      </label>
+      <FormButtons submit="Ouvrir la pull request" disabled={!title.trim()} onCancel={() => onDone(null)} />
+    </form>
+  );
+}
+
+function FormButtons({ submit, disabled, onCancel }: { submit: string; disabled: boolean; onCancel: () => void }) {
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <button type="button" onClick={onCancel} className="h-9 rounded-xl px-3 text-ink-muted hover:text-ink">
+        Annuler
+      </button>
+      <button type="submit" disabled={disabled} className="btn-amber h-9 rounded-xl px-3.5 font-semibold disabled:opacity-60">
+        {submit}
+      </button>
+    </div>
+  );
+}
+
+const COMMITS_SHOWN = 5;
+
+/** Commits linked to an object: a repository's history, the work behind an issue, a pull request or a task. */
+export function CommitsSection({ object, types }: { object: AlvObject; types: TypeIndex }) {
+  const select = useUi((s) => s.select);
+  const relations = useRelationsOf(object.id);
+  const index = useObjectIndex();
+  const [shown, setShown] = useState(COMMITS_SHOWN);
+  const commitType = types.byKey.get('commit')?.id;
+  const ids = new Set(relations.map((r) => (r.fromId === object.id ? r.toId : r.fromId)));
+  const commits = [...ids]
+    .map((id) => index.get(id))
+    .filter((o): o is AlvObject => o !== undefined && o.typeId === commitType)
+    .sort((a, b) => String(b.properties.date ?? '').localeCompare(String(a.properties.date ?? '')));
+  if (commits.length === 0) return null;
+  return (
+    <section className="px-5 pt-1 pb-4" data-testid="commits">
+      <SectionTitle icon={<GitCommitHorizontal size={13} />}>
+        {commits.length > 1 ? `${commits.length} commits` : '1 commit'}
+      </SectionTitle>
+      <ul className="flex flex-col gap-0.5">
+        {commits.slice(0, shown).map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => select(c.id)} className="w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-ink/[0.05]">
+              <span className="block truncate">{c.title}</span>
+              <span className="flex gap-2 text-[12.5px] text-ink-faint">
+                <code>{String(c.properties.sha ?? '')}</code>
+                <span className="min-w-0 truncate">{String(c.properties.author ?? '')}</span>
+                <span className="ml-auto shrink-0">{ago(c.properties.date)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {commits.length > shown && (
+        <button type="button" onClick={() => setShown(shown + 20)} className="mt-1 rounded-lg px-2 py-1.5 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-amber-strong">
+          Afficher plus
+        </button>
+      )}
+    </section>
   );
 }
 

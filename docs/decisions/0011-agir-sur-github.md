@@ -27,4 +27,4 @@ La décision 0010 apportait les issues et pull requests dans Alvéa, en lecture.
 - Ce que GitHub a reçu revient par l'import suivant, comme tout autre changement : un commentaire augmente le nombre de commentaires de l'issue.
 - Les commentaires des autres ne sont pas copiés dans Alvéa, seul leur nombre l'est. Pour les lire, il faut passer par « Ouvrir sur GitHub ».
 - La branche d'une pull request (« source → cible ») est importée en lecture seule. La liste des issues ne la donne pas : un appel de plus à la liste des pull requests, seulement quand des pull requests ont changé. S'il échoue, l'import continue sans elle.
-- Pour plus tard : les commits.
+- Commits et création de branches : décision 0012.

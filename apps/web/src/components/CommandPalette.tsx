@@ -2,7 +2,7 @@ import { Command } from 'cmdk';
 import { Check, Cloud, Download, FileText, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
-import type { Space } from '@alvea/model';
+import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { THEMES, useUi } from '../state/ui';
 import { usePwa } from '../pwa';
@@ -52,6 +52,9 @@ export function CommandPalette({
   const currentSpace = useUi((s) => s.spaceId);
   const objects = useObjectIndex();
   const db = usePowerSync();
+  // Commits are many: they come after everything else.
+  const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.byId.get(o.typeId)?.key ?? '');
+  const found = [...objects.values()].sort((a, b) => Number(quiet(a)) - Number(quiet(b)));
   const spaceById = new Map(spaces.map((s) => [s.id, s]));
 
   useEffect(() => {
@@ -166,7 +169,7 @@ export function CommandPalette({
         </Command.Group>
 
         <Command.Group heading="Objets">
-          {[...objects.values()].map((o) => {
+          {found.map((o) => {
             const type = types.byId.get(o.typeId);
             const space = spaceById.get(o.spaceId);
             return (
