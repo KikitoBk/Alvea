@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  branchOf,
+  changedField,
   githubRequest,
+  splitList,
   heldFields,
   nextState,
   parseGitHubObjectId, closingRefs, fromGitHubApi, githubObjectId, parseRepo, planGitHubImport, type AlvObject } from './index';
@@ -130,5 +133,33 @@ describe('writing to GitHub', () => {
     expect(plan.update[0]!.title).toBeUndefined();
     expect(plan.update[0]!.properties.state).toBeUndefined();
     expect(plan.update[0]!.properties.labels).toBe('bug');
+  });
+});
+
+describe('labels, people and branches', () => {
+  const repo = { owner: 'KikitoBk', name: 'Alvea' };
+
+  it('keeps lists as readable text, and reads them back', () => {
+    expect(changedField({ kind: 'labels', labels: ['bug', 'ui'] })).toEqual({ field: 'labels', value: 'bug, ui' });
+    expect(changedField({ kind: 'assignees', assignees: [] })).toEqual({ field: 'assignees', value: null });
+    expect(changedField({ kind: 'comment', body: 'x' })).toBeNull();
+    expect(splitList('bug, ui ,')).toEqual(['bug', 'ui']);
+    expect(splitList(null)).toEqual([]);
+  });
+
+  it('sets labels and assignees through the issue side, even for a pull request', () => {
+    const pr = { kind: 'pull_request' as const, number: 4 };
+    expect(githubRequest(repo, pr, { kind: 'labels', labels: ['ui'] })).toEqual({ method: 'PATCH', path: '/repos/KikitoBk/Alvea/issues/4', body: { labels: ['ui'] } });
+    expect(githubRequest(repo, pr, { kind: 'assignees', assignees: ['kiki'] }).body).toEqual({ assignees: ['kiki'] });
+  });
+
+  it('names a pull request’s branch, and only overwrites it when known', () => {
+    expect(branchOf({ head: { ref: 'graphe-stable' }, base: { ref: 'main' } })).toBe('graphe-stable → main');
+    expect(branchOf({})).toBeUndefined();
+    const id = githubObjectId('s1', repo, 2);
+    const existing = new Map([[id, { id, spaceId: 's1', typeId: 'type.pull_request', title: 'PR', properties: { state: 'open', number: 2, branch: 'a → main' } } as never]]);
+    const base = { kind: 'pull_request' as const, number: 2, title: 'PR', state: 'open' as const, labels: [], author: '', assignees: [], url: '', body: '', comments: 0 };
+    expect(planGitHubImport({ spaceId: 's1', repo, repositoryId: 'r', items: [base], existing }).update[0]?.properties.branch).toBeUndefined();
+    expect(planGitHubImport({ spaceId: 's1', repo, repositoryId: 'r', items: [{ ...base, branch: 'b → main' }], existing }).update[0]?.properties.branch).toBe('b → main');
   });
 });

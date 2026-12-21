@@ -17,6 +17,7 @@ import {
   type GitHubImportPlan,
   type GitHubChange,
   type RepoRef,
+  changedField,
   parseGitHubObjectId,
   parseRepo,
 } from '@alvea/model';
@@ -444,7 +445,8 @@ interface OutboxInput {
  */
 async function enqueueGitHub(tx: Transaction, e: OutboxInput, at: string) {
   let before = e.before;
-  if (e.change.kind === 'state' || e.change.kind === 'title') {
+  const set = changedField(e.change);
+  if (set) {
     const waiting = await tx.getOptional<{ id: string; before: string | null }>(
       "SELECT id, before FROM github_outbox WHERE object_id = ? AND json_extract(change, '$.kind') = ?",
       [e.objectId, e.change.kind],
@@ -452,8 +454,7 @@ async function enqueueGitHub(tx: Transaction, e: OutboxInput, at: string) {
     if (waiting) {
       before = JSON.parse(waiting.before ?? 'null');
       await tx.execute('DELETE FROM github_outbox WHERE id = ?', [waiting.id]);
-      const value = e.change.kind === 'state' ? e.change.state : e.change.title;
-      if (value === before) return;
+      if (set.value === before) return;
     }
   }
   await tx.execute(
@@ -496,15 +497,17 @@ export async function requestGitHubChange(
     if (!github || !type || (type.key !== 'issue' && type.key !== 'pull_request')) return;
     const item = { spaceId: object.spaceId, objectId, repositoryId: null, repo: github.repo, number: github.number, itemKind: type.key } as const;
 
-    if (change.kind === 'state') {
-      const { object: next, diff } = applyPatch(object, { properties: { state: change.state } }, type, at);
+    const set = changedField(change);
+    if (change.kind === 'title') {
+      // Renaming goes through patchObject, which queues the title itself.
+    } else if (set) {
+      // State, labels, people: shown here at once, like any property change.
+      const { object: next, diff } = applyPatch(object, { properties: { [set.field]: set.value } }, type, at);
       if (Object.keys(diff).length > 0) {
         await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(next.properties), at, objectId]);
         await logActivity(tx, objectId, 'update', diff, at);
       }
-      await enqueueGitHub(tx, { ...item, change, before: object.properties.state ?? null }, at);
-    } else if (change.kind === 'title') {
-      // Renaming goes through patchObject, which queues the title itself.
+      await enqueueGitHub(tx, { ...item, change, before: object.properties[set.field] ?? null }, at);
     } else {
       await enqueueGitHub(tx, { ...item, change, before: null }, at);
     }
@@ -523,14 +526,11 @@ export async function cancelGitHubChange(db: PowerSyncDatabase, entryId: string,
     if (!objectRow) return;
     const object = toObject(objectRow);
     const type = typeOf(types, object.typeId);
-    const c = entry.change;
-    const patch =
-      c.kind === 'state' && object.properties.state === c.state
-        ? { properties: { state: entry.before as string | null } }
-        : c.kind === 'title' && object.title === c.title
-          ? { title: String(entry.before ?? '') }
-          : null;
-    if (!patch) return;
+    const set = changedField(entry.change);
+    if (!set) return;
+    const now = set.field === 'title' ? object.title : (object.properties[set.field] ?? null);
+    if (now !== set.value) return; // changed again since: that newer value stays
+    const patch = set.field === 'title' ? { title: String(entry.before ?? '') } : { properties: { [set.field]: (entry.before ?? null) as string | null } };
     const { object: next, diff } = applyPatch(object, patch, type, at);
     if (Object.keys(diff).length === 0) return;
     await tx.execute('UPDATE objects SET title = ?, properties = ?, updated_at = ? WHERE id = ?', [next.title, JSON.stringify(next.properties), at, object.id]);

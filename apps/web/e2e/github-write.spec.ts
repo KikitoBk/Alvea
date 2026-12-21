@@ -32,6 +32,11 @@ function makeGitHub() {
     if (req.method() === 'GET') {
       if (path === '/repos/KikitoBk/Alvea')
         return route.fulfill({ json: { full_name: 'KikitoBk/Alvea', html_url: 'https://github.com/KikitoBk/Alvea', description: null, private: false } });
+      if (path === '/repos/kikitobk/alvea/labels')
+        return route.fulfill({ json: [{ name: 'bug', color: 'd73a4a', description: 'Quelque chose ne marche pas' }, { name: 'ui', color: '0e8a16', description: null }] });
+      if (path === '/repos/kikitobk/alvea/assignees') return route.fulfill({ json: [{ login: 'kikitobk' }, { login: 'camille' }] });
+      if (path === '/repos/KikitoBk/Alvea/pulls')
+        return route.fulfill({ json: [{ number: 2, head: { ref: 'graphe-stable' }, base: { ref: 'main' } }] });
       if (path === '/repos/KikitoBk/Alvea/issues') {
         // The answer is what GitHub held when asked, even if it arrives late.
         const snapshot = JSON.parse(JSON.stringify([...issues.values()]));
@@ -50,7 +55,10 @@ function makeGitHub() {
     let m = path.match(/\/(issues|pulls)\/(\d+)$/);
     if (m && req.method() === 'PATCH') {
       const issue = issues.get(Number(m[2]))!;
-      Object.assign(issue, body);
+      const { labels, assignees, ...rest } = body as { labels?: string[]; assignees?: string[] };
+      Object.assign(issue, rest);
+      if (labels) issue.labels = labels.map((name) => ({ name }));
+      if (assignees) issue.assignees = assignees.map((login) => ({ login }));
       return route.fulfill({ json: issue });
     }
     m = path.match(/\/issues\/(\d+)\/comments$/);
@@ -190,4 +198,37 @@ test('a refresh already reading GitHub does not undo a change sent meanwhile', a
   await expect.poll(() => github.issues.get(1)!.state, { timeout: 15_000 }).toBe('closed');
   await page.waitForTimeout(7000);
   await expect(panel.locator('section').first()).toContainText('Fermée');
+});
+
+test('sets labels and people from the repository’s own lists, and shows a pull request’s branch', async ({ page }) => {
+  const github = await setup(page);
+  await open(page, 'Le graphe saute au chargement');
+  const panel = page.getByTestId('context-panel');
+  const actions = panel.getByTestId('github-actions');
+
+  await actions.getByRole('button', { name: 'Étiquettes' }).click();
+  const labels = actions.getByTestId('github-pick-labels');
+  await labels.getByRole('button', { name: 'ui' }).click();
+  await labels.getByRole('button', { name: 'bug' }).click();
+  await labels.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(panel.locator('section').first()).toContainText('ui, bug');
+  await expect.poll(() => (github.issues.get(1)!.labels as Array<{ name: string }>).map((l) => l.name)).toEqual(['ui', 'bug']);
+  expect(github.writes.at(-1)).toEqual({ method: 'PATCH', path: '/repos/kikitobk/alvea/issues/1', body: { labels: ['ui', 'bug'] } });
+
+  await actions.getByRole('button', { name: 'Personnes' }).click();
+  const people = actions.getByTestId('github-pick-assignees');
+  await people.getByRole('button', { name: 'camille' }).click();
+  await people.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect.poll(() => (github.issues.get(1)!.assignees as Array<{ login: string }>).map((a) => a.login)).toEqual(['camille']);
+  await expect(page.getByTestId('activity')).toContainText('Assignée à : — → camille');
+
+  // GitHub now agrees: a refresh changes nothing back.
+  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByTestId('github-section').getByRole('button', { name: 'Mettre à jour' }).click();
+  await expect(page.getByTestId('github-section')).toContainText(/Déjà à jour|1 mis à jour/);
+  await page.keyboard.press('Escape');
+  await expect(panel.locator('section').first()).toContainText('ui, bug');
+
+  await open(page, 'Corrige le saut du graphe');
+  await expect(panel.locator('section').first()).toContainText('graphe-stable → main');
 });

@@ -1,4 +1,5 @@
 import {
+  branchOf,
   fromGitHubApi,
   githubObjectId,
   githubRequest,
@@ -120,6 +121,61 @@ export async function fetchItems(ref: RepoRef, since: string | null): Promise<Gi
   return items;
 }
 
+/**
+ * The issue list leaves out a pull request's branches: one call to the pull
+ * request list (newest first) fills them in, only when pull requests changed.
+ */
+async function addBranches(ref: RepoRef, items: GitHubItem[]) {
+  const prs = items.filter((i) => i.kind === 'pull_request');
+  if (prs.length === 0) return;
+  const query = new URLSearchParams({ state: 'all', sort: 'updated', direction: 'desc', per_page: '100' });
+  try {
+    const list = (await (await get(`/repos/${ref.owner}/${ref.name}/pulls?${query}`)).json()) as Record<string, unknown>[];
+    const branches = new Map(list.map((pr) => [Number(pr.number), branchOf(pr)]));
+    for (const pr of prs) pr.branch = branches.get(pr.number) ?? pr.branch;
+  } catch {
+    // Branches are a bonus: the import goes on without them, and keeps the ones known.
+  }
+}
+
+/** What a repository offers to pick from: its labels, and who can be assigned. */
+export interface RepoCatalog {
+  labels: Array<{ name: string; color: string; description: string | null }>;
+  people: string[];
+  at: string;
+}
+
+const catalogKey = (ref: RepoRef) => `alvea.github.catalog.${repoSlug(ref)}`;
+
+/** The last catalog seen on this device, to pick from even offline. */
+export function cachedCatalog(ref: RepoRef): RepoCatalog | null {
+  try {
+    const text = localStorage.getItem(catalogKey(ref));
+    return text ? (JSON.parse(text) as RepoCatalog) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCatalog(ref: RepoRef): Promise<RepoCatalog> {
+  const base = `/repos/${ref.owner}/${ref.name}`;
+  const [labels, people] = await Promise.all([
+    get(`${base}/labels?per_page=100`).then((r) => r.json() as Promise<Record<string, unknown>[]>),
+    get(`${base}/assignees?per_page=100`).then((r) => r.json() as Promise<Record<string, unknown>[]>),
+  ]);
+  const catalog: RepoCatalog = {
+    labels: labels.map((l) => ({ name: String(l.name ?? ''), color: String(l.color ?? ''), description: (l.description as string | null) ?? null })).filter((l) => l.name),
+    people: people.map((p) => String(p.login ?? '')).filter(Boolean),
+    at: new Date().toISOString(),
+  };
+  try {
+    localStorage.setItem(catalogKey(ref), JSON.stringify(catalog));
+  } catch {
+    // Storage full or blocked: the catalog still serves this time.
+  }
+  return catalog;
+}
+
 export interface ImportResult {
   created: number;
   updated: number;
@@ -153,6 +209,7 @@ async function importNow(db: PowerSyncDatabase, repository: AlvObject, types: Re
   // A minute of overlap: an issue changed during the last import is not missed.
   const since = last ? new Date(Date.parse(last) - 60_000).toISOString() : null;
   const items = await fetchItems(info.ref, since);
+  await addBranches(info.ref, items);
 
   const prefix = `github:${repository.spaceId}:${repoSlug(info.ref)}#`;
   const rows = await db.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE id >= ? AND id < ? || '~'", [prefix, prefix]);

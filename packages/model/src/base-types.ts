@@ -184,6 +184,8 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       },
       { key: 'number', label: 'Numéro', kind: 'number', source: 'github' },
       { key: 'labels', label: 'Étiquettes', kind: 'text', source: 'github' },
+      { key: 'assignees', label: 'Assignée à', kind: 'text', source: 'github' },
+      { key: 'branch', label: 'Branche', kind: 'text', source: 'github' },
       { key: 'author', label: 'Auteur', kind: 'text', source: 'github' },
       { key: 'comments', label: 'Commentaires', kind: 'number', source: 'github' },
       { key: 'url', label: 'URL', kind: 'url', source: 'github' },

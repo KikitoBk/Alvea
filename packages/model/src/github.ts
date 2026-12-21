@@ -41,6 +41,8 @@ export interface GitHubItem {
   url: string;
   body: string;
   comments: number;
+  /** For a pull request, "head → base", when it was fetched (the issue list does not carry it). */
+  branch?: string;
 }
 
 /** One entry of GitHub's "list repository issues" (which includes pull requests). */
@@ -81,17 +83,34 @@ export function closingRefs(body: string): number[] {
   return [...out];
 }
 
+/** Labels and people are kept as "a, b" text, readable and filterable like any text. */
+export function joinList(list: readonly string[]): string | null {
+  return list.join(', ') || null;
+}
+
+export function splitList(value: unknown): string[] {
+  return typeof value === 'string' ? value.split(',').map((x) => x.trim()).filter(Boolean) : [];
+}
+
+/** "head → base" for one entry of GitHub's "list pull requests". */
+export function branchOf(json: Record<string, unknown>): string | undefined {
+  const head = (json.head as Record<string, unknown> | undefined)?.ref;
+  const base = (json.base as Record<string, unknown> | undefined)?.ref;
+  return typeof head === 'string' && typeof base === 'string' ? `${head} → ${base}` : undefined;
+}
+
 /** GitHub's fields, as the properties they are copied into. */
 function githubProperties(item: GitHubItem): PropertyValues {
   const props: PropertyValues = {
     state: item.state,
     number: item.number,
-    labels: item.labels.join(', ') || null,
+    labels: joinList(item.labels),
+    assignees: joinList(item.assignees),
     author: item.author || null,
     comments: item.comments || null,
     url: item.url || null,
   };
-  if (item.kind === 'issue') props.assignees = item.assignees.join(', ') || null;
+  if (item.branch !== undefined) props.branch = item.branch;
   return props;
 }
 
@@ -161,6 +180,8 @@ export function parseGitHubObjectId(id: Id): { spaceId: Id; repo: RepoRef; numbe
 export type GitHubChange =
   | { kind: 'state'; state: 'open' | 'closed' }
   | { kind: 'title'; title: string }
+  | { kind: 'labels'; labels: string[] }
+  | { kind: 'assignees'; assignees: string[] }
   | { kind: 'comment'; body: string }
   | { kind: 'create_issue'; title: string; body: string };
 
@@ -171,11 +192,30 @@ export function nextState(state: unknown): 'open' | 'closed' | null {
   return null;
 }
 
+/**
+ * The field a change sets on the object, and to what: shown at once, left
+ * alone by imports until GitHub has it, put back if the change is cancelled.
+ * Comments and new issues set none.
+ */
+export function changedField(change: GitHubChange): { field: string; value: string | null } | null {
+  switch (change.kind) {
+    case 'state':
+      return { field: 'state', value: change.state };
+    case 'title':
+      return { field: 'title', value: change.title };
+    case 'labels':
+      return { field: 'labels', value: joinList(change.labels) };
+    case 'assignees':
+      return { field: 'assignees', value: joinList(change.assignees) };
+    default:
+      return null;
+  }
+}
+
 /** The object fields a waiting change already shows, which an import must leave alone. */
 export function heldFields(change: GitHubChange): string[] {
-  if (change.kind === 'state') return ['state'];
-  if (change.kind === 'title') return ['title'];
-  return [];
+  const set = changedField(change);
+  return set ? [set.field] : [];
 }
 
 export interface GitHubRequest {
@@ -196,6 +236,11 @@ export function githubRequest(repo: RepoRef, target: { kind: 'issue' | 'pull_req
       return { method: 'POST', path: `${base}/issues/${target.number}/comments`, body: { body: change.body } };
     case 'title':
       return { method: 'PATCH', path: item, body: { title: change.title } };
+    // Labels and assignees live on the issue side of a pull request too.
+    case 'labels':
+      return { method: 'PATCH', path: `${base}/issues/${target.number}`, body: { labels: change.labels } };
+    case 'assignees':
+      return { method: 'PATCH', path: `${base}/issues/${target.number}`, body: { assignees: change.assignees } };
     case 'state':
       return {
         method: 'PATCH',
