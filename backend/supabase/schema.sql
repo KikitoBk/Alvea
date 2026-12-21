@@ -327,11 +327,21 @@ begin
 end;
 $$;
 
--- PowerSync reads every table (its role bypasses row security).
+-- PowerSync reads every table through its own database user (made by its
+-- setup, whatever its name): any login role allowed to replicate, other than
+-- Supabase's own. Covers tables made later too.
 do $$
+declare
+  r text;
 begin
-  if exists (select 1 from pg_roles where rolname = 'powersync_role') then
-    grant select on all tables in schema public to powersync_role;
-  end if;
+  for r in
+    select rolname from pg_roles
+    where rolreplication and rolcanlogin and not rolsuper
+      and rolname not like 'supabase%' and rolname not in ('postgres', 'authenticator')
+  loop
+    execute format('grant usage on schema public to %I', r);
+    execute format('grant select on all tables in schema public to %I', r);
+    execute format('alter default privileges in schema public grant select on tables to %I', r);
+  end loop;
 end;
 $$;

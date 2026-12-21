@@ -10,7 +10,7 @@ const C = '00000000-0000-4000-8000-00000000000c';
 
 // What Supabase provides: roles, auth.uid(), a publication made by PowerSync's setup.
 await db.exec(`
-  create role anon nologin; create role authenticated nologin; create role powersync_role nologin;
+  create role anon nologin; create role authenticated nologin; create role powersync_setup_7f3a login replication;
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated;
@@ -24,6 +24,13 @@ console.log('schema ran twice: ok');
 
 const pub = await db.query(`select tablename from pg_publication_tables where pubname = 'powersync' order by 1`);
 console.log('published:', pub.rows.map((r) => r.tablename).join(', '));
+const unreadable = await db.query(`select t.tablename from pg_tables t where t.schemaname = 'public'
+  and not has_table_privilege('powersync_setup_7f3a', format('%I.%I', t.schemaname, t.tablename), 'select')`);
+if (unreadable.rows.length) {
+  console.log('FAIL PowerSync cannot read:', unreadable.rows.map((r) => r.tablename).join(', '));
+  process.exit(1);
+}
+console.log('ok   PowerSync’s user can read every table');
 
 let failures = 0;
 async function as(user, q, params) {
