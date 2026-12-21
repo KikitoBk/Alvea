@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { closingRefs, fromGitHubApi, githubObjectId, parseRepo, planGitHubImport, type AlvObject } from './index';
+
+describe('linking a repository', () => {
+  it('reads "owner/name" or a github.com address', () => {
+    expect(parseRepo('KikitoBk/Alvea')).toEqual({ owner: 'KikitoBk', name: 'Alvea' });
+    expect(parseRepo('https://github.com/KikitoBk/Alvea.git')).toEqual({ owner: 'KikitoBk', name: 'Alvea' });
+    expect(parseRepo('github.com/KikitoBk/Alvea/issues/3')).toEqual({ owner: 'KikitoBk', name: 'Alvea' });
+    expect(parseRepo('Alvea')).toBeNull();
+  });
+});
+
+describe('reading GitHub', () => {
+  const base = { number: 7, title: 'T', html_url: 'https://github.com/o/r/issues/7', user: { login: 'kiki' }, labels: [{ name: 'bug' }, { name: 'ui' }], assignees: [{ login: 'lea' }], body: null };
+
+  it('tells issues from pull requests, and their states', () => {
+    expect(fromGitHubApi({ ...base, state: 'open' })).toMatchObject({ kind: 'issue', state: 'open', labels: ['bug', 'ui'], author: 'kiki', assignees: ['lea'], body: '' });
+    expect(fromGitHubApi({ ...base, state: 'closed' }).state).toBe('closed');
+    expect(fromGitHubApi({ ...base, state: 'open', draft: true, pull_request: { merged_at: null } })).toMatchObject({ kind: 'pull_request', state: 'draft' });
+    expect(fromGitHubApi({ ...base, state: 'closed', pull_request: { merged_at: '2026-12-01T00:00:00Z' } }).state).toBe('merged');
+    expect(fromGitHubApi({ ...base, state: 'closed', pull_request: { merged_at: null } }).state).toBe('closed');
+  });
+
+  it('finds the issues a pull request closes', () => {
+    expect(closingRefs('Fixes #12 and closes #3.\nResolves: #12, see #99')).toEqual([12, 3]);
+    expect(closingRefs('Related to #5')).toEqual([]);
+  });
+});
+
+describe('importing', () => {
+  const repo = { owner: 'KikitoBk', name: 'Alvea' };
+  const item = (number: number, kind: 'issue' | 'pull_request', extra: object = {}) => ({
+    kind,
+    number,
+    title: `#${number}`,
+    state: 'open' as const,
+    labels: [],
+    author: 'kiki',
+    assignees: [],
+    url: `https://github.com/KikitoBk/Alvea/issues/${number}`,
+    body: '',
+    ...extra,
+  });
+
+  it('gives each issue a stable id per alvéole', () => {
+    expect(githubObjectId('s1', repo, 4)).toBe('github:s1:kikitobk/alvea#4');
+    expect(githubObjectId('s2', repo, 4)).not.toBe(githubObjectId('s1', repo, 4));
+  });
+
+  it('creates new items, links them to the repository, and PRs to the issues they close', () => {
+    const plan = planGitHubImport({
+      spaceId: 's1',
+      repo,
+      repositoryId: 'repoObj',
+      items: [item(1, 'issue'), item(2, 'pull_request', { body: 'Fixes #1, closes #50' })],
+      existing: new Map(),
+    });
+    expect(plan.create.map((c) => [c.typeKey, c.properties.number])).toEqual([
+      ['issue', 1],
+      ['pull_request', 2],
+    ]);
+    expect(plan.links).toContainEqual({ fromId: 'github:s1:kikitobk/alvea#1', toId: 'repoObj', key: 'belongs_to' });
+    // #50 is unknown here: no link to nothing.
+    expect(plan.links.filter((l) => l.key === 'implements')).toEqual([{ fromId: 'github:s1:kikitobk/alvea#2', toId: 'github:s1:kikitobk/alvea#1', key: 'implements' }]);
+  });
+
+  it('updates only what changed on GitHub, never Alvéa’s own properties', () => {
+    const id = githubObjectId('s1', repo, 1);
+    const existing: AlvObject = {
+      id,
+      spaceId: 's1',
+      typeId: 'type.issue',
+      title: '#1',
+      properties: { state: 'open', number: 1, labels: null, author: 'kiki', assignees: null, url: 'https://github.com/KikitoBk/Alvea/issues/1', priority: 'high' },
+      content: null,
+      createdAt: '',
+      updatedAt: '',
+      deletedAt: null,
+    };
+    const same = planGitHubImport({ spaceId: 's1', repo, repositoryId: 'r', items: [item(1, 'issue')], existing: new Map([[id, existing]]) });
+    expect(same.update).toEqual([]);
+    const closed = planGitHubImport({ spaceId: 's1', repo, repositoryId: 'r', items: [item(1, 'issue', { state: 'closed', title: 'Renamed' })], existing: new Map([[id, existing]]) });
+    expect(closed.update).toEqual([{ id, title: 'Renamed', properties: { state: 'closed' } }]);
+  });
+});

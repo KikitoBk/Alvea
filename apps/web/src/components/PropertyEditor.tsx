@@ -1,4 +1,4 @@
-import { findOption, type PropertyDef, type PropertyValue } from '@alvea/model';
+import { findOption, formatPropertyValue, type PropertyDef, type PropertyValue } from '@alvea/model';
 import { Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from './ui';
@@ -16,6 +16,7 @@ export function PropertyEditor({
   value: PropertyValue | undefined;
   onChange: (value: PropertyValue) => void;
 }) {
+  if (def.source) return <SourcedValue def={def} value={value ?? null} />;
   switch (def.kind) {
     case 'select':
       return <SelectMenu def={def} value={typeof value === 'string' ? value : null} onChange={onChange} />;
@@ -219,5 +220,34 @@ function RatingInput({ max, value, onChange }: { max: number; value: number; onC
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * A copy of outside data (GitHub…): shown, never edited here. It changes on
+ * the next import; a link opens the original.
+ */
+function SourcedValue({ def, value }: { def: PropertyDef; value: PropertyValue }) {
+  const title = def.source === 'github' ? 'Vient de GitHub : se modifie sur GitHub' : undefined;
+  if (def.kind === 'select') {
+    const option = findOption(def, value);
+    return option ? (
+      <span title={title}>
+        <Badge tone={option.tone}>{option.label}</Badge>
+      </span>
+    ) : null;
+  }
+  if (def.kind === 'url' && typeof value === 'string' && value) {
+    return (
+      <a href={value} target="_blank" rel="noreferrer" title={title} className="block truncate px-1.5 text-amber-strong underline-offset-2 hover:underline">
+        {value.replace(/^https?:\/\/(www\.)?/, '')}
+      </a>
+    );
+  }
+  const text = def.kind === 'date' && typeof value === 'string' && value.length > 10 ? new Date(value).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : formatPropertyValue(def, value);
+  return (
+    <span title={title} className="block truncate px-1.5 text-ink-muted tabular-nums">
+      {def.kind === 'number' && text ? `#${text}` : text}
+    </span>
   );
 }

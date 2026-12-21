@@ -67,6 +67,12 @@ export interface PropertyDef {
   /** For rating: maximum value (default 5). For number: optional bounds. */
   min?: number;
   max?: number;
+  /**
+   * Set when the value is a copy of an outside service's data (GitHub…):
+   * read-only in the app, rewritten by each import. Kept in properties so
+   * views can filter, sort and group on it like on anything else.
+   */
+  source?: 'github';
 }
 
 /** Which specialised editor opens the object. */
@@ -99,7 +105,7 @@ export interface AlvObject {
   spaceId: Id;
   typeId: Id;
   title: string;
-  /** Values the user typed. External data lives in ExternalRef, never here. */
+  /** Values the user typed, plus read-only copies of outside data (properties with a `source`). */
   properties: PropertyValues;
   /** Rich body (block editor document), null when the type has none. */
   content: unknown;

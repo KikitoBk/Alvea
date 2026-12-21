@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Check, Cloud, Download, FileText, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
+import { Check, Cloud, Download, FileText, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import type { Space } from '@alvea/model';
@@ -106,6 +106,11 @@ export function CommandPalette({
           {currentSpace && (
             <Item value="réglages alvéole membres inviter partager renommer" onSelect={() => run(() => setSpaceDialog({ mode: 'settings', spaceId: currentSpace }))}>
               <Settings2 size={14} className="text-ink-muted" /> Réglages et membres de l’alvéole
+            </Item>
+          )}
+          {currentSpace && (
+            <Item value="github relier dépôt repository issues pull requests" onSelect={() => run(() => setSpaceDialog({ mode: 'settings', spaceId: currentSpace }))}>
+              <GitBranch size={14} className="text-ink-muted" /> Relier un dépôt GitHub
             </Item>
           )}
           {!installed && (

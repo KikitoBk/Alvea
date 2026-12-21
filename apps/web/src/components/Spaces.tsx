@@ -5,6 +5,7 @@ import { accountsEnabled, joinWithCode, useAccount } from '../data/account';
 import { useDb, useInviteCode, useMembers, useSpaces } from '../data/hooks';
 import { createInvite, createSpace, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
 import { currentUserId } from '../data/user';
+import { GitHubSection } from './GitHub';
 import { useUi } from '../state/ui';
 
 /** Where a pending invitation waits while the person signs in. */
@@ -280,6 +281,8 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
         </section>
 
         <Invite space={space} canManage={isOwner} />
+
+        <GitHubSection spaceId={space.id} />
 
         <button type="button" onClick={leave} className="flex h-10 items-center justify-center gap-2 self-start rounded-xl px-3 text-[13px] text-ink-muted hover:bg-ink/[0.07] hover:text-danger">
           <LogOut size={15} /> Quitter l’alvéole

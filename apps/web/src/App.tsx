@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { AccountDialog, SyncBadge } from './components/Account';
 import { CommandPalette } from './components/CommandPalette';
 import { SpaceDialog, useInviteFromLink } from './components/Spaces';
+import { useGitHubAutoRefresh } from './components/GitHub';
 import { ContextPanel } from './components/ContextPanel';
 import { CombDock } from './components/CombDock';
 import { LiquidLens } from './components/LiquidLens';
@@ -92,6 +93,7 @@ function Workspace() {
   const space = spaces.find((s) => s.id === spaceId) ?? null;
   const currentSpaceId = space?.id ?? null;
 
+  useGitHubAutoRefresh(currentSpaceId);
   const views = useViews(currentSpaceId);
   const objects = useObjects(currentSpaceId);
   const requestedView = viewBySpace[spaceKey(currentSpaceId)];

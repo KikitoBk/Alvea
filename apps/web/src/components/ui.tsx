@@ -1,21 +1,4 @@
-import {
-  Box,
-  Bug,
-  Clapperboard,
-  Component,
-  File,
-  FileText,
-  Flag,
-  FolderKanban,
-  GitBranch,
-  Image,
-  Library,
-  PenTool,
-  Scale,
-  Sparkles,
-  SquareCheck,
-  type LucideIcon,
-} from 'lucide-react';
+import { Box, Bug, CircleDot, Clapperboard, Component, File, FileText, Flag, FolderKanban, GitBranch, GitPullRequest, Image, Library, PenTool, Scale, Sparkles, SquareCheck, type LucideIcon } from 'lucide-react';
 import type { OptionTone } from '@alvea/model';
 import { useId, type ReactNode } from 'react';
 
@@ -29,6 +12,8 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   flag: Flag,
   'folder-kanban': FolderKanban,
   'git-branch': GitBranch,
+  'git-pull-request': GitPullRequest,
+  'circle-dot': CircleDot,
   image: Image,
   library: Library,
   'pen-tool': PenTool,

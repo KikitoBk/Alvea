@@ -130,7 +130,62 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     name: 'Dépôt',
     pluralName: 'Dépôts',
     icon: 'git-branch',
-    properties: [{ key: 'url', label: 'URL', kind: 'url' }],
+    properties: [
+      { key: 'repo', label: 'Dépôt GitHub', kind: 'text' },
+      { key: 'url', label: 'URL', kind: 'url', source: 'github' },
+      { key: 'description', label: 'Description', kind: 'text', source: 'github' },
+      { key: 'synced_at', label: 'Mis à jour depuis GitHub', kind: 'date', source: 'github' },
+    ],
+  }),
+  // Copies of GitHub issues and pull requests: GitHub's fields are read-only here;
+  // the priority is Alvéa's own.
+  define({
+    key: 'issue',
+    name: 'Issue',
+    pluralName: 'Issues',
+    icon: 'circle-dot',
+    properties: [
+      {
+        key: 'state',
+        label: 'État',
+        kind: 'select',
+        source: 'github',
+        options: [
+          { value: 'open', label: 'Ouverte', tone: 'success' },
+          { value: 'closed', label: 'Fermée', tone: 'neutral' },
+        ],
+      },
+      priority,
+      { key: 'number', label: 'Numéro', kind: 'number', source: 'github' },
+      { key: 'labels', label: 'Étiquettes', kind: 'text', source: 'github' },
+      { key: 'assignees', label: 'Assignée à', kind: 'text', source: 'github' },
+      { key: 'author', label: 'Auteur', kind: 'text', source: 'github' },
+      { key: 'url', label: 'URL', kind: 'url', source: 'github' },
+    ],
+  }),
+  define({
+    key: 'pull_request',
+    name: 'Pull request',
+    pluralName: 'Pull requests',
+    icon: 'git-pull-request',
+    properties: [
+      {
+        key: 'state',
+        label: 'État',
+        kind: 'select',
+        source: 'github',
+        options: [
+          { value: 'draft', label: 'Brouillon', tone: 'neutral' },
+          { value: 'open', label: 'Ouverte', tone: 'success' },
+          { value: 'merged', label: 'Fusionnée', tone: 'accent' },
+          { value: 'closed', label: 'Fermée', tone: 'danger' },
+        ],
+      },
+      { key: 'number', label: 'Numéro', kind: 'number', source: 'github' },
+      { key: 'labels', label: 'Étiquettes', kind: 'text', source: 'github' },
+      { key: 'author', label: 'Auteur', kind: 'text', source: 'github' },
+      { key: 'url', label: 'URL', kind: 'url', source: 'github' },
+    ],
   }),
   define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [] }),
   define({ key: 'asset', name: 'Asset', pluralName: 'Assets', icon: 'image', properties: [tags] }),

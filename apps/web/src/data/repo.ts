@@ -14,6 +14,7 @@ import {
   type ViewConfig,
   type ViewQuery,
   type ViewRenderer,
+  type GitHubImportPlan,
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { currentUserId } from './user';
@@ -329,5 +330,84 @@ export async function deleteView(db: PowerSyncDatabase, id: Id): Promise<void> {
   await db.writeTransaction(async (tx) => {
     await tx.execute('DELETE FROM view_items WHERE view_id = ?', [id]);
     await tx.execute('DELETE FROM views WHERE id = ?', [id]);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// GitHub imports
+// ---------------------------------------------------------------------------
+
+/**
+ * Writes an import plan in one transaction, each change with its history
+ * line, like any other write. Ids come from the plan (stable per issue).
+ */
+export async function applyGitHubImport(
+  db: PowerSyncDatabase,
+  spaceId: Id,
+  plan: GitHubImportPlan,
+  types: ReadonlyMap<string, ObjectType>,
+): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    for (const c of plan.create) {
+      const type = types.get(c.typeKey);
+      if (!type) continue;
+      const exists = await tx.getOptional('SELECT id FROM objects WHERE id = ?', [c.id]);
+      if (exists) continue;
+      const properties = Object.fromEntries(Object.entries(c.properties).filter(([, v]) => v !== null));
+      await tx.execute(
+        `INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)`,
+        [c.id, spaceId, type.id, c.title, JSON.stringify(properties), at, at],
+      );
+      await logActivity(tx, c.id, 'create', { title: [null, c.title] }, at);
+    }
+    for (const u of plan.update) {
+      const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [u.id]);
+      if (!row) continue;
+      const current = toObject(row);
+      const { object, diff } = applyPatch(current, { ...(u.title !== undefined ? { title: u.title } : {}), properties: u.properties }, [...types.values()].find((t) => t.id === current.typeId), at);
+      if (Object.keys(diff).length === 0) continue;
+      await tx.execute('UPDATE objects SET title = ?, properties = ?, updated_at = ? WHERE id = ?', [
+        object.title,
+        JSON.stringify(object.properties),
+        at,
+        u.id,
+      ]);
+      await logActivity(tx, u.id, 'update', diff, at);
+    }
+    for (const l of plan.links) {
+      const typeId = baseRelationTypeId(l.key);
+      const exists = await tx.getOptional('SELECT id FROM relations WHERE from_id = ? AND to_id = ? AND type_id = ?', [l.fromId, l.toId, typeId]);
+      if (exists) continue;
+      await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
+        newId(),
+        spaceId,
+        l.fromId,
+        l.toId,
+        typeId,
+        at,
+      ]);
+      await logActivity(tx, l.fromId, 'relate', { [`relation.${typeId}`]: [null, l.toId] }, at);
+    }
+  });
+}
+
+/**
+ * GitHub's own fields on a repository object (address, description, time of
+ * the last import). A changed address or description gets its history line;
+ * the import time alone does not, or every refresh would fill the history.
+ */
+export async function setGitHubFields(db: PowerSyncDatabase, id: Id, fields: PropertyValues): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
+    if (!row) return;
+    const before = JSON.parse(row.properties ?? '{}') as PropertyValues;
+    const properties = { ...before, ...fields };
+    const diff: Record<string, [unknown, unknown]> = {};
+    for (const [k, v] of Object.entries(fields)) if (k !== 'synced_at' && (before[k] ?? null) !== v) diff[`properties.${k}`] = [before[k] ?? null, v];
+    await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(properties), at, id]);
+    if (Object.keys(diff).length > 0) await logActivity(tx, id, 'update', diff, at);
   });
 }
