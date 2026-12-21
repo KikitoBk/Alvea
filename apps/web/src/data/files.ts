@@ -1,0 +1,304 @@
+import { MAX_ONLINE_SIZE, describeFile, fileKind, fileOf, storagePath, thumbKey, type Id, type ObjectType } from '@alvea/model';
+import type { PowerSyncDatabase } from '@powersync/web';
+import { useEffect, useState } from 'react';
+import { create } from 'zustand';
+import { supabase, useAccount } from './account';
+import { getBlob, markOnline, onBlobChange, putBlob, trimBlobs } from './blobs';
+import { createObject, createRelation } from './repo';
+import { toObject } from './rows';
+import type { ObjectRow } from './schema';
+
+/**
+ * Files (decision 0016). Adding one writes it on the device and creates its
+ * object at once; its bytes then go to the online storage (Supabase) when
+ * signed in, and come down on other devices when someone opens it. Moving to
+ * a personal server means another `online` here, not other code in the app.
+ */
+
+const BUCKET = 'files';
+/** Reading a file whole takes memory: past this, the browser would give up. */
+const MAX_SIZE = 500 * 1024 * 1024;
+
+const online = {
+  async put(path: string, blob: Blob): Promise<void> {
+    const { error } = await (await supabase()).storage.from(BUCKET).upload(path, blob, { contentType: 'application/octet-stream' });
+    // Same name, same content: someone sent it already.
+    if (error && !/already exists|duplicate/i.test(error.message)) throw error;
+  },
+  async get(path: string): Promise<Blob> {
+    const { data, error } = await (await supabase()).storage.from(BUCKET).download(path);
+    if (error) throw error;
+    return data;
+  },
+};
+
+interface FilesState {
+  /** Files being added, to say so. */
+  adding: number;
+  error: string | null;
+  /** The online storage was never set up on the server: files stay on their device. */
+  noStorage: boolean;
+}
+export const useFiles = create<FilesState>(() => ({ adding: 0, error: null, noStorage: false }));
+
+async function hashOf(blob: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Adds files to an alvéole, attached to an object if one is given. Returns the
+ * ids of the objects made. A file that fails is said, the others go on.
+ */
+export async function addFiles(
+  db: PowerSyncDatabase,
+  files: readonly File[],
+  { spaceId, types, attachTo }: { spaceId: Id; types: ReadonlyMap<string, ObjectType>; attachTo?: Id },
+): Promise<Id[]> {
+  const ids: Id[] = [];
+  useFiles.setState((s) => ({ adding: s.adding + files.length, error: null }));
+  for (const file of files) {
+    try {
+      if (file.size > MAX_SIZE) throw new Error('il dépasse 500 Mo');
+      const hash = await hashOf(file);
+      await putBlob(hash, file);
+      const made = describeFile(file, hash);
+      const type = types.get(made.typeKey);
+      if (!type) throw new Error('type introuvable');
+      const id = await createObject(db, { spaceId, type, title: made.title, properties: made.properties });
+      if (attachTo) await createRelation(db, id, attachTo, 'relation.belongs_to');
+      ids.push(id);
+      void addThumb(file, file.name, hash).then(() => sendFiles(db));
+    } catch (e) {
+      const full = e instanceof DOMException && e.name === 'QuotaExceededError';
+      // A folder dropped as a file cannot be read.
+      const why = full ? 'il n’y a plus assez de place sur cet appareil' : e instanceof DOMException ? 'il n’a pas pu être lu' : e instanceof Error ? e.message : String(e);
+      useFiles.setState({ error: `« ${file.name} » n’a pas été ajouté : ${why}.` });
+    } finally {
+      useFiles.setState((s) => ({ adding: s.adding - 1 }));
+    }
+  }
+  return ids;
+}
+
+/** A small picture for canvas cards and lists. Extra: without it, the icon stays. */
+async function addThumb(file: Blob, name: string, hash: string): Promise<void> {
+  // Drawing a model takes the page for a moment: let its panel open first.
+  await new Promise((r) => setTimeout(r, 400));
+  try {
+    const kind = fileKind(name, file.type);
+    if (kind === 'image') await putBlob(thumbKey(hash), await imageThumb(file, name));
+    else if (kind === 'model3d') {
+      const { modelThumb } = await import('../three/viewer');
+      await putBlob(thumbKey(hash), await modelThumb(file, name));
+    }
+  } catch (e) {
+    console.warn('No thumbnail for', name, e);
+  }
+}
+
+const THUMB = 480;
+async function imageThumb(file: Blob, name: string): Promise<Blob> {
+  const url = URL.createObjectURL(typed(file, name));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    // An SVG may have no size of its own.
+    const w = img.naturalWidth || THUMB;
+    const h = img.naturalHeight || THUMB;
+    const k = Math.min(1, THUMB / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * k));
+    canvas.height = Math.max(1, Math.round(h * k));
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('empty'))), 'image/webp', 0.82));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** The blob with the type its name calls for, whatever the sender claimed. */
+export function typed(blob: Blob, name: string, mime = blob.type): Blob {
+  const kind = fileKind(name, mime);
+  const type = /\.svg$/i.test(name) ? 'image/svg+xml' : kind === 'pdf' ? 'application/pdf' : kind === 'image' || kind === 'video' || kind === 'audio' ? mime : 'application/octet-stream';
+  return new Blob([blob], { type });
+}
+
+// ---------------------------------------------------------------------------
+// Sending
+
+type Row = ObjectRow & { id: string };
+const fileRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id IN ('type.file', 'type.model3d')");
+
+/** What this device alone has, and could send. */
+async function waiting(db: PowerSyncDatabase): Promise<Array<{ spaceId: Id; key: string; blob: Blob }>> {
+  const out: Array<{ spaceId: Id; key: string; blob: Blob }> = [];
+  for (const row of await fileRows(db)) {
+    const object = toObject(row);
+    const file = fileOf(object);
+    if (!file) continue;
+    for (const key of [thumbKey(file.hash), file.hash]) {
+      const record = await getBlob(key);
+      if (record && !record.online.includes(object.spaceId) && record.blob.size <= MAX_ONLINE_SIZE) out.push({ spaceId: object.spaceId, key, blob: record.blob });
+    }
+  }
+  return out;
+}
+
+/** Files that signing out now would lose. */
+export async function unsentFiles(db: PowerSyncDatabase): Promise<number> {
+  let n = 0;
+  for (const row of await fileRows(db)) {
+    const object = toObject(row);
+    const file = fileOf(object);
+    const record = file && (await getBlob(file.hash));
+    if (record && !record.online.includes(object.spaceId)) n++;
+  }
+  return n;
+}
+
+let sending: Promise<void> | null = null;
+let again = false;
+let retry: ReturnType<typeof setTimeout> | undefined;
+
+/** Sends what waits, one at a time. Failures wait for the network, or for the alvéole itself to reach the server. */
+export function sendFiles(db: PowerSyncDatabase): Promise<void> {
+  if (sending) {
+    again = true;
+    return sending;
+  }
+  sending = (async () => {
+    await Promise.resolve(); // so that `sending` is set before the end clears it
+    try {
+      if (useAccount.getState().mode !== 'account' || !navigator.onLine) return;
+      for (const { spaceId, key, blob } of await waiting(db)) {
+        await online.put(storagePath(spaceId, key), blob);
+        await markOnline(key, spaceId);
+        useFiles.setState({ noStorage: false });
+      }
+      await trimBlobs();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (/bucket not found/i.test(message)) useFiles.setState({ noStorage: true });
+      clearTimeout(retry);
+      retry = setTimeout(() => void sendFiles(db), 60_000);
+    } finally {
+      sending = null;
+      if (again) {
+        again = false;
+        void sendFiles(db);
+      }
+    }
+  })();
+  return sending;
+}
+
+/** Sends on start, once signed in, and when the network comes back. */
+export function useFileSender(db: PowerSyncDatabase) {
+  const mode = useAccount((s) => s.mode);
+  useEffect(() => {
+    const send = () => void sendFiles(db);
+    send();
+    window.addEventListener('online', send);
+    return () => window.removeEventListener('online', send);
+  }, [db, mode]);
+}
+
+// ---------------------------------------------------------------------------
+// Reading
+
+const fetching = new Map<string, Promise<Blob>>();
+/** Not online either, as far as this visit knows: thumbnails are not asked for again and again. */
+const absent = new Set<string>();
+
+export async function loadBlob(spaceId: Id, key: string): Promise<Blob> {
+  const here = await getBlob(key);
+  if (here) return here.blob;
+  if (useAccount.getState().mode !== 'account') throw new Error('Ce fichier n’est pas sur cet appareil.');
+  if (!navigator.onLine) throw new Error('Ce fichier n’est pas encore sur cet appareil : il s’ouvrira avec le réseau.');
+  const path = storagePath(spaceId, key);
+  let work = fetching.get(path);
+  if (!work) {
+    work = online
+      .get(path)
+      .then(async (blob) => {
+        // Reading must not fail because the device is full: only keeping it does.
+        await putBlob(key, blob, [spaceId]).catch(() => undefined);
+        void trimBlobs();
+        return blob;
+      })
+      .finally(() => fetching.delete(path));
+    fetching.set(path, work);
+  }
+  return work.catch(() => {
+    throw new Error('Ce fichier n’est pas en ligne : il attend sans doute sur l’appareil qui l’a ajouté.');
+  });
+}
+
+export interface LoadedFile {
+  blob: Blob | null;
+  error: string | null;
+}
+
+/** A file's bytes, from here or from online. Loads again when it arrives. */
+export function useBlob(spaceId: Id, key: string | null, { quiet = false } = {}): LoadedFile {
+  const [state, setState] = useState<LoadedFile>({ blob: null, error: null });
+  useEffect(() => {
+    setState({ blob: null, error: null });
+    if (!key) return;
+    let alive = true;
+    const load = () => {
+      if (quiet && absent.has(key)) return;
+      loadBlob(spaceId, key).then(
+        // One key, one content: what is shown already never needs replacing.
+        (blob) => alive && setState((s) => (s.blob ? s : { blob, error: null })),
+        (e: unknown) => {
+          if (quiet && navigator.onLine) absent.add(key);
+          if (alive) setState((s) => (s.blob ? s : { blob: null, error: e instanceof Error ? e.message : String(e) }));
+        },
+      );
+    };
+    load();
+    const off = onBlobChange((k) => {
+      if (k !== key) return;
+      absent.delete(key);
+      if (alive) load();
+    });
+    window.addEventListener('online', load);
+    return () => {
+      alive = false;
+      off();
+      window.removeEventListener('online', load);
+    };
+  }, [spaceId, key, quiet]);
+  return state;
+}
+
+/** An address for a blob, given back to the browser when no longer shown. */
+export function useBlobUrl(blob: Blob | null): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blob) return setUrl(null);
+    const made = URL.createObjectURL(blob);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [blob]);
+  return url;
+}
+
+/** Whether a file is online for its alvéole. null: not on this device, so it came from there. */
+export function useFileOnline(spaceId: Id, hash: string): boolean | null {
+  const [state, setState] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const read = () => void getBlob(hash).then((r) => alive && setState(r ? r.online.includes(spaceId) : null));
+    read();
+    const off = onBlobChange((k) => (k === hash || k === '*') && read());
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [spaceId, hash]);
+  return state;
+}

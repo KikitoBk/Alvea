@@ -15,6 +15,12 @@ await db.exec(`
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated;
   create table public.relations_placeholder_for_pub (id int);
+  create schema storage;
+  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, unique (bucket_id, name));
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to anon, authenticated;
+  grant select, insert, update, delete on storage.objects to anon, authenticated;
   create publication powersync for table public.relations_placeholder_for_pub;
 `);
 const sql = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -90,6 +96,14 @@ await expectDenied('B cannot invite C directly', B, `insert into space_members (
 await expectDenied('B cannot write history as A', B, `insert into activity (id, space_id, object_id, user_id, action) values ('a2', 's1', 'o1', '${A}', 'update')`);
 await expectDenied('B cannot rewrite history', B, `update activity set action = 'x' where id = 'a1' returning id`);
 await expectDenied('C sees nothing', C, `select (select count(*) from spaces) + (select count(*) from objects) + (select count(*) from profiles) as n`, (r) => Number(r.rows[0].n) === 0);
+const file = `s1/${'a'.repeat(64)}`;
+await expectOk('A adds a file to the alvéole', A, `insert into storage.objects (bucket_id, name) values ('files', '${file}')`);
+await expectOk('B, a member, reads it', B, `select * from storage.objects`, (r) => r.rows.length === 1);
+await expectDenied('C, a stranger, does not', C, `select * from storage.objects`, (r) => r.rows.length === 0);
+await expectDenied('C cannot add a file there', C, `insert into storage.objects (bucket_id, name) values ('files', 's1/x')`);
+await expectDenied('a visitor sees no file', null, `select * from storage.objects`, (r) => r.rows.length === 0);
+await expectDenied('nobody rewrites a file', B, `update storage.objects set name = 's1/y' returning id`, (r) => r.rows.length === 0);
+await expectDenied('B cannot use another bucket', B, `insert into storage.objects (bucket_id, name) values ('autre', 's1/x')`);
 await expectOk('A revokes the invite', A, `delete from space_invites where id = 'code-123' returning id`, (r) => r.rows.length === 1);
 await expectDenied('C cannot join with the revoked code', C, `select accept_invite('code-123')`);
 await expectOk('B leaves', B, `delete from space_members where space_id = 's1' and user_id = '${B}' returning id`, (r) => r.rows.length === 1);

@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Check, Cloud, Download, FileText, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
+import { Check, Cloud, Download, FileText, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
@@ -7,6 +7,7 @@ import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { THEMES, useUi } from '../state/ui';
 import { usePwa } from '../pwa';
 import { useAccount } from '../data/account';
+import { clearBlobs } from '../data/blobs';
 import { Hexagon, Kbd, TypeIcon } from './ui';
 
 /** Lowercase and strip accents: "reinit" finds "Réinitialiser". */
@@ -31,11 +32,13 @@ export function CommandPalette({
   types,
   onCreateTask,
   onCreateDocument,
+  onAddFiles,
 }: {
   spaces: Space[];
   types: TypeIndex;
   onCreateTask: () => void;
   onCreateDocument: () => void;
+  onAddFiles: () => void;
 }) {
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPaletteOpen);
@@ -100,6 +103,9 @@ export function CommandPalette({
           <Item value="action nouveau document page créer écrire" onSelect={() => run(onCreateDocument)}>
             <FileText size={14} className="text-ink-muted" /> Nouveau document
           </Item>
+          <Item value="action ajouter fichiers importer image pdf modèle 3d stl glb" onSelect={() => run(onAddFiles)}>
+            <Paperclip size={14} className="text-ink-muted" /> Ajouter des fichiers
+          </Item>
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil
           </Item>
@@ -140,6 +146,7 @@ export function CommandPalette({
                     : 'Effacer toutes les données de cet appareil et recréer les données de démonstration ?';
                 if (!window.confirm(question)) return;
                 await db.disconnectAndClear();
+                await clearBlobs();
                 localStorage.removeItem('alvea.ui');
                 window.location.reload();
               })

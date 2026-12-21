@@ -305,6 +305,34 @@ drop policy if exists "relation types public read" on public.relation_types;
 create policy "relation types public read" on public.relation_types for select to anon using (true);
 
 -- ---------------------------------------------------------------------------
+-- Files (decision 0016)
+-- A private bucket. A file is at <alvéole>/<sha-256 of its content>: only the
+-- alvéole's members may read, add or remove it. Never rewritten, so no update.
+-- The free plan takes files up to 50 MB.
+-- ---------------------------------------------------------------------------
+
+do $$
+begin
+  if to_regclass('storage.objects') is null then
+    return; -- not on Supabase (tests, another server)
+  end if;
+  insert into storage.buckets (id, name, public, file_size_limit)
+  values ('files', 'files', false, 52428800)
+  on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit;
+
+  drop policy if exists "alvea files read" on storage.objects;
+  drop policy if exists "alvea files add" on storage.objects;
+  drop policy if exists "alvea files remove" on storage.objects;
+  create policy "alvea files read" on storage.objects for select to authenticated
+    using (bucket_id = 'files' and public.is_member(split_part(name, '/', 1)));
+  create policy "alvea files add" on storage.objects for insert to authenticated
+    with check (bucket_id = 'files' and public.is_member(split_part(name, '/', 1)));
+  create policy "alvea files remove" on storage.objects for delete to authenticated
+    using (bucket_id = 'files' and public.is_member(split_part(name, '/', 1)));
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Replication for PowerSync
 -- PowerSync's "Set Up with Supabase" creates its own database user and a
 -- publication named "powersync". If it lists tables one by one, the block

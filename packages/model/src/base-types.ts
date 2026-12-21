@@ -38,6 +38,17 @@ const status = (options: SelectOption[] = workStatus): PropertyDef => ({
 
 const due: PropertyDef = { key: 'due', label: 'Échéance', kind: 'date' };
 const assignee: PropertyDef = { key: 'assignee', label: 'Assigné à', kind: 'text' };
+/**
+ * What an object holding a file says about it. The bytes are elsewhere
+ * (decision 0016), found by their hash: the same file twice is stored once.
+ */
+const fileProperties: PropertyDef[] = [
+  { key: 'format', label: 'Format', kind: 'text', source: 'file' },
+  { key: 'size', label: 'Taille', kind: 'number', source: 'file', unit: 'bytes' },
+  { key: 'mime', label: 'Type MIME', kind: 'text', source: 'file', hidden: true },
+  { key: 'hash', label: 'Empreinte', kind: 'text', source: 'file', hidden: true },
+];
+
 const tags: PropertyDef = { key: 'tags', label: 'Tags', kind: 'multiSelect', options: [] };
 
 type BaseTypeInput = Omit<ObjectType, 'id' | 'spaceId' | 'renderer'> &
@@ -215,7 +226,29 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'url', label: 'URL', kind: 'url', source: 'github' },
     ],
   }),
-  define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [] }),
+  // Written freely on a canvas: the first line is the title, the rest the body.
+  define({
+    key: 'note',
+    name: 'Note',
+    pluralName: 'Notes',
+    icon: 'sticky-note',
+    properties: [
+      { key: 'body', label: 'Texte', kind: 'text', multiline: true },
+      {
+        key: 'color',
+        label: 'Couleur',
+        kind: 'select',
+        options: [
+          { value: 'honey', label: 'Miel', tone: 'accent' },
+          { value: 'rose', label: 'Rose', tone: 'danger' },
+          { value: 'sage', label: 'Sauge', tone: 'success' },
+          { value: 'sky', label: 'Ciel', tone: 'info' },
+          { value: 'wax', label: 'Cire', tone: 'neutral' },
+        ],
+      },
+    ],
+  }),
+  define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [...fileProperties, tags] }),
   define({ key: 'asset', name: 'Asset', pluralName: 'Assets', icon: 'image', properties: [tags] }),
   define({ key: 'collection', name: 'Collection', pluralName: 'Collections', icon: 'library', properties: [] }),
   define({
@@ -254,7 +287,19 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     pluralName: 'Modèles 3D',
     icon: 'box',
     renderer: 'model3d',
-    properties: [tags],
+    properties: [
+      ...fileProperties,
+      {
+        key: 'up',
+        label: 'Axe vertical',
+        kind: 'select',
+        options: [
+          { value: 'y', label: 'Y' },
+          { value: 'z', label: 'Z' },
+        ],
+      },
+      tags,
+    ],
   }),
 ];
 

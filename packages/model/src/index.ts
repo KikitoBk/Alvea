@@ -15,3 +15,5 @@ export function newId(): string {
 }
 export * from './github-details';
 export * from './github-access';
+export * from './notes';
+export * from './files';

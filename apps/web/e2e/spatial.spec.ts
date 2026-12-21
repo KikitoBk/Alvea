@@ -93,12 +93,10 @@ test('connecting two cards creates a relation, visible in the graph and the cont
   await expect(page.getByTestId('activity')).toContainText('Relation ajoutée');
 });
 
-test('double-clicking the canvas creates a task there', async ({ page }) => {
+test('the canvas toolbar creates a task in the middle of the view', async ({ page }) => {
   await openView(page, 'Alvéa', 'Canvas');
   await expect(page.getByTestId('canvas-card')).toHaveCount(21);
-  const pane = page.locator('.react-flow__pane');
-  const box = (await pane.boundingBox())!;
-  await page.mouse.dblclick(box.x + 40, box.y + box.height - 60);
+  await page.getByRole('toolbar', { name: 'Ajouter au canvas' }).getByRole('button', { name: 'Tâche' }).click();
   await expect(page.getByTestId('canvas-card')).toHaveCount(22);
   await expect(page.getByTestId('context-panel')).toContainText('Tâche');
 });

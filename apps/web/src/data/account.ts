@@ -3,6 +3,7 @@ import type { Authenticator, MutationUploader, PowerSyncDatabase } from '@powers
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { AppSchema } from './schema';
+import { clearBlobs } from './blobs';
 import { setGithubToken } from './github';
 import { ensureAccountBasics, refreshBuiltins, seedIfEmpty } from './seed';
 import { LOCAL_USER_ID, setCurrentUserId } from './user';
@@ -32,7 +33,7 @@ export const accountsEnabled = Boolean(config.supabaseUrl && config.supabaseKey 
 
 /** The Supabase client is loaded on first use: signed out, the app never downloads it. */
 let client: Promise<SupabaseClient> | null = null;
-function supabase(): Promise<SupabaseClient> {
+export function supabase(): Promise<SupabaseClient> {
   if (!accountsEnabled) return Promise.reject(new Error('Comptes non configurés'));
   client ??= import('@supabase/supabase-js').then(({ createClient }) =>
     createClient(config.supabaseUrl!, config.supabaseKey!, {
@@ -280,6 +281,7 @@ export async function adoptDevice(db: PowerSyncDatabase, userId: string, keep: b
   // Clearing also drops the upload queue of the signed-out period: rows are
   // written again below, as the account, in one transaction.
   await db.disconnectAndClear();
+  if (!keep) await clearBlobs();
   setCurrentUserId(userId);
   if (rows) await writeAll(db, adoptRows(rows, LOCAL_USER_ID, userId));
   await refreshBuiltins(db);
@@ -300,6 +302,7 @@ export async function signOut(db: PowerSyncDatabase): Promise<void> {
   setBoundAccount(null);
   setCurrentUserId(LOCAL_USER_ID);
   await db.disconnectAndClear();
+  await clearBlobs();
   try {
     await (await supabase()).auth.signOut({ scope: 'local' });
   } catch {

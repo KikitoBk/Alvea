@@ -1,6 +1,7 @@
 import { baseRelationTypeId, type Id } from '@alvea/model';
 import { ArrowLeft } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FilePreview } from '../components/Files';
 import { TypeIcon } from '../components/ui';
 import { useDb, useObject, useObjectIndex, useObjectTypes, useRelationsOf, useSpaces } from '../data/hooks';
 import { createObject, patchObject, savePage } from '../data/repo';
@@ -92,7 +93,10 @@ export function PageView({ id }: { id: Id }) {
   const type = types.byId.get(object.typeId);
 
   return (
-    <article className="mx-auto flex h-full max-w-[820px] flex-col overflow-y-auto px-2 pb-24" data-testid="page-view">
+    <article
+      data-drop-object={object.id}
+      data-drop-space={object.spaceId}
+      className="mx-auto flex h-full max-w-[820px] flex-col [&>*]:shrink-0 overflow-y-auto px-2 pb-24" data-testid="page-view">
       <div className="mb-3 flex items-center gap-3 pt-2">
         <button
           type="button"
@@ -112,6 +116,8 @@ export function PageView({ id }: { id: Id }) {
         value={object.title}
         onSave={(title) => void patchObject(db, object.id, { title }, type)}
       />
+
+      <FilePreview object={object} large />
 
       <MentionContext.Provider value={mentionContext}>
         <Suspense fallback={<p className="px-[54px] py-4 text-ink-faint">Ouverture de l'éditeur…</p>}>

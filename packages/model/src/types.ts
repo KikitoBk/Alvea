@@ -72,7 +72,13 @@ export interface PropertyDef {
    * read-only in the app, rewritten by each import. Kept in properties so
    * views can filter, sort and group on it like on anything else.
    */
-  source?: 'github';
+  source?: 'github' | 'file';
+  /** Text on several lines. */
+  multiline?: boolean;
+  /** A number of bytes, shown as "2,4 Mo". */
+  unit?: 'bytes';
+  /** Kept for the app itself: never a column, a filter or a line in the panel. */
+  hidden?: boolean;
 }
 
 /** Which specialised editor opens the object. */

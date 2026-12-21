@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { BASE_OBJECT_TYPES, convertObject, describeFile, extensionOf, fileKind, fileOf, formatBytes, joinNote, splitNote, viewFields, type AlvObject } from './index';
+
+const HASH = 'a'.repeat(64);
+
+describe('notes', () => {
+  it('keeps one text as a title and a body, and gives it back', () => {
+    expect(splitNote('Idée\n\nDes lignes\n- et des points\n')).toEqual({ title: 'Idée', body: 'Des lignes\n- et des points' });
+    expect(splitNote('  Seule  ')).toEqual({ title: 'Seule', body: null });
+    expect(splitNote('')).toEqual({ title: '', body: null });
+    const text = 'Un\ndeux\n\ntrois';
+    const { title, body } = splitNote(text);
+    expect(joinNote(title, body)).toBe(text);
+  });
+
+  it('becomes a task: its body turns into the page, its colour goes', () => {
+    const task = BASE_OBJECT_TYPES.find((t) => t.key === 'task')!;
+    const note = { title: 'Idée', properties: { body: 'Voir\n- ceci', color: 'rose' }, content: null } as unknown as AlvObject;
+    expect(convertObject(note, task)).toEqual({
+      properties: {},
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Voir', styles: {} }] },
+        { type: 'bulletListItem', content: [{ type: 'text', text: 'ceci', styles: {} }] },
+      ],
+    });
+    // A page already written is never replaced.
+    expect(convertObject({ ...note, content: ['déjà'] }, task).content).toEqual(['déjà']);
+  });
+});
+
+describe('files', () => {
+  it('knows what a file is, by its name first', () => {
+    expect(extensionOf('piece.v2.STL')).toBe('stl');
+    expect(extensionOf('.gitignore')).toBe('');
+    expect(fileKind('piece.stl')).toBe('model3d');
+    expect(fileKind('scene.gltf', 'model/gltf+json')).toBe('model3d');
+    expect(fileKind('player.gd', 'application/octet-stream')).toBe('text');
+    expect(fileKind('photo', 'image/heic')).toBe('image');
+    expect(fileKind('plan.pdf')).toBe('pdf');
+    expect(fileKind('film.mp4', 'video/mp4')).toBe('video');
+    expect(fileKind('archive.zip', 'application/zip')).toBe('other');
+  });
+
+  it('describes a file as an object, and reads it back after a rename', () => {
+    const made = describeFile({ name: 'Cryptex.stl', type: '', size: 2_400_000 }, HASH);
+    expect(made).toEqual({ typeKey: 'model3d', title: 'Cryptex.stl', properties: { format: 'STL', size: 2_400_000, hash: HASH, up: 'z' } });
+    expect(fileOf({ title: 'Anneau du cryptex', properties: made.properties })).toMatchObject({ kind: 'model3d', format: 'stl', name: 'Anneau du cryptex.stl' });
+    expect(fileOf({ title: 'x', properties: {} })).toBeNull();
+    // Never a path or anything else in place of a hash.
+    expect(fileOf({ title: 'x', properties: { hash: '../autre/secret' } })).toBeNull();
+  });
+
+  it('writes sizes in French', () => {
+    expect(formatBytes(820)).toBe('820 o');
+    expect(formatBytes(2_400_000).replace(/\s/g, ' ')).toBe('2,4 Mo');
+    expect(formatBytes(123_456_789).replace(/\s/g, ' ')).toBe('123 Mo');
+  });
+
+  it('keeps its inner workings out of filters and columns', () => {
+    const keys = viewFields(BASE_OBJECT_TYPES.filter((t) => t.key === 'model3d')).map((f) => f.key);
+    expect(keys).toEqual(['title', 'format', 'size', 'up', 'tags']);
+  });
+});

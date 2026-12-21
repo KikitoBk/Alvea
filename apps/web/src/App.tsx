@@ -8,12 +8,14 @@ import { CommandPalette } from './components/CommandPalette';
 import { SpaceDialog, useInviteFromLink } from './components/Spaces';
 import { useGitHubAutoRefresh, useGitHubSender } from './components/GitHub';
 import { useShareMyGitHub } from './components/GitHubAccess';
+import { FileDrop, pickFiles, useAddFiles } from './components/Files';
 import { useGitHubReturn } from './components/GitHubProjects';
 import { ContextPanel } from './components/ContextPanel';
 import { CombDock } from './components/CombDock';
 import { LiquidLens } from './components/LiquidLens';
 import { Hexagon } from './components/ui';
 import { openDatabase } from './data/db';
+import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
 import { createObject } from './data/repo';
 import { PageView } from './pages/PageView';
@@ -99,6 +101,8 @@ function Workspace() {
   useGitHubSender();
   useGitHubReturn();
   useShareMyGitHub();
+  useFileSender(db);
+  const addFiles = useAddFiles();
   const views = useViews(currentSpaceId);
   const objects = useObjects(currentSpaceId);
   const requestedView = viewBySpace[spaceKey(currentSpaceId)];
@@ -107,13 +111,14 @@ function Workspace() {
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
 
   /** New objects go to the current space; from Home, to the first group space. */
+  const target = space ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
   const create = async (properties: PropertyValues = {}, typeKey?: string) => {
-    const target = space ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
     // Views over every type (canvas, graph) create tasks; typed views create their type.
     const type = typeKey ? types.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
     if (!target || !type) return undefined;
     const id = await createObject(db, { spaceId: target.id, type, title: '', properties });
-    select(id);
+    // A note is written where it is.
+    if (typeKey !== 'note') select(id);
     return id;
   };
 
@@ -151,7 +156,7 @@ function Workspace() {
             view.renderer === 'kanban' ? (
               <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
             ) : view.renderer === 'canvas' ? (
-              <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
+              <CanvasView key={view.id} {...viewProps} spaceId={target?.id ?? null} onCreate={(props, typeKey) => create(props, typeKey ?? 'task')} />
             ) : view.renderer === 'graph' ? (
               <GraphView key={view.id} {...viewProps} />
             ) : view.renderer === 'list' ? (
@@ -222,6 +227,11 @@ function Workspace() {
           const id = await create({}, 'document');
           if (id) openPage(id);
         }}
+        onAddFiles={() =>
+          pickFiles((files) => {
+            if (target) void addFiles(files, { spaceId: target.id }).then((ids) => ids.length === 1 && select(ids[0]!));
+          })
+        }
       />
       {/* A view just created is opened before it is read back: wait for it, so settings never edit the previous one. */}
       {settingsOpen && view && !viewPending && (
@@ -230,6 +240,7 @@ function Workspace() {
         </Suspense>
       )}
       <AccountDialog />
+      <FileDrop spaceId={target?.id ?? null} />
       <InstallDialog />
       <PwaToasts />
       <SpaceDialog />

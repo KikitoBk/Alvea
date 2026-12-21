@@ -80,7 +80,8 @@ export const useUi = create<UiState>((set) => ({
   goToSpace: (spaceId) => set({ spaceId, pageId: null }),
   openView: (spaceId, viewId) =>
     set((s) => ({ spaceId, pageId: null, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } })),
-  openPage: (pageId) => set(pageId ? { pageId, selectedId: pageId } : { pageId: null }),
+  // On a phone the panel would cover the page it goes with.
+  openPage: (pageId) => set(pageId ? { pageId, selectedId: window.matchMedia('(max-width: 767px)').matches ? null : pageId } : { pageId: null }),
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setSpaceDialog: (spaceDialog) => set({ spaceDialog }),

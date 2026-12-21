@@ -70,6 +70,7 @@ export function PropertyEditor({
         />
       );
     default:
+      if (def.multiline) return <TextArea label={def.label} value={typeof value === 'string' ? value : ''} onCommit={(text) => onChange(text || null)} />;
       return (
         <TextInput
           label={def.label}
@@ -118,6 +119,28 @@ export function TextInput({
         }
       }}
       className={`h-7 w-full min-w-0 rounded-lg bg-transparent px-1.5 transition-colors placeholder:text-ink-faint hover:bg-ink/[0.06] focus:bg-ink/[0.08] focus:ring-1 focus:ring-amber/30 focus:outline-none ${className}`}
+    />
+  );
+}
+
+/** Several lines: Enter goes to the next one, leaving the field saves. */
+function TextArea({ value, onCommit, label }: { value: string; onCommit: (value: string) => void; label: string }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <textarea
+      rows={1}
+      aria-label={label}
+      value={draft}
+      placeholder="—"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => draft !== value && onCommit(draft)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        setDraft(value);
+        e.currentTarget.blur();
+      }}
+      className="field-sizing-content block max-h-60 w-full min-w-0 resize-none rounded-lg bg-transparent px-1.5 py-1 transition-colors placeholder:text-ink-faint hover:bg-ink/[0.06] focus:bg-ink/[0.08] focus:ring-1 focus:ring-amber/30 focus:outline-none"
     />
   );
 }

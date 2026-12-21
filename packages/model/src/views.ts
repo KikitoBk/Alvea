@@ -29,7 +29,7 @@ export function viewFields(types: readonly ObjectType[]): ViewField[] {
   const seen = new Set(['title']);
   for (const t of types)
     for (const d of t.properties)
-      if (!seen.has(d.key)) {
+      if (!d.hidden && !seen.has(d.key)) {
         seen.add(d.key);
         fields.push({ key: d.key, label: d.label, kind: d.kind, options: d.options });
       }

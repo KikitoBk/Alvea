@@ -35,8 +35,9 @@ import {
   type Space,
   type ViewDef,
 } from '@alvea/model';
-import { CalendarDays } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, Paperclip, SquareCheck, StickyNote } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FileThumb, pickFiles, useAddFiles } from '../../components/Files';
 import { Badge, TypeIcon } from '../../components/ui';
 import { useAllRelations, useDb, useRelationTypes, useViewLayouts, type TypeIndex } from '../../data/hooks';
 import { createRelation, deleteRelation, setViewLayouts } from '../../data/repo';
@@ -44,6 +45,7 @@ import { useUi } from '../../state/ui';
 import { useViewObjects } from '../viewModel';
 import { cardLayout } from '../graph/forces';
 import { stagePadding, UNDER_BAR } from '../stage';
+import { NOTE_HEIGHT, NOTE_WIDTH, NoteCard, useNotes, type NoteNode } from './NoteCard';
 
 interface CardData extends Record<string, unknown> {
   object: AlvObject;
@@ -51,6 +53,7 @@ interface CardData extends Record<string, unknown> {
   spaceName: string | null;
 }
 type CardNode = Node<CardData, 'card'>;
+type CanvasNode = CardNode | NoteNode;
 type RelationEdge = Edge<{ label: string; focused: boolean; dimmed: boolean }, 'relation'>;
 
 const CARD_WIDTH = 248;
@@ -63,8 +66,10 @@ export interface CanvasViewProps {
   types: TypeIndex;
   spaces: Map<string, Space>;
   showSpace: boolean;
-  /** Creates an object in the current space and returns its id. */
-  onCreate: (properties?: PropertyValues) => Promise<Id | undefined>;
+  /** Creates an object in the current space and returns its id. A note stays closed: it is written in place. */
+  onCreate: (properties?: PropertyValues, typeKey?: 'task' | 'note') => Promise<Id | undefined>;
+  /** Where added files go. */
+  spaceId: Id | null;
 }
 
 export function CanvasView(props: CanvasViewProps) {
@@ -75,7 +80,8 @@ export function CanvasView(props: CanvasViewProps) {
   );
 }
 
-function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: CanvasViewProps) {
+function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceId }: CanvasViewProps) {
+  const addFiles = useAddFiles();
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
   const layouts = useViewLayouts<CanvasLayout>(view.id);
@@ -85,9 +91,9 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
   const positions = useMemo(() => autoPlace(rows, layouts ?? new Map()), [rows, layouts]);
   const select = useUi((s) => s.select);
   const selectedId = useUi((s) => s.selectedId);
-  const { screenToFlowPosition, fitView, getNodes } = useReactFlow<CardNode, RelationEdge>();
+  const { screenToFlowPosition, fitView, getNodes } = useReactFlow<CanvasNode, RelationEdge>();
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<CardNode>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   /** True once every card has a saved position and the view has been fitted. */
   const [ready, setReady] = useState(false);
   const hasLayouts = layouts !== null && layouts.size > 0;
@@ -118,23 +124,57 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
     ).then(() => setTimeout(() => void fitView({ padding: stagePadding(), duration: 500, maxZoom: 1 }), 50));
   }, [layouts, rows, graph.edges, db, view.id, fitView]);
 
+  // Read by callbacks that outlive a render.
+  const saved = useRef(positions);
+  saved.current = positions;
+  /** Saves a place without losing the size a note was given. */
+  const place = useCallback(
+    (moved: Array<{ id: Id; x: number; y: number; w?: number; h?: number }>) =>
+      setViewLayouts(
+        db,
+        view.id,
+        moved.map(({ id, x, y, w, h }) => {
+          const before = saved.current.get(id);
+          const width = w ?? before?.w;
+          const height = h ?? before?.h;
+          return { objectId: id, layout: { x: Math.round(x), y: Math.round(y), ...(width && height ? { w: Math.round(width), h: Math.round(height) } : {}) } };
+        }),
+      ),
+    [db, view.id],
+  );
+
   // Database → nodes. A node being dragged keeps its live position.
   useEffect(() => {
     setNodes((previous) => {
       const before = new Map(previous.map((n) => [n.id, n]));
       return rows.map((o) => {
         const old = before.get(o.id);
+        const type = types.byId.get(o.typeId);
+        const spaceName = showSpace ? (spaces.get(o.spaceId)?.name ?? null) : null;
+        if (type?.key === 'note') {
+          const at = positions.get(o.id) ?? { x: 0, y: 0 };
+          return {
+            id: o.id,
+            type: 'note',
+            position: old?.dragging ? old.position : { x: at.x, y: at.y },
+            width: at.w ?? NOTE_WIDTH,
+            height: at.h ?? NOTE_HEIGHT,
+            selected: old?.selected ?? false,
+            deletable: false,
+            data: { object: o, type, spaceName, onResized: (id, box) => void place([{ id, ...box }]) },
+          } satisfies NoteNode;
+        }
         return {
           id: o.id,
           type: 'card',
           position: old?.dragging ? old.position : (positions.get(o.id) ?? { x: 0, y: 0 }),
           selected: old?.selected ?? false,
           deletable: false, // objects are trashed from the context panel, never by a stray key
-          data: { object: o, type: types.byId.get(o.typeId), spaceName: showSpace ? (spaces.get(o.spaceId)?.name ?? null) : null },
+          data: { object: o, type, spaceName },
         } satisfies CardNode;
       });
     });
-  }, [rows, positions, types, spaces, showSpace, setNodes]);
+  }, [rows, positions, types, spaces, showSpace, setNodes, place]);
 
   const edges: RelationEdge[] = useMemo(
     () =>
@@ -181,10 +221,29 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
     askRelation(fromSource ? state.fromNode.id : other, fromSource ? other : state.fromNode.id, point.clientX, point.clientY);
   };
 
-  const createAt = async (clientX: number, clientY: number) => {
+  const writeAt = async (clientX: number, clientY: number) => {
+    const at = screenToFlowPosition({ x: clientX, y: clientY });
+    const id = await onCreate({ color: useNotes.getState().color }, 'note');
+    if (!id) return;
+    useNotes.setState({ editing: id });
+    await place([{ id, x: at.x - NOTE_WIDTH / 2, y: at.y - 24 }]);
+  };
+  const createTaskAt = async (clientX: number, clientY: number) => {
     const at = screenToFlowPosition({ x: clientX, y: clientY });
     const id = await onCreate();
-    if (id) await setViewLayouts(db, view.id, [{ objectId: id, layout: { x: at.x - CARD_WIDTH / 2, y: at.y - 30 } }]);
+    if (id) await place([{ id, x: at.x - CARD_WIDTH / 2, y: at.y - 30 }]);
+  };
+  const addFilesAt = async (files: File[], clientX: number, clientY: number) => {
+    if (!spaceId || files.length === 0) return;
+    const at = screenToFlowPosition({ x: clientX, y: clientY });
+    const ids = await addFiles(files, { spaceId });
+    await place(ids.map((id, i) => ({ id, x: at.x - CARD_WIDTH / 2 + (i % 4) * (CARD_WIDTH + 24), y: at.y - 60 + Math.floor(i / 4) * 240 })));
+  };
+  /** The middle of what is visible: under the bar, beside an open panel. */
+  const middle = (): [number, number] => {
+    const box = wrapper.current!.getBoundingClientRect();
+    const panel = selectedId !== null && box.width > 1000 ? 420 : 0;
+    return [box.left + (box.width - panel) / 2, box.top + box.height / 2 - 40];
   };
 
   return (
@@ -195,10 +254,18 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
       data-ready={ready}
       onPointerMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
       onDoubleClick={(e) => {
-        if ((e.target as HTMLElement).classList.contains('react-flow__pane')) void createAt(e.clientX, e.clientY);
+        if ((e.target as HTMLElement).classList.contains('react-flow__pane')) void writeAt(e.clientX, e.clientY);
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault(); // tells the app-wide drop that this one is taken
+        void addFilesAt([...e.dataTransfer.files], e.clientX, e.clientY);
       }}
     >
-      <ReactFlow<CardNode, RelationEdge>
+      <ReactFlow<CanvasNode, RelationEdge>
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
@@ -213,23 +280,27 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
         onConnect={onConnect}
         onConnectEnd={onConnectEnd}
         onEdgesDelete={(deleted) => deleted.forEach((e) => void deleteRelation(db, e.id))}
-        onNodeClick={(_, n) => select(n.id)}
+        // A note is worked on in place; its panel opens from its toolbar.
+        onNodeClick={(_, n) => n.type !== 'note' && select(n.id)}
         onNodeDragStop={(_, _node, dragged) =>
-          void setViewLayouts(
-            db,
-            view.id,
-            dragged.map((n) => ({ objectId: n.id, layout: { x: Math.round(n.position.x), y: Math.round(n.position.y) } })),
-          )
+          void place(dragged.map((n) => ({ id: n.id, x: n.position.x, y: n.position.y })))
         }
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
         <MiniMap pannable zoomable nodeColor={(n) => `var(--color-type-${(n.data as CardData).type?.key ?? 'file'})`} nodeBorderRadius={6} />
         <Controls showInteractive={false} />
         <Panel position="bottom-center">
-          <p className="glass-strong flex gap-4 rounded-xl px-3 py-2 text-[12px] text-ink-faint">
-            <span>Double-clic pour créer une tâche</span>
-            <span>Glisser d'une carte à l'autre pour les relier</span>
-          </p>
+          <div className="glass-strong canvas-tools select-none flex items-center gap-1 rounded-2xl p-1" role="toolbar" aria-label="Ajouter au canvas">
+            <Tool label="Note" title="Écrire une note, ou double-clic n’importe où" onClick={() => void writeAt(...middle())}>
+              <StickyNote size={16} />
+            </Tool>
+            <Tool label="Tâche" title="Créer une tâche" onClick={() => void createTaskAt(...middle())}>
+              <SquareCheck size={16} />
+            </Tool>
+            <Tool label="Fichier" title="Ajouter des fichiers, ou les déposer ici" onClick={() => pickFiles((files) => void addFilesAt(files, ...middle()))}>
+              <Paperclip size={16} />
+            </Tool>
+          </div>
         </Panel>
         <Panel position="top-right" style={UNDER_BAR}>
           <button
@@ -255,6 +326,14 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate }: Canv
         />
       )}
     </div>
+  );
+}
+
+function Tool({ label, title, onClick, children }: { label: string; title: string; onClick(): void; children: ReactNode }) {
+  return (
+    <button type="button" title={title} onClick={onClick} className="flex h-10 items-center gap-2 rounded-xl px-3.5 font-medium text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink">
+      {children} {label}
+    </button>
   );
 }
 
@@ -331,6 +410,7 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
       />
       <Handle type="target" position={Position.Left} />
       <Handle type="source" position={Position.Right} />
+      <FileThumb object={object} className="h-[150px] w-full rounded-t-2xl bg-well" />
       <div className="px-4 pt-3 pb-3.5">
         <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] text-ink-faint">
           <span style={{ color }}>
@@ -428,5 +508,5 @@ function RelationEdgeView({ id, source, target, markerEnd, selected, data }: Edg
   );
 }
 
-const nodeTypes = { card: CardView };
+const nodeTypes = { card: CardView, note: NoteCard };
 const edgeTypes = { relation: RelationEdgeView };

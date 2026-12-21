@@ -43,6 +43,9 @@ export function buildGraph(objects: readonly AlvObject[], relations: readonly Re
 export interface CanvasLayout {
   x: number;
   y: number;
+  /** Size, for what can be resized (notes). */
+  w?: number;
+  h?: number;
 }
 
 export interface AutoPlaceOptions {

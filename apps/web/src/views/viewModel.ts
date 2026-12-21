@@ -23,7 +23,7 @@ export function defaultTypeFor(view: ViewDef, types: TypeIndex): ObjectType | un
  */
 export function propertyColumns(view: ViewDef, types: TypeIndex): PropertyDef[] {
   const defs = new Map<string, PropertyDef>();
-  for (const t of viewTypes(view, types)) for (const d of t.properties) if (!defs.has(d.key)) defs.set(d.key, d);
+  for (const t of viewTypes(view, types)) for (const d of t.properties) if (!d.hidden && !defs.has(d.key)) defs.set(d.key, d);
   const wanted = view.config.columns;
   if (wanted) return wanted.map((k) => defs.get(k)).filter((d): d is PropertyDef => !!d);
   return [...defs.values()];

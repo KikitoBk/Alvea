@@ -59,6 +59,19 @@ export function isEmptyValue(value: PropertyValue | undefined): boolean {
   return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 }
 
+/** "820 o", "2,4 Mo": sizes the way French speakers write them. */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  const units = ['o', 'ko', 'Mo', 'Go'];
+  let n = bytes;
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) {
+    n /= 1000;
+    i++;
+  }
+  return `${n.toLocaleString('fr-FR', { maximumFractionDigits: i === 0 || n >= 100 ? 0 : 1 })} ${units[i]}`;
+}
+
 /** Human-readable value, used by search and plain-text renderers. */
 export function formatPropertyValue(def: PropertyDef, value: PropertyValue | undefined): string {
   if (isEmptyValue(value)) return '';
@@ -73,6 +86,8 @@ export function formatPropertyValue(def: PropertyDef, value: PropertyValue | und
       return value ? 'Oui' : 'Non';
     case 'rating':
       return `${value}/${def.max ?? 5}`;
+    case 'number':
+      return def.unit === 'bytes' ? formatBytes(Number(value)) : String(value);
     default:
       return String(value);
   }

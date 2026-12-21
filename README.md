@@ -12,12 +12,15 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - pages : un éditeur par blocs pour chaque objet ; « @ » cite un objet et crée la relation, visible dans le graphe ;
 - vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
 - alvéoles : création, réglages, membres ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
+- **notes libres** sur le canvas : double-cliquer pour écrire, cinq couleurs, taille au choix, « En faire une tâche » ;
+- **fichiers** : déposés n'importe où dans l'app, gardés hors ligne puis synchronisés, joints à n'importe quel objet, avec aperçu (images, PDF, sons, vidéos, texte) ;
+- **modèles 3D** (GLB, STL, 3MF, OBJ, PLY, FBX, DAE) : visionneuse avec dimensions, vignettes sur le canvas ;
 - GitHub : relier un dépôt à une alvéole y importe ses issues et pull requests comme objets, reliés au dépôt et aux issues qu'elles ferment, mis à jour à l'ouverture de l'alvéole. Depuis le panneau d'un objet, on les ferme, les rouvre, les commente, les renomme, on choisit leurs étiquettes et les personnes assignées, ou on crée une issue à partir d'une tâche ; les commits sont reliés à leur issue et à leur pull request, et depuis une issue on crée sa branche puis on ouvre la pull request. Hors ligne, les changements attendent le réseau. On relit et on fusionne les pull requests, on ajoute ou on crée un dépôt sans passer par GitHub. On invite sur le dépôt les membres de l'alvéole, et on accepte une invitation, au même endroit. La connexion se fait une fois (« Se connecter avec GitHub ») ou avec un jeton, gardé sur l'appareil ;
 - comptes et synchronisation (Supabase + PowerSync, offres gratuites) : à la première connexion, on choisit de garder ou non les alvéoles de l'appareil ; l'icône nuage indique l'état de la synchro ;
 - navigation par alvéoles et Accueil (vue sur toutes les alvéoles) ;
 - vues Table et Kanban sur les mêmes objets, glisser-déposer dans le Kanban ;
 - **vue Graphe** : tous les objets et leurs relations, regroupés en alvéoles hexagonales (par espace ou par type) ; survoler un objet fait ressortir ses voisins et le nom des liens ;
-- **vue Canvas** : les objets en cartes, placés librement (positions enregistrées par vue), reliés par leurs relations ; tirer un lien d'une carte à une autre crée une vraie relation, double-cliquer crée une tâche ;
+- **vue Canvas** : les objets en cartes, placés librement (positions enregistrées par vue), reliés par leurs relations ; tirer un lien d'une carte à une autre crée une vraie relation, la barre du bas ajoute une note, une tâche ou un fichier ;
 - panneau de contexte : propriétés, relations (dans les deux sens), historique ;
 - palette Ctrl+K : recherche d'objets, d'alvéoles et d'actions (sans tenir compte des accents), dont « Réinitialiser les données de cet appareil ».
 
@@ -62,7 +65,7 @@ docs             décisions d'architecture, guide de mise en ligne
 
 ## Suite prévue
 
-1. Notes libres sur le canvas ; fichiers, 3D, collections.
+1. Collections (médias, listes personnelles).
 2. Penpot en v2, collaboration temps réel en v3.
 
 La spécification complète est tenue à jour dans un document séparé (« Alvéa — spécification v2 »).

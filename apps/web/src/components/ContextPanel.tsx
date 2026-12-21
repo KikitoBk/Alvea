@@ -5,6 +5,7 @@ import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRela
 import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
+import { AttachedFiles, FilePreview } from './Files';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
 import { Hexagon, SectionTitle, TypeIcon } from './ui';
@@ -17,6 +18,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   const selectedId = useUi((s) => s.selectedId);
   const select = useUi((s) => s.select);
   const object = useObject(selectedId);
+  const pageId = useUi((s) => s.pageId);
   const db = useDb();
   const spaces = useSpaces();
 
@@ -27,6 +29,8 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   return (
     <aside
       data-testid="context-panel"
+      data-drop-object={object.id}
+      data-drop-space={object.spaceId}
       className="liquid liquid-dense panel-slab on-ink fixed top-[88px] right-4 bottom-4 z-30 flex w-[404px] max-w-[calc(100vw-32px)] animate-slide-in flex-col overflow-hidden rounded-[30px] max-md:top-4 max-md:bottom-[100px]"
       aria-label="Contexte de l'objet"
     >
@@ -56,10 +60,11 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
 
       <div className="flex-1 overflow-y-auto">
         <TitleEditor key={object.id} object={object} type={type} />
+        {pageId !== object.id && <FilePreview object={object} />}
 
         <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
           {type?.properties.length === 0 && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
-          {type?.properties.map((def) => (
+          {type?.properties.filter((def) => !def.hidden).map((def) => (
             <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
               <span className="text-ink-faint">{def.label}</span>
               <PropertyEditor
@@ -74,6 +79,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
         <GitHubPanel object={object} types={types} />
         <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
         <PageSection object={object} />
+        <AttachedFiles key={`files-${object.id}`} object={object} />
         <RelationsSection object={object} types={types} />
         <ActivitySection objectId={object.id} type={type} />
       </div>
@@ -101,7 +107,7 @@ function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | u
     <textarea
       aria-label="Titre"
       readOnly={type?.key === 'commit'}
-      rows={3}
+      rows={2}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft !== object.title && patchObject(db, object.id, { title: draft }, type)}
@@ -112,7 +118,7 @@ function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | u
         }
       }}
       placeholder="Sans titre"
-      className="font-display w-full resize-none bg-transparent px-5 pt-3 pb-2 text-[28px] leading-[1.05] font-bold tracking-[-0.02em] placeholder:text-ink-faint focus:outline-none [font-stretch:85%]"
+      className="font-display field-sizing-content w-full resize-none bg-transparent px-5 pt-3 pb-4 text-[28px] leading-[1.05] font-bold tracking-[-0.02em] placeholder:text-ink-faint focus:outline-none [font-stretch:85%]"
     />
   );
 }
@@ -310,6 +316,7 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
   const parts = Object.entries(entry.diff).map(([field, [before, after]]) => {
     if (field === 'title') return 'Titre modifié';
     if (field === 'content') return 'Page modifiée';
+    if (field === 'type') return `Devient ${(type?.name ?? 'autre chose').toLocaleLowerCase('fr')}`;
     if (field === 'github.invited') return `${String(after)} invité(e) sur GitHub`;
     if (field === 'github.removed') return `${String(before)} retiré(e) du dépôt GitHub`;
     if (field === 'github.comment') {

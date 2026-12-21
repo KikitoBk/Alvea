@@ -92,6 +92,11 @@
   --zone-fill-opacity: 0.045;
   --zone-stroke-opacity: 0.4;
   --zone-dash: none;
+  --model-color: #e0a04a;
+  --model-grid: #a07a45;
+  --note-text: #fff3df;
+  --note-depth: 44%;
+  --note-edge: rgb(255 240 215 / 0.22);
 
   /* One hue per object type, for graph nodes and canvas accents.
      Plain variables: Tailwind drops @theme variables no utility uses. */
@@ -114,6 +119,7 @@
   --color-type-pull_request: #a3a6ff;
   --color-type-commit: #d3c4a8;
   --color-type-person: #f0a8a0;
+  --color-type-note: #ffcf70;
 }
 
 /* ---------------------------------------------------------------------------
@@ -575,6 +581,7 @@ html[data-lens] .liquid.liquid-dense {
     margin-right: 15px;
     margin-bottom: 96px;
   }
+  .canvas-tools { margin-bottom: 84px; }
   /* Pinch to zoom on a phone: the zoom buttons would sit on the dock. */
   .react-flow__controls,
   .react-flow__minimap {
@@ -636,6 +643,31 @@ html[data-lens] .liquid.liquid-dense {
 
 /* ---- Miel brut: the honey is the ground, ink is the only accent. -------- */
 
+/* Free notes on the canvas: tinted resin, one hue per colour, the depth set by the theme. */
+.note-card,
+.note-swatch { --note: #f5a93b; }
+:is(.note-card, .note-swatch)[data-color="rose"] { --note: #ef6f8c; }
+:is(.note-card, .note-swatch)[data-color="sage"] { --note: #6fbf73; }
+:is(.note-card, .note-swatch)[data-color="sky"] { --note: #5aa9ef; }
+:is(.note-card, .note-swatch)[data-color="wax"] { --note: #d8c3a0; }
+.note-swatch { background: var(--note); }
+.note-card {
+  color: var(--note-text);
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgb(255 255 255 / 0.14), transparent 60%),
+    color-mix(in oklab, var(--note) var(--note-depth), var(--note-base, #1d140c));
+  border: 1px solid var(--note-edge);
+  box-shadow: 0 14px 30px -18px rgb(0 0 0 / 0.6);
+}
+.note-card.is-picked { border-color: var(--note); box-shadow: 0 0 0 1.5px var(--note), 0 14px 30px -18px rgb(0 0 0 / 0.6); }
+.note-handle.react-flow__resize-control.handle {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--note);
+  border-radius: 4px;
+  background: var(--panel-bg);
+}
+
 /* Markdown read from GitHub (components/Markdown.tsx): quiet, sized for a panel. */
 .markdown { overflow-wrap: anywhere; }
 .markdown > * + * { margin-top: 0.6em; }
@@ -653,6 +685,12 @@ html[data-lens] .liquid.liquid-dense {
 .markdown hr { border-color: var(--color-line); }
 
 html[data-theme="miel"] {
+  --model-color: #c98a2e;
+  --model-grid: #7a5200;
+  --note-text: #2a1706;
+  --note-depth: 62%;
+  --note-edge: rgb(255 255 255 / 0.6);
+  --note-base: #fff6e4;
   --color-bg: #ffad1f;
   --color-surface: rgb(255 248 236 / 0.32);
   --color-surface-2: rgb(255 248 236 / 0.48);
@@ -695,6 +733,7 @@ html[data-theme="miel"] {
   --color-type-pull_request: #383d9c;
   --color-type-commit: #57492f;
   --color-type-person: #8c2f3c;
+  --color-type-note: #7a5200;
 
   --hex-lit-filter: drop-shadow(0 4px 6px rgb(90 30 0 / 0.35));
   --hex-accent-0: #3a1d07;
@@ -1005,6 +1044,7 @@ html[data-theme="miel"] .on-ink {
   --color-type-pull_request: #a3a6ff;
   --color-type-commit: #d3c4a8;
   --color-type-person: #f0a8a0;
+  --color-type-note: #ffcf70;
   --panel-bg: #1f0f04;
   --card-hover-border: #ffc94a;
   color: var(--color-ink);

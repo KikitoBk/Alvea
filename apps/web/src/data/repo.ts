@@ -18,6 +18,7 @@ import {
   type GitHubChange,
   type RepoRef,
   changedField,
+  convertObject,
   personObjectId,
   isGitHubCommitId,
   parseGitHubObjectId,
@@ -624,4 +625,22 @@ export async function setMemberGitHub(db: PowerSyncDatabase, spaceId: Id, userId
 /** Who was let in or out of a repository joins its history. */
 export async function logRepositoryAccess(db: PowerSyncDatabase, repositoryId: Id, what: 'invited' | 'removed', login: string): Promise<void> {
   await db.writeTransaction((tx) => logActivity(tx, repositoryId, 'update', { [`github.${what}`]: what === 'invited' ? [null, login] : [login, null] }, nowIso()));
+}
+
+/** Turns an object into another type: a note into a task. Same object, same links, same place. */
+export async function changeObjectType(db: PowerSyncDatabase, id: Id, to: ObjectType): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+    if (!row || row.type_id === to.id) return;
+    const { properties, content } = convertObject(toObject(row), to);
+    await tx.execute('UPDATE objects SET type_id = ?, properties = ?, content = ?, updated_at = ? WHERE id = ?', [
+      to.id,
+      JSON.stringify(properties),
+      content == null ? null : JSON.stringify(content),
+      at,
+      id,
+    ]);
+    await logActivity(tx, id, 'update', { type: [row.type_id, to.id] }, at);
+  });
 }
