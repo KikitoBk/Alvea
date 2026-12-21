@@ -2,7 +2,7 @@ import { QUIET_TYPE_KEYS, runQuery, type AlvObject, type ObjectType, type Proper
 import { useMemo } from 'react';
 import type { TypeIndex } from '../data/hooks';
 
-/** Types a view is about: its typeKeys, or every type but the quiet ones (commits) when it has none. */
+/** Types a view is about: its typeKeys, or every type but the quiet ones (commits, people) when it has none. */
 export function viewTypes(view: ViewDef, types: TypeIndex): ObjectType[] {
   const keys = view.query.typeKeys;
   if (!keys || keys.length === 0) return types.list.filter((t) => !QUIET_TYPE_KEYS.has(t.key));

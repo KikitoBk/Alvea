@@ -2,7 +2,7 @@ import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
 import type { AlvObject, Id, ObjectType, Relation, RelationType, Space, ViewDef } from '@alvea/model';
-import { toActivity, toCached, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
+import { toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
 /**
  * Reactive reads. Each hook re-renders when its tables change, whoever made
@@ -108,16 +108,25 @@ export interface Member {
   role: string;
   /** Display name, when known (profiles arrive with sync). */
   name: string | null;
+  /** Their GitHub name, when they connected it or someone gave it. */
+  github: string | null;
 }
 
 /** People in an alvéole, owners first. */
 export function useMembers(spaceId: Id | null): Member[] {
-  const { data } = useQuery<{ id: string; user_id: string; role: string | null; name: string | null }>(
-    `SELECT m.id, m.user_id, m.role, p.name FROM space_members m LEFT JOIN profiles p ON p.id = m.user_id
+  const { data } = useQuery<{ id: string; user_id: string; role: string | null; name: string | null; person: string | null }>(
+    `SELECT m.id, m.user_id, m.role, p.name, o.properties AS person FROM space_members m LEFT JOIN profiles p ON p.id = m.user_id
+     LEFT JOIN objects o ON o.id = 'person:' || m.space_id || ':' || m.user_id
      WHERE m.space_id = ? ORDER BY m.role = 'owner' DESC, p.name`,
     [spaceId ?? ''],
   );
-  return useMemo(() => data.map((r) => ({ id: r.id, userId: r.user_id, role: r.role ?? 'member', name: r.name })), [data]);
+  return useMemo(() => data.map((r) => ({ id: r.id, userId: r.user_id, role: r.role ?? 'member', name: r.name, github: toGitHubName(r.person) })), [data]);
+}
+
+/** How many people are in my alvéoles, all told: changes when someone joins. */
+export function useMembershipCount(): number {
+  const { data } = useQuery<{ n: number }>('SELECT count(*) AS n FROM space_members');
+  return data[0]?.n ?? 0;
 }
 
 /** The alvéole's current invitation code, if any (the newest). */

@@ -138,6 +138,15 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'synced_at', label: 'Mis à jour depuis GitHub', kind: 'date', source: 'github' },
     ],
   }),
+  // A member of the alvéole, as an object everyone in it can see: what the
+  // account does not say, such as their GitHub name (decision 0014).
+  define({
+    key: 'person',
+    name: 'Personne',
+    pluralName: 'Personnes',
+    icon: 'user',
+    properties: [{ key: 'github', label: 'Compte GitHub', kind: 'text' }],
+  }),
   // A commit never changes: everything it has comes from GitHub, its title included.
   define({
     key: 'commit',
@@ -250,10 +259,10 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
 ];
 
 /**
- * Types that come in numbers and would drown the rest: a view shows them only
- * when it names them. They stay reachable from what they are linked to.
+ * Types that come in numbers and would drown the rest, or that Alvéa adds by
+ * itself: a view shows them only when it names them. They stay reachable from what they are linked to.
  */
-export const QUIET_TYPE_KEYS: ReadonlySet<string> = new Set(['commit']);
+export const QUIET_TYPE_KEYS: ReadonlySet<string> = new Set(['commit', 'person']);
 
 export const BASE_RELATION_TYPES: readonly RelationType[] = [
   { key: 'belongs_to', label: 'appartient à', inverseLabel: 'contient' },

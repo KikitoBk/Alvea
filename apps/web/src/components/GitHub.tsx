@@ -1,12 +1,13 @@
 import { baseRelationTypeId, branchNameFor, isBranchName, nextState, pageMarkdown, parseGitHubObjectId, parseRepo, repoSlug, splitList, type AlvObject, type Id, type ObjectType, type RepoRef } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { Check, CircleDot, Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitPullRequest, LoaderCircle, RefreshCw, RotateCcw, Tag, UserRound, X } from 'lucide-react';
+import { Check, CircleDot, Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitPullRequest, LoaderCircle, RefreshCw, RotateCcw, Tag, UserRound, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { cachedCatalog, fetchCatalog, flushGitHubOutbox, importRepository, linkRepository, type ImportResult, type RepoCatalog } from '../data/github';
 import { useDb, useGitHubOutbox, useObjectIndex, useObjects, useObjectTypes, useRelationsOf, type TypeIndex } from '../data/hooks';
 import { cancelGitHubChange, requestGitHubChange, retryGitHubChange } from '../data/repo';
 import type { OutboxEntry } from '../data/rows';
 import { useUi } from '../state/ui';
+import { RepositoryAccess } from './GitHubAccess';
 import { GitHubConversation } from './GitHubThread';
 import { AREA, AddTokenLink, CHIP, FIELD, FormButtons, TokenHint, TokenSetting, ago, clip, useGitHub, useOnline } from './githubShared';
 import { SectionTitle } from './ui';
@@ -74,6 +75,7 @@ export function GitHubSection({ spaceId }: { spaceId: Id }) {
   const [input, setInput] = useState('');
   const [linking, setLinking] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [people, setPeople] = useState<Id | null>(null);
 
   const link = async (e: FormEvent) => {
     e.preventDefault();
@@ -127,6 +129,15 @@ export function GitHubSection({ spaceId }: { spaceId: Id }) {
                   {error[r.id]}
                 </p>
               )}
+              <button
+                type="button"
+                aria-expanded={people === r.id}
+                onClick={() => setPeople(people === r.id ? null : r.id)}
+                className="mt-1.5 inline-flex h-8 items-center gap-1.5 rounded-lg text-[13px] text-ink-muted hover:text-ink"
+              >
+                <Users size={14} /> Qui a accès à ce dépôt
+              </button>
+              {people === r.id && <RepositoryAccess repository={r} />}
             </li>
           ))}
         </ul>
@@ -251,7 +262,14 @@ function Waiting({ entries, spaceId }: { entries: OutboxEntry[]; spaceId: Id }) 
 export function GitHubPanel({ object, types }: { object: AlvObject; types: TypeIndex }) {
   const key = types.byId.get(object.typeId)?.key;
   if (key === 'issue' || key === 'pull_request') return <ItemActions key={object.id} object={object} kind={key} />;
-  if (key === 'repository' || key === 'commit') return null;
+  if (key === 'repository' && isLinked(object, types.byKey))
+    return (
+      <section className="px-5 pt-1 pb-4">
+        <SectionTitle icon={<Users size={13} />}>Accès sur GitHub</SectionTitle>
+        <RepositoryAccess key={object.id} repository={object} />
+      </section>
+    );
+  if (key === 'repository' || key === 'commit' || key === 'person') return null;
   return <CreateIssue key={object.id} object={object} types={types} />;
 }
 

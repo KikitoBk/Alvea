@@ -14,6 +14,8 @@ import {
   planIssueBranches,
   repoSlug,
   toChecks,
+  toReceivedInvitations,
+  toRepoAccess,
   toPullDetails,
   toRepoChoices,
   toThread,
@@ -26,7 +28,10 @@ import {
   type GitHubItem,
   type Id,
   type ObjectType,
+  type ReceivedInvitation,
+  type RepoAccess,
   type RepoChoice,
+  type RepoRole,
   type RepoRef,
 } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
@@ -680,4 +685,76 @@ export async function fetchDetails(ref: RepoRef, kind: 'issue' | 'pull_request',
     thread: toThread(comments, reviews, lineComments),
     pull: toPullDetails(pull, repo, files, toChecks(runs, statuses)),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Access (decision 0014): letting people into a repository, and going into one
+// where one was invited. Done at once, online: an invitation sent hours later
+// by a queue would surprise everyone.
+
+async function act(method: 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<Response> {
+  const token = githubToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API}${path}`, {
+      method,
+      headers: { ...headers(token), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new NoNetwork('Pas de réseau : les accès se gèrent en ligne.');
+  }
+  return res;
+}
+
+const inUrl = (ref: RepoRef) => `/repos/${ref.owner}/${ref.name}`;
+
+export async function fetchAccess(ref: RepoRef): Promise<RepoAccess> {
+  const repo = await getJson(inUrl(ref));
+  const { canManage } = toRepoAccess(repo, [], []);
+  const [collaborators, invitations] = await Promise.all([
+    // Reading the list takes the right to write in the repository.
+    getPages(`${inUrl(ref)}/collaborators`).catch((e: unknown) => {
+      if (e instanceof NoNetwork) throw e;
+      return [];
+    }),
+    canManage ? getPages(`${inUrl(ref)}/invitations`) : [],
+  ]);
+  return toRepoAccess(repo, collaborators, invitations);
+}
+
+async function accessRefusal(res: Response, login: string): Promise<GitHubRefusal> {
+  if (res.status === 404) return new GitHubRefusal(`GitHub ne connaît pas « ${login} », ou ce jeton ne peut pas gérer les accès (« Administration » en écriture).`);
+  if (res.status === 403) return new GitHubRefusal('Ce jeton ne peut pas gérer les accès de ce dépôt. Connecte-toi avec GitHub, ou donne-lui « Administration » en écriture.');
+  if (res.status === 422) return new GitHubRefusal(`GitHub refuse d’inviter « ${login} » : déjà dans le dépôt, ou trop d’invitations aujourd’hui.`);
+  return refusal(res, githubToken());
+}
+
+/** Sends the invitation. An expired one is withdrawn first, or GitHub would keep it. */
+export async function inviteToRepository(ref: RepoRef, login: string, role: RepoRole | null, expiredInvitation: number | null): Promise<void> {
+  if (expiredInvitation !== null) await cancelInvitation(ref, expiredInvitation, login);
+  const res = await act('PUT', `${inUrl(ref)}/collaborators/${encodeURIComponent(login)}`, role ? { permission: role } : undefined);
+  if (!res.ok) throw await accessRefusal(res, login);
+}
+
+export async function cancelInvitation(ref: RepoRef, id: number, login: string): Promise<void> {
+  const res = await act('DELETE', `${inUrl(ref)}/invitations/${id}`);
+  if (!res.ok && res.status !== 404) throw await accessRefusal(res, login);
+}
+
+export async function removeCollaborator(ref: RepoRef, login: string): Promise<void> {
+  const res = await act('DELETE', `${inUrl(ref)}/collaborators/${encodeURIComponent(login)}`);
+  if (!res.ok) throw await accessRefusal(res, login);
+}
+
+export async function fetchReceivedInvitations(): Promise<ReceivedInvitation[]> {
+  return toReceivedInvitations(await getPages('/user/repository_invitations'));
+}
+
+/** Accepts or declines. Some hand-made tokens may not: the person is told, and given the page. */
+export async function answerInvitation(id: number, accept: boolean): Promise<void> {
+  const res = await act(accept ? 'PATCH' : 'DELETE', `/user/repository_invitations/${id}`);
+  if (res.ok) return;
+  if (res.status === 403 || res.status === 404) throw new GitHubRefusal('Ce jeton ne peut pas répondre aux invitations. Connecte-toi avec GitHub, ou réponds sur la page de l’invitation.');
+  throw await refusal(res, githubToken());
 }

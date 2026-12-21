@@ -6,6 +6,7 @@ import { createRepository, fetchLogin, fetchMyRepositories, githubLogin, linkRep
 import { useDb, useObjects, useObjectTypes, useSpaces } from '../data/hooks';
 import { createSpace } from '../data/repo';
 import { useUi } from '../state/ui';
+import { Received } from './GitHubAccess';
 import { FIELD, TokenSetting, ago, useGitHub, useGitHubSignIn } from './githubShared';
 
 /** Leaves for GitHub, and comes back connected. Shown only where that is set up. */
@@ -148,6 +149,7 @@ function Picker({ spaceId, onDone }: { spaceId?: Id; onDone(): void }) {
           Déconnecter GitHub
         </button>
       </p>
+      <Received onAnswered={() => fetchMyRepositories().then(setRepos, say)} />
       <label className="flex items-center gap-2 text-[13px] text-ink-muted">
         <span className="shrink-0">Ajouter dans</span>
         <select value={target} onChange={(e) => setTarget(e.target.value)} className="h-10 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-line ring-inset">

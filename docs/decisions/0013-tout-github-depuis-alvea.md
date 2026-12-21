@@ -23,5 +23,5 @@ Objectif posé par Kilian : zéro étape à faire sur le site GitHub. Se connect
 
 ## Conséquences
 
-- Restent hors d'Alvéa : régler un conflit (dans le code, avec git), les réglages d'un dépôt (accès, protections, suppression) et l'édition d'un commentaire déjà envoyé.
+- Restent hors d'Alvéa : régler un conflit (dans le code, avec git), les réglages d'un dépôt (protections, suppression ; les accès : décision 0014) et l'édition d'un commentaire déjà envoyé.
 - Le jeton est lisible par les pages de la même adresse (`kikitobk.github.io`) : n'y publier que des sites de confiance.

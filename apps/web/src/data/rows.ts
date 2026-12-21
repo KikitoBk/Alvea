@@ -109,6 +109,12 @@ export function toViewLayout<T>(layout: string | null): T | null {
   return parseJson<T | null>(layout, null);
 }
 
+/** The GitHub name held by a person's properties. */
+export function toGitHubName(properties: string | null): string | null {
+  const { github } = parseJson<{ github?: unknown }>(properties, {});
+  return typeof github === 'string' && github ? github : null;
+}
+
 /** A page read from GitHub, as kept on this device. */
 export function toCached<T>(row: { body: string | null } | undefined): T | null {
   return row ? parseJson<T | null>(row.body, null) : null;

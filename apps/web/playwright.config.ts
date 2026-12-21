@@ -26,6 +26,7 @@ export default defineConfig({
       VITE_SUPABASE_URL: 'https://supabase.test',
       VITE_SUPABASE_ANON_KEY: 'test-publishable-key',
       VITE_POWERSYNC_URL: 'https://powersync.test',
+      VITE_TEST_DB: '1',
     },
   },
 });

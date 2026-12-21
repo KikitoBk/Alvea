@@ -18,6 +18,7 @@ import {
   type GitHubChange,
   type RepoRef,
   changedField,
+  personObjectId,
   isGitHubCommitId,
   parseGitHubObjectId,
   parseRepo,
@@ -575,4 +576,52 @@ export async function saveGitHubCache(db: PowerSyncDatabase, key: string, value:
     await tx.execute('DELETE FROM github_cache WHERE id = ? OR at < ?', [key, old]);
     await tx.execute('INSERT INTO github_cache (id, body, at) VALUES (?, ?, ?)', [key, JSON.stringify(value), nowIso()]);
   });
+}
+
+// ---------------------------------------------------------------------------
+// People (decision 0014): each member of a shared alvéole as an object there,
+// holding the GitHub name that lets the others invite them.
+
+async function writePerson(tx: Transaction, spaceId: Id, userId: string, title: string, github: string, at: string) {
+  const id = personObjectId(spaceId, userId);
+  const type = await typeOf(tx, 'type.person');
+  if (!type) return;
+  const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+  if (!row) {
+    await tx.execute(
+      `INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at)
+       VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)`,
+      [id, spaceId, type.id, title, JSON.stringify({ github }), at, at],
+    );
+    await logActivity(tx, id, 'create', { title: [null, title] }, at);
+    return;
+  }
+  const { object, diff } = applyPatch(toObject(row), { title, properties: { github } }, type, at);
+  if (Object.keys(diff).length === 0) return;
+  await tx.execute('UPDATE objects SET title = ?, properties = ?, updated_at = ? WHERE id = ?', [object.title, JSON.stringify(object.properties), at, id]);
+  await logActivity(tx, id, 'update', diff, at);
+}
+
+/** Tells the other members of my shared alvéoles my GitHub name. Writes nothing when they know it already. */
+export async function shareMyGitHub(db: PowerSyncDatabase, login: string): Promise<void> {
+  const me = currentUserId();
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const profile = await tx.getOptional<{ name: string | null }>('SELECT name FROM profiles WHERE id = ?', [me]);
+    const spaces = await tx.getAll<{ space_id: string }>(
+      'SELECT space_id FROM space_members WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = ?) GROUP BY space_id HAVING count(*) > 1',
+      [me],
+    );
+    for (const { space_id } of spaces) await writePerson(tx, space_id, me, profile?.name || login, login, at);
+  });
+}
+
+/** Someone else gives a member's GitHub name; the member's own connection has the last word. */
+export async function setMemberGitHub(db: PowerSyncDatabase, spaceId: Id, userId: string, name: string, login: string): Promise<void> {
+  await db.writeTransaction((tx) => writePerson(tx, spaceId, userId, name, login, nowIso()));
+}
+
+/** Who was let in or out of a repository joins its history. */
+export async function logRepositoryAccess(db: PowerSyncDatabase, repositoryId: Id, what: 'invited' | 'removed', login: string): Promise<void> {
+  await db.writeTransaction((tx) => logActivity(tx, repositoryId, 'update', { [`github.${what}`]: what === 'invited' ? [null, login] : [login, null] }, nowIso()));
 }

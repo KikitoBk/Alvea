@@ -166,7 +166,7 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
       const label = rt ? (outgoing ? rt.label : rt.inverseLabel) : r.typeId;
       const line = { relation: r, label, other: index.get(outgoing ? r.toId : r.fromId) };
       if (!line.other) continue; // target deleted or not visible
-      if (QUIET_TYPE_KEYS.has(types.byId.get(line.other.typeId)?.key ?? '')) continue; // commits have their own section
+      if (types.byId.get(line.other.typeId)?.key === 'commit') continue; // commits have their own section
       map.set(label, [...(map.get(label) ?? []), line]);
     }
     return [...map.entries()];
@@ -310,6 +310,8 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
   const parts = Object.entries(entry.diff).map(([field, [before, after]]) => {
     if (field === 'title') return 'Titre modifié';
     if (field === 'content') return 'Page modifiée';
+    if (field === 'github.invited') return `${String(after)} invité(e) sur GitHub`;
+    if (field === 'github.removed') return `${String(before)} retiré(e) du dépôt GitHub`;
     if (field === 'github.comment') {
       const text = String(after ?? '').replace(/\s+/g, ' ');
       return `Commenté sur GitHub : « ${text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text} »`;

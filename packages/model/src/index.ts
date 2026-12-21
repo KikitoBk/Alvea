@@ -14,3 +14,4 @@ export function newId(): string {
   return crypto.randomUUID();
 }
 export * from './github-details';
+export * from './github-access';

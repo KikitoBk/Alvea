@@ -16,6 +16,8 @@ export function openDatabase(): Promise<PowerSyncDatabase> {
     });
     await db.init();
     await startAccount(db);
+    // Tests write what other people would send through sync (e2e/github-access.spec.ts). Never set in the published build.
+    if (import.meta.env.VITE_TEST_DB) Object.assign(window, { alveaTestDb: db });
     return db;
   })();
   return instance;

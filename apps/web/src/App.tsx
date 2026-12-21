@@ -7,6 +7,7 @@ import { AccountDialog, SyncBadge } from './components/Account';
 import { CommandPalette } from './components/CommandPalette';
 import { SpaceDialog, useInviteFromLink } from './components/Spaces';
 import { useGitHubAutoRefresh, useGitHubSender } from './components/GitHub';
+import { useShareMyGitHub } from './components/GitHubAccess';
 import { useGitHubReturn } from './components/GitHubProjects';
 import { ContextPanel } from './components/ContextPanel';
 import { CombDock } from './components/CombDock';
@@ -97,6 +98,7 @@ function Workspace() {
   useGitHubAutoRefresh(currentSpaceId);
   useGitHubSender();
   useGitHubReturn();
+  useShareMyGitHub();
   const views = useViews(currentSpaceId);
   const objects = useObjects(currentSpaceId);
   const requestedView = viewBySpace[spaceKey(currentSpaceId)];
