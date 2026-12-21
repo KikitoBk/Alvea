@@ -9,12 +9,12 @@ import {
   type ViewRenderer,
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
-import { LOCAL_USER_ID } from './user';
+import { currentUserId } from './user';
 
 /**
  * Built-in types are refreshed on every start (their ids are fixed), so a new
- * app version can add a property to "Tâche" without a migration. The starter
- * content is created only once, on an empty database.
+ * app version can add a property to "Tâche" without a migration. Signed out,
+ * the starter content is created once, on an empty database.
  */
 export async function seedIfEmpty(db: PowerSyncDatabase): Promise<void> {
   await db.writeTransaction(async (tx) => {
@@ -22,6 +22,24 @@ export async function seedIfEmpty(db: PowerSyncDatabase): Promise<void> {
     const anySpace = await tx.getOptional('SELECT id FROM spaces LIMIT 1');
     if (!anySpace) await createStarterContent(tx);
     else await addMissingViews(tx);
+  });
+}
+
+/** Signed in, before the first sync: only the built-in types, never the demo. */
+export async function refreshBuiltins(db: PowerSyncDatabase): Promise<void> {
+  await db.writeTransaction((tx) => upsertBaseTypes(tx));
+}
+
+/**
+ * Signed in, once the account's data has arrived: a new account gets a
+ * personal alvéole and home views, an existing one only what is missing.
+ * Runs after the first sync so a new device never duplicates them.
+ */
+export async function ensureAccountBasics(db: PowerSyncDatabase): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    const anySpace = await tx.getOptional('SELECT id FROM spaces LIMIT 1');
+    if (!anySpace) await createSpace(tx, 'personal', 'Personnel', 'P', new Date().toISOString());
+    await addMissingViews(tx);
   });
 }
 
@@ -46,10 +64,15 @@ async function addMissingViews(tx: Transaction) {
   }
 }
 
+/** Writes only what differs: once synced, every write is an upload. */
 async function upsertBaseTypes(tx: Transaction) {
   for (const t of BASE_OBJECT_TYPES) {
     const values = [t.key, t.name, t.pluralName, t.icon, t.spaceId, JSON.stringify(t.properties), t.renderer];
-    const exists = await tx.getOptional('SELECT id FROM object_types WHERE id = ?', [t.id]);
+    const exists = await tx.getOptional<Record<string, unknown>>(
+      'SELECT key, name, plural_name, icon, space_id, properties, renderer FROM object_types WHERE id = ?',
+      [t.id],
+    );
+    if (exists && Object.values(exists).every((v, i) => (v ?? null) === (values[i] ?? null))) continue;
     if (exists) {
       await tx.execute(
         'UPDATE object_types SET key = ?, name = ?, plural_name = ?, icon = ?, space_id = ?, properties = ?, renderer = ? WHERE id = ?',
@@ -63,7 +86,11 @@ async function upsertBaseTypes(tx: Transaction) {
     }
   }
   for (const r of BASE_RELATION_TYPES) {
-    const exists = await tx.getOptional('SELECT id FROM relation_types WHERE id = ?', [r.id]);
+    const exists = await tx.getOptional<{ key: string; label: string; inverse_label: string }>(
+      'SELECT key, label, inverse_label FROM relation_types WHERE id = ?',
+      [r.id],
+    );
+    if (exists && exists.key === r.key && exists.label === r.label && exists.inverse_label === r.inverseLabel) continue;
     if (exists) {
       await tx.execute('UPDATE relation_types SET key = ?, label = ?, inverse_label = ? WHERE id = ?', [r.key, r.label, r.inverseLabel, r.id]);
     } else {
@@ -95,11 +122,21 @@ const HOME_VIEWS: ViewSeed[] = [
   { name: 'Canvas global', renderer: 'canvas', query: {} },
 ];
 
+/** Views of an alvéole belong to it; home views (no alvéole) to the current user. */
 async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewSeed[], firstPosition = 0) {
   for (const [i, v] of seeds.entries()) {
     await tx.execute(
-      'INSERT INTO views (id, space_id, name, renderer, query, config, position) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [newId(), spaceId, v.name, v.renderer, JSON.stringify(v.query), JSON.stringify(v.config ?? {}), firstPosition + i],
+      'INSERT INTO views (id, space_id, owner_id, name, renderer, query, config, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        newId(),
+        spaceId,
+        spaceId === null ? currentUserId() : null,
+        v.name,
+        v.renderer,
+        JSON.stringify(v.query),
+        JSON.stringify(v.config ?? {}),
+        firstPosition + i,
+      ],
     );
   }
 }
@@ -107,10 +144,10 @@ async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewS
 async function createSpace(tx: Transaction, kind: 'personal' | 'group', name: string, icon: string, at: string) {
   const id = newId();
   await tx.execute(
-    'INSERT INTO spaces (id, kind, name, icon, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?)',
-    [id, kind, name, icon, at, at],
+    'INSERT INTO spaces (id, kind, name, icon, parent_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)',
+    [id, kind, name, icon, currentUserId(), at, at],
   );
-  await tx.execute('INSERT INTO space_members (id, space_id, user_id, role) VALUES (?, ?, ?, ?)', [newId(), id, LOCAL_USER_ID, 'owner']);
+  await tx.execute('INSERT INTO space_members (id, space_id, user_id, role) VALUES (?, ?, ?, ?)', [newId(), id, currentUserId(), 'owner']);
   await insertViews(tx, id, DEFAULT_VIEWS);
   return id;
 }
@@ -127,6 +164,7 @@ async function createStarterContent(tx: Transaction) {
   // Staggered timestamps keep the creation order (the roadmap order) stable.
   const base = Date.parse(at);
   let tick = 0;
+  const spaceOf = new Map<string, string>();
   const insert = async (typeKey: string, title: string, properties: Record<string, unknown> = {}, spaceId = alvea) => {
     const id = newId();
     const created = new Date(base + tick++).toISOString();
@@ -136,14 +174,16 @@ async function createStarterContent(tx: Transaction) {
       [id, spaceId, baseTypeId(typeKey), title, JSON.stringify(properties), created, created],
     );
     await tx.execute(
-      'INSERT INTO activity (id, object_id, user_id, action, diff, at) VALUES (?, ?, ?, ?, ?, ?)',
-      [newId(), id, LOCAL_USER_ID, 'create', JSON.stringify({ title: [null, title] }), created],
+      'INSERT INTO activity (id, space_id, object_id, user_id, action, diff, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [newId(), spaceId, id, currentUserId(), 'create', JSON.stringify({ title: [null, title] }), created],
     );
+    spaceOf.set(id, spaceId);
     return id;
   };
   const relate = (fromId: string, toId: string, key: string) =>
-    tx.execute('INSERT INTO relations (id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?)', [
+    tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
       newId(),
+      spaceOf.get(fromId) ?? null,
       fromId,
       toId,
       baseRelationTypeId(key),

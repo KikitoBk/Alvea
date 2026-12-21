@@ -1,0 +1,25 @@
+# Supabase pauses free projects after a week without activity. A small read
+# twice a week keeps the database awake, even when nobody opens Alvéa.
+# (PowerSync restarts by itself from its dashboard if it was put to sleep:
+# the data lives in Supabase.)
+name: Garder Supabase éveillé
+
+on:
+  schedule:
+    - cron: '17 6 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ping
+        run: |
+          set -a; . apps/web/.env; set +a
+          if [ -z "$VITE_SUPABASE_URL" ]; then echo "Supabase not configured yet"; exit 0; fi
+          curl -fsS "$VITE_SUPABASE_URL/rest/v1/relation_types?select=id&limit=1" \
+            -H "apikey: $VITE_SUPABASE_ANON_KEY" -o /dev/null -w "%{http_code}\n"

@@ -4,10 +4,11 @@ Environnement unifié : un seul modèle d'objets et de relations (projets, tâch
 
 ## État actuel
 
-Première tranche du noyau, qui tourne entièrement dans le navigateur, sans compte ni serveur :
+En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dans le navigateur ; avec un compte, les alvéoles se synchronisent entre appareils (voir `docs/mise-en-ligne.md`).
 
 - modèle de données : espaces (alvéoles), types d'objets définis comme des données, objets, relations, vues, historique ;
-- base SQLite locale (PowerSync, sans synchronisation pour l'instant) : tout fonctionne hors ligne et persiste ;
+- base SQLite locale (PowerSync) : tout fonctionne hors ligne et persiste ;
+- comptes et synchronisation (Supabase + PowerSync, offres gratuites) : à la première connexion, on choisit de garder ou non les alvéoles de l'appareil ; l'icône nuage indique l'état de la synchro ;
 - navigation par alvéoles et Accueil (vue sur toutes les alvéoles) ;
 - vues Table et Kanban sur les mêmes objets, glisser-déposer dans le Kanban ;
 - **vue Graphe** : tous les objets et leurs relations, regroupés en alvéoles hexagonales (par espace ou par type) ; survoler un objet fait ressortir ses voisins et le nom des liens ;
@@ -19,7 +20,7 @@ Au premier lancement, l'app crée deux alvéoles (« Personnel » et « Alvéa �
 
 ## Apparence
 
-Interface « verre de résine ambrée » : panneaux translucides teintés miel au-dessus d'un champ de lumière ambre et cuivre, typographies Instrument Sans et Bricolage Grotesque. Les règles sont dans `CLAUDE.md` et `docs/decisions/0003-identite-verre-ambre.md`.
+Deux thèmes au choix dans la palette (Ctrl+K → « thème ») : « Ambre vivant » (par défaut) et « Miel brut ». Les règles sont dans `CLAUDE.md` et `docs/decisions/`.
 
 ## Lancer
 
@@ -45,16 +46,17 @@ Les tests de bout en bout ont besoin d'un navigateur : `pnpm --filter @alvea/web
 ```
 packages/model   modèle de données pur : types, types de base, requêtes, patchs (aucune dépendance UI ou stockage)
 apps/web         l'application (React + Vite)
-  src/data       base locale : schéma, conversion lignes ↔ modèle, écritures, lectures réactives, adaptateur de sync
+  src/data       base locale : schéma, conversion lignes ↔ modèle, écritures, lectures réactives, comptes et synchro (account.ts)
   src/views      moteurs de vues (Table, Kanban, canvas/, graph/)
-  src/components interface partagée (barre latérale, panneau de contexte, palette, éditeurs de propriétés)
+  src/components interface partagée (rayon de miel, panneau de contexte, palette, compte, éditeurs de propriétés)
   e2e            tests Playwright
-docs/decisions   décisions d'architecture
+backend          schéma Supabase (tables + droits) et règles de synchro PowerSync
+docs             décisions d'architecture, guide de mise en ligne
 ```
 
 ## Suite prévue
 
-1. Adaptateur Supabase + PowerSync Cloud (synchronisation, connexion GitHub).
+1. Alvéoles de groupe : inviter un collaborateur.
 2. Vues liste et dashboard ; vues configurables (filtres, tri, colonnes) ; notes libres sur le canvas.
 3. Documents (éditeur par blocs), puis fichiers, 3D, collections, intégration GitHub.
 4. Penpot en v2, collaboration temps réel en v3.

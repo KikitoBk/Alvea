@@ -3,7 +3,9 @@ import { Schema, Table, column } from '@powersync/web';
 /**
  * Local SQLite schema. PowerSync adds the text `id` column itself.
  * JSON values (properties, queries…) are stored as text and parsed in rows.ts.
- * Column names match the future Postgres tables, so sync needs no mapping.
+ * Column names match the Postgres tables (backend/supabase/schema.sql), so
+ * sync needs no mapping. Some rows carry a copy of their alvéole (space_id)
+ * or owner (owner_id): that is what decides who may see them once synced.
  */
 
 const spaces = new Table({
@@ -11,6 +13,7 @@ const spaces = new Table({
   name: column.text,
   icon: column.text,
   parent_id: column.text,
+  created_by: column.text,
   created_at: column.text,
   updated_at: column.text,
 });
@@ -56,6 +59,8 @@ const relation_types = new Table({
 
 const relations = new Table(
   {
+    /** Alvéole of the "from" object. */
+    space_id: column.text,
     from_id: column.text,
     to_id: column.text,
     type_id: column.text,
@@ -67,6 +72,8 @@ const relations = new Table(
 const views = new Table(
   {
     space_id: column.text,
+    /** Home views (space_id null) belong to one user. */
+    owner_id: column.text,
     name: column.text,
     renderer: column.text,
     query: column.text,
@@ -79,6 +86,9 @@ const views = new Table(
 const view_items = new Table(
   {
     view_id: column.text,
+    /** Copied from the view. */
+    space_id: column.text,
+    owner_id: column.text,
     object_id: column.text,
     layout: column.text,
   },
@@ -87,6 +97,7 @@ const view_items = new Table(
 
 const activity = new Table(
   {
+    space_id: column.text,
     object_id: column.text,
     user_id: column.text,
     action: column.text,

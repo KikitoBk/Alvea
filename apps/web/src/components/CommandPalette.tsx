@@ -1,10 +1,11 @@
 import { Command } from 'cmdk';
-import { Check, House, Palette, Plus, RotateCcw, Search } from 'lucide-react';
+import { Check, Cloud, House, Palette, Plus, RotateCcw, Search } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import type { Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { THEMES, useUi } from '../state/ui';
+import { useAccount } from '../data/account';
 import { Hexagon, Kbd, TypeIcon } from './ui';
 
 /** Lowercase and strip accents: "reinit" finds "Réinitialiser". */
@@ -39,6 +40,8 @@ export function CommandPalette({
   const select = useUi((s) => s.select);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const accountMode = useAccount((s) => s.mode);
+  const openAccount = useAccount((s) => s.setDialogOpen);
   const objects = useObjectIndex();
   const db = usePowerSync();
   const spaceById = new Map(spaces.map((s) => [s.id, s]));
@@ -86,11 +89,21 @@ export function CommandPalette({
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil
           </Item>
+          {accountMode !== 'disabled' && (
+            <Item value="compte connexion synchronisation se connecter déconnecter" onSelect={() => run(() => openAccount(true))}>
+              <Cloud size={14} className="text-ink-muted" />
+              {accountMode === 'local' ? 'Se connecter pour synchroniser' : accountMode === 'expired' ? 'Se reconnecter' : 'Compte et synchronisation'}
+            </Item>
+          )}
           <Item
             value="action réinitialiser données démo effacer"
             onSelect={() =>
               run(async () => {
-                if (!window.confirm('Effacer toutes les données de cet appareil et recréer les données de démonstration ?')) return;
+                const question =
+                  accountMode === 'account' || accountMode === 'expired'
+                    ? "Effacer les données de cet appareil et les retélécharger depuis le compte ? Les modifications pas encore envoyées seront perdues."
+                    : 'Effacer toutes les données de cet appareil et recréer les données de démonstration ?';
+                if (!window.confirm(question)) return;
                 await db.disconnectAndClear();
                 localStorage.removeItem('alvea.ui');
                 window.location.reload();

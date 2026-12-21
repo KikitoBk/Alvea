@@ -9,7 +9,7 @@ import {
   type PropertyValues,
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
-import { LOCAL_USER_ID } from './user';
+import { currentUserId } from './user';
 import { toObject } from './rows';
 import type { ObjectRow } from './schema';
 
@@ -27,9 +27,10 @@ async function logActivity(
   diff: Record<string, [unknown, unknown]>,
   at: string,
 ) {
+  const space = await tx.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [objectId]);
   await tx.execute(
-    'INSERT INTO activity (id, object_id, user_id, action, diff, at) VALUES (?, ?, ?, ?, ?, ?)',
-    [newId(), objectId, LOCAL_USER_ID, action, JSON.stringify(diff), at],
+    'INSERT INTO activity (id, space_id, object_id, user_id, action, diff, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [newId(), space?.space_id ?? null, objectId, currentUserId(), action, JSON.stringify(diff), at],
   );
 }
 
@@ -111,12 +112,20 @@ export async function setViewLayouts(
 ): Promise<void> {
   if (layouts.length === 0) return;
   await db.writeTransaction(async (tx) => {
+    const view = await tx.getOptional<{ space_id: string | null; owner_id: string | null }>(
+      'SELECT space_id, owner_id FROM views WHERE id = ?',
+      [viewId],
+    );
     for (const { objectId, layout } of layouts) {
       const id = `${viewId}.${objectId}`;
       const json = JSON.stringify(layout);
       const exists = await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [id]);
       if (exists) await tx.execute('UPDATE view_items SET layout = ? WHERE id = ?', [json, id]);
-      else await tx.execute('INSERT INTO view_items (id, view_id, object_id, layout) VALUES (?, ?, ?, ?)', [id, viewId, objectId, json]);
+      else
+        await tx.execute(
+          'INSERT INTO view_items (id, view_id, space_id, owner_id, object_id, layout) VALUES (?, ?, ?, ?, ?, ?)',
+          [id, viewId, view?.space_id ?? null, view?.owner_id ?? null, objectId, json],
+        );
     }
   });
 }
@@ -130,9 +139,10 @@ export async function createRelation(db: PowerSyncDatabase, fromId: Id, toId: Id
       [fromId, toId, typeId],
     );
     if (existing) return;
+    const from = await tx.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [fromId]);
     await tx.execute(
-      'INSERT INTO relations (id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?)',
-      [newId(), fromId, toId, typeId, at],
+      'INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [newId(), from?.space_id ?? null, fromId, toId, typeId, at],
     );
     await logActivity(tx, fromId, 'relate', { [`relation.${typeId}`]: [null, toId] }, at);
   });

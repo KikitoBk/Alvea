@@ -20,5 +20,12 @@ export default defineConfig({
     // Always test a fresh build: a leftover preview server would serve stale code.
     reuseExistingServer: false,
     timeout: 120_000,
+    // Accounts on, pointed at hosts that tests intercept (e2e/account.spec.ts).
+    // Signed out, the app never calls them.
+    env: {
+      VITE_SUPABASE_URL: 'https://supabase.test',
+      VITE_SUPABASE_ANON_KEY: 'test-publishable-key',
+      VITE_POWERSYNC_URL: 'https://powersync.test',
+    },
   },
 });

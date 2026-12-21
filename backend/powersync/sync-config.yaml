@@ -1,0 +1,36 @@
+# Alvéa — PowerSync Sync Streams.
+# Paste into PowerSync Dashboard → your instance → Sync Streams, then
+# "Validate" and "Deploy".
+#
+# Each device downloads: the built-in types, every alvéole its user is a
+# member of (with everything in it), and the user's own home views.
+# Uploads are checked by the Supabase policies (backend/supabase/schema.sql),
+# not here.
+
+config:
+  edition: 3
+
+streams:
+  builtin:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM object_types WHERE space_id IS NULL
+      - SELECT * FROM relation_types
+
+  my_spaces:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM spaces WHERE id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+      - SELECT * FROM space_members WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+      - SELECT * FROM object_types WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+      - SELECT * FROM objects WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+      - SELECT * FROM relations WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+      - SELECT * FROM views WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+      - SELECT * FROM view_items WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+      - SELECT * FROM activity WHERE space_id IN (SELECT space_id FROM space_members WHERE user_id = auth.user_id())
+
+  my_home:
+    auto_subscribe: true
+    queries:
+      - SELECT * FROM views WHERE owner_id = auth.user_id()
+      - SELECT * FROM view_items WHERE owner_id = auth.user_id()

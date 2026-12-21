@@ -561,6 +561,12 @@ html[data-lens] .liquid.liquid-dense {
   font-size: 16px;
   font-weight: 600;
 }
+/* Behind a dialog. */
+.scrim {
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(3px);
+  animation: fade-in 140ms ease-out;
+}
 
 /* ===========================================================================
  * Themes
@@ -766,6 +772,7 @@ html[data-theme="miel"] .space-title {
 }
 
 /* Command palette and React Flow. */
+html[data-theme="miel"] .scrim,
 html[data-theme="miel"] [cmdk-overlay] {
   background: rgb(120 45 0 / 0.25);
 }

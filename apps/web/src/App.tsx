@@ -3,6 +3,7 @@ import type { PowerSyncDatabase } from '@powersync/web';
 import type { PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
 import { Columns3, LayoutGrid, Network, Plus, Table2, Frame } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AccountDialog, SyncBadge } from './components/Account';
 import { CommandPalette } from './components/CommandPalette';
 import { ContextPanel } from './components/ContextPanel';
 import { CombDock } from './components/CombDock';
@@ -145,6 +146,7 @@ function Workspace() {
         <span className="shrink-0 px-2 text-[12.5px] text-ink-faint tabular-nums max-2xl:hidden">
           {objects.length} objet{objects.length > 1 ? 's' : ''}
         </span>
+        <SyncBadge />
         <button
           type="button"
           onClick={() => create()}
@@ -158,6 +160,7 @@ function Workspace() {
 
       <ContextPanel types={types} />
       <CommandPalette spaces={spaces} types={types} onCreateTask={() => create({}, 'task')} />
+      <AccountDialog />
     </div>
   );
 }

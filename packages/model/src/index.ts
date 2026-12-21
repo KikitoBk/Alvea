@@ -3,6 +3,7 @@ export * from './base-types';
 export * from './properties';
 export * from './query';
 export * from './graph';
+export * from './sync';
 
 /** Ids are created on the client, which is required to work offline. */
 export function newId(): string {

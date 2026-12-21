@@ -1,0 +1,222 @@
+-- Alvéa — Supabase schema.
+--
+-- Paste this whole file into Supabase → SQL Editor → Run. It can be run again
+-- safely: it only creates what is missing and replaces the policies.
+--
+-- Mirrors the local SQLite schema (apps/web/src/data/schema.ts): same tables,
+-- same column names, text ids made on the client. JSON columns stay text, so a
+-- row goes up and comes back byte for byte.
+--
+-- Who sees what: everything belongs to an alvéole (space). You see an alvéole
+-- if you are in its space_members. Home views (space_id null) belong to their
+-- owner_id. Built-in types (space_id null) are shared by everyone.
+
+-- ---------------------------------------------------------------------------
+-- Tables
+-- ---------------------------------------------------------------------------
+
+create table if not exists public.spaces (
+  id text primary key,
+  kind text,
+  name text,
+  icon text,
+  parent_id text,
+  created_by uuid default auth.uid(),
+  created_at text,
+  updated_at text
+);
+
+create table if not exists public.space_members (
+  id text primary key,
+  space_id text not null,
+  user_id uuid not null,
+  role text
+);
+create index if not exists space_members_space on public.space_members (space_id);
+create index if not exists space_members_user on public.space_members (user_id);
+
+create table if not exists public.object_types (
+  id text primary key,
+  key text,
+  name text,
+  plural_name text,
+  icon text,
+  space_id text,
+  properties text,
+  renderer text
+);
+
+create table if not exists public.objects (
+  id text primary key,
+  space_id text not null,
+  type_id text,
+  title text,
+  properties text,
+  content text,
+  created_at text,
+  updated_at text,
+  deleted_at text
+);
+create index if not exists objects_space on public.objects (space_id);
+
+create table if not exists public.relation_types (
+  id text primary key,
+  key text,
+  label text,
+  inverse_label text
+);
+
+-- space_id: the alvéole of the "from" object. A link from your personal space
+-- to a group project stays yours.
+create table if not exists public.relations (
+  id text primary key,
+  space_id text,
+  from_id text,
+  to_id text,
+  type_id text,
+  created_at text
+);
+create index if not exists relations_space on public.relations (space_id);
+
+create table if not exists public.views (
+  id text primary key,
+  space_id text,
+  owner_id uuid,
+  name text,
+  renderer text,
+  query text,
+  config text,
+  position integer
+);
+create index if not exists views_space on public.views (space_id);
+create index if not exists views_owner on public.views (owner_id);
+
+-- space_id / owner_id: copied from the view, so access and sync need no join.
+create table if not exists public.view_items (
+  id text primary key,
+  view_id text,
+  space_id text,
+  owner_id uuid,
+  object_id text,
+  layout text
+);
+create index if not exists view_items_space on public.view_items (space_id);
+create index if not exists view_items_owner on public.view_items (owner_id);
+
+create table if not exists public.activity (
+  id text primary key,
+  space_id text,
+  object_id text,
+  user_id uuid,
+  action text,
+  diff text,
+  at text
+);
+create index if not exists activity_space on public.activity (space_id);
+
+-- ---------------------------------------------------------------------------
+-- Access helpers (security definer: they read space_members without RLS,
+-- which avoids policies that query their own table).
+-- ---------------------------------------------------------------------------
+
+create or replace function public.is_member(space text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from space_members where space_id = space and user_id = auth.uid());
+$$;
+
+-- Owners, and the creator of an alvéole (before their own membership row lands).
+create or replace function public.can_manage(space text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from space_members where space_id = space and user_id = auth.uid() and role = 'owner')
+      or exists (select 1 from spaces where id = space and created_by = auth.uid());
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Row level security
+-- ---------------------------------------------------------------------------
+
+alter table public.spaces enable row level security;
+alter table public.space_members enable row level security;
+alter table public.object_types enable row level security;
+alter table public.objects enable row level security;
+alter table public.relation_types enable row level security;
+alter table public.relations enable row level security;
+alter table public.views enable row level security;
+alter table public.view_items enable row level security;
+alter table public.activity enable row level security;
+
+drop policy if exists "spaces read" on public.spaces;
+drop policy if exists "spaces create" on public.spaces;
+drop policy if exists "spaces edit" on public.spaces;
+drop policy if exists "spaces delete" on public.spaces;
+create policy "spaces read" on public.spaces for select to authenticated
+  using (is_member(id) or created_by = auth.uid());
+create policy "spaces create" on public.spaces for insert to authenticated
+  with check (created_by = auth.uid());
+create policy "spaces edit" on public.spaces for update to authenticated
+  using (is_member(id) or created_by = auth.uid()) with check (is_member(id) or created_by = auth.uid());
+create policy "spaces delete" on public.spaces for delete to authenticated
+  using (can_manage(id));
+
+drop policy if exists "members read" on public.space_members;
+drop policy if exists "members add" on public.space_members;
+drop policy if exists "members edit" on public.space_members;
+drop policy if exists "members remove" on public.space_members;
+create policy "members read" on public.space_members for select to authenticated
+  using (is_member(space_id) or can_manage(space_id));
+create policy "members add" on public.space_members for insert to authenticated
+  with check (can_manage(space_id));
+create policy "members edit" on public.space_members for update to authenticated
+  using (can_manage(space_id)) with check (can_manage(space_id));
+create policy "members remove" on public.space_members for delete to authenticated
+  using (can_manage(space_id) or user_id = auth.uid());
+
+drop policy if exists "types read" on public.object_types;
+drop policy if exists "types write" on public.object_types;
+create policy "types read" on public.object_types for select to authenticated
+  using (space_id is null or is_member(space_id));
+create policy "types write" on public.object_types for all to authenticated
+  using (space_id is null or is_member(space_id)) with check (space_id is null or is_member(space_id));
+
+drop policy if exists "objects access" on public.objects;
+create policy "objects access" on public.objects for all to authenticated
+  using (is_member(space_id)) with check (is_member(space_id));
+
+drop policy if exists "relation types read" on public.relation_types;
+drop policy if exists "relation types write" on public.relation_types;
+create policy "relation types read" on public.relation_types for select to authenticated using (true);
+create policy "relation types write" on public.relation_types for all to authenticated using (true) with check (true);
+
+drop policy if exists "relations access" on public.relations;
+create policy "relations access" on public.relations for all to authenticated
+  using (is_member(space_id)) with check (is_member(space_id));
+
+drop policy if exists "views access" on public.views;
+create policy "views access" on public.views for all to authenticated
+  using (owner_id = auth.uid() or is_member(space_id))
+  with check (owner_id = auth.uid() or is_member(space_id));
+
+drop policy if exists "view items access" on public.view_items;
+create policy "view items access" on public.view_items for all to authenticated
+  using (owner_id = auth.uid() or is_member(space_id))
+  with check (owner_id = auth.uid() or is_member(space_id));
+
+-- History is append-only: you write your own lines, nobody edits them.
+drop policy if exists "activity read" on public.activity;
+drop policy if exists "activity add" on public.activity;
+create policy "activity read" on public.activity for select to authenticated
+  using (is_member(space_id));
+create policy "activity add" on public.activity for insert to authenticated
+  with check (user_id = auth.uid() and is_member(space_id));
+
+-- ---------------------------------------------------------------------------
+-- Replication for PowerSync
+-- PowerSync's "Set Up with Supabase" creates its own database user and a
+-- publication named "powersync". If you connect it by hand instead, run:
+--   create publication powersync for table spaces, space_members, object_types,
+--     objects, relation_types, relations, views, view_items, activity;
+-- ---------------------------------------------------------------------------

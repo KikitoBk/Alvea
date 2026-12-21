@@ -1,20 +1,21 @@
 import { PowerSyncDatabase } from '@powersync/web';
+import { startAccount } from './account';
 import { AppSchema } from './schema';
-import { seedIfEmpty } from './seed';
-import { localOnlySync, type SyncAdapter } from './sync';
 
 let instance: Promise<PowerSyncDatabase> | null = null;
 
-/** Opens the local database once per page (one instance per file, as PowerSync requires). */
-export function openDatabase(sync: SyncAdapter = localOnlySync): Promise<PowerSyncDatabase> {
+/**
+ * Opens the local database once per page (one instance per file, as PowerSync
+ * requires). Sync, if any, starts in the background: the app never waits for it.
+ */
+export function openDatabase(): Promise<PowerSyncDatabase> {
   instance ??= (async () => {
     const db = new PowerSyncDatabase({
       schema: AppSchema,
       database: { dbFilename: 'alvea.db' },
     });
     await db.init();
-    await seedIfEmpty(db);
-    await sync.start(db);
+    await startAccount(db);
     return db;
   })();
   return instance;

@@ -6,7 +6,7 @@
 2. **Relations de première classe.** Appartenir à un projet est une relation `belongs_to`, pas un dossier. Un objet partagé reste un seul objet.
 3. **Les types sont des données.** Ajouter un type ou une propriété ne demande aucune migration de schéma. Les types de base ont des id fixes (`type.task`) et sont mis à jour à chaque démarrage (`seed.ts`).
 4. **Local d'abord.** L'interface lit et écrit uniquement la base SQLite locale. Rien n'attend le réseau. Les ids sont générés côté client.
-5. **Adaptateurs.** Tout service externe (sync, auth, stockage, Git, médias, Penpot) passe par une interface dans `apps/web/src/data` (ex. `SyncAdapter`). Passer à un serveur perso = changer d'adaptateur.
+5. **Adaptateurs.** Tout service externe (sync, auth, stockage, Git, médias, Penpot) passe par une interface dans `apps/web/src/data` (ex. `account.ts` pour les comptes et la synchro). Passer à un serveur perso = changer d'adaptateur ou d'URL.
 6. **Historique.** Toute écriture passe par `src/data/repo.ts`. Une modification d'objet ou de relation ajoute une ligne `activity` dans la même transaction ; les données propres à une vue (positions sur un canvas) n'en ajoutent pas.
 7. **Outils spécialisés intégrés, pas réimplémentés** (Penpot, moteur 3D, GitHub).
 8. **Gratuit obligatoire**, open source préféré.
@@ -18,6 +18,7 @@ Avant d'ajouter une fonctionnalité : quelle donnée ? nouvel objet, relation ou
 - Code, identifiants et commentaires en anglais ; interface en français.
 - `packages/model` reste pur : pas de React, pas de stockage. Toute logique testable (filtres, tri, regroupement, patchs, validation) y va, avec ses tests.
 - Les colonnes JSON (`properties`, `query`, `config`…) ne sont lues et écrites que dans `rows.ts`, `repo.ts` et `seed.ts`.
+- Synchro (décision 0006) : toute table ou colonne ajoutée l'est aux trois endroits, `src/data/schema.ts`, `backend/supabase/schema.sql` (avec ses politiques RLS) et `backend/powersync/sync-config.yaml`. Chaque ligne porte de quoi savoir qui la voit : `space_id`, ou `owner_id` pour ce qui n'appartient à aucune alvéole. Les données s'écrivent au nom de `currentUserId()`, jamais d'un id en dur. `apps/web/.env` ne contient que des valeurs publiques.
 - Thème « verre de résine ambrée » (décision 0003), défini dans `apps/web/src/styles.css` :
   - matières : `glass` (grands panneaux, avec flou), `glass-strong` (menus, dialogues, superpositions), `glass-lite` (éléments répétés comme les cartes : pas de flou, trop coûteux) ; `btn-amber` est le seul aplat de couleur (action principale) ;
   - les jetons `surface*` et `line*` sont translucides : ils teintent ce qu'il y a derrière ;
@@ -36,5 +37,7 @@ pnpm typecheck
 pnpm test
 pnpm --filter @alvea/web e2e
 ```
+
+Mise en ligne et comptes : voir `docs/mise-en-ligne.md`.
 
 Toujours lancer `typecheck`, `test` et `e2e` avant de pousser.
