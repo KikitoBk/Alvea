@@ -6,6 +6,7 @@ export * from './graph';
 export * from './sync';
 export * from './spaces';
 export * from './document';
+export * from './views';
 
 /** Ids are created on the client, which is required to work offline. */
 export function newId(): string {

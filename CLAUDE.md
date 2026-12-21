@@ -19,6 +19,8 @@ Avant d'ajouter une fonctionnalité : quelle donnée ? nouvel objet, relation ou
 - `packages/model` reste pur : pas de React, pas de stockage. Toute logique testable (filtres, tri, regroupement, patchs, validation) y va, avec ses tests.
 - Les colonnes JSON (`properties`, `query`, `config`…) ne sont lues et écrites que dans `rows.ts`, `repo.ts` et `seed.ts`.
 - Synchro (décision 0006) : toute table ou colonne ajoutée l'est aux trois endroits, `src/data/schema.ts`, `backend/supabase/schema.sql` (avec ses politiques RLS) et `backend/powersync/sync-config.yaml`. Chaque ligne porte de quoi savoir qui la voit : `space_id`, ou `owner_id` pour ce qui n'appartient à aucune alvéole. Les données s'écrivent au nom de `currentUserId()`, jamais d'un id en dur. `apps/web/.env` ne contient que des valeurs publiques.
+- Pages (décision 0008) : le contenu d'un objet est dans `objects.content`, écrit seulement par `savePage`, qui aligne les relations `mentionne` sur les mentions. L'éditeur (BlockNote) reste dans `src/pages/PageEditor.tsx`, chargé à la demande ; il ne connaît pas la base.
+- Vues (décision 0008) : une vue se règle en écrivant sa `query` et sa `config` (`updateView`) ; les règles « quels filtres pour quelle propriété » et le calcul du bilan sont dans `packages/model/src/views.ts`. Le démarrage ne recrée jamais une vue supprimée.
 - Thème « verre de résine ambrée » (décision 0003), défini dans `apps/web/src/styles.css` :
   - matières : `glass` (grands panneaux, avec flou), `glass-strong` (menus, dialogues, superpositions), `glass-lite` (éléments répétés comme les cartes : pas de flou, trop coûteux) ; `btn-amber` est le seul aplat de couleur (action principale) ;
   - les jetons `surface*` et `line*` sont translucides : ils teintent ce qu'il y a derrière ;

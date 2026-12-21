@@ -52,20 +52,18 @@ export async function ensureAccountBasics(db: PowerSyncDatabase, email: string |
  * Databases created by an earlier version get the views added since then.
  * A view is matched by renderer: a space that already has a graph keeps its own.
  */
+/**
+ * Home and every alvéole need at least one view. Views are the user's to
+ * delete, rename or add, so only an empty set is refilled: never one view
+ * at a time, which would bring back a view on every start (and on every
+ * synced device).
+ */
 async function addMissingViews(tx: Transaction) {
   const spaces = await tx.getAll<{ id: string }>('SELECT id FROM spaces');
   for (const spaceId of [null, ...spaces.map((s) => s.id)]) {
     const where = spaceId === null ? 'space_id IS NULL' : 'space_id = ?';
-    const params = spaceId === null ? [] : [spaceId];
-    const existing = await tx.getAll<{ renderer: string; position: number }>(`SELECT renderer, position FROM views WHERE ${where}`, params);
-    const renderers = new Set(existing.map((v) => v.renderer));
-    let position = Math.max(-1, ...existing.map((v) => v.position ?? 0)) + 1;
-    const wanted = spaceId === null ? HOME_VIEWS : DEFAULT_VIEWS;
-    for (const v of wanted) {
-      if (renderers.has(v.renderer)) continue;
-      await insertViews(tx, spaceId, [v], position++);
-      renderers.add(v.renderer);
-    }
+    const any = await tx.getOptional(`SELECT id FROM views WHERE ${where} LIMIT 1`, spaceId === null ? [] : [spaceId]);
+    if (!any) await insertViews(tx, spaceId, spaceId === null ? HOME_VIEWS : DEFAULT_VIEWS);
   }
 }
 
@@ -122,6 +120,8 @@ const DEFAULT_VIEWS: ViewSeed[] = [
   { name: 'Tableau', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
   { name: 'Canvas', renderer: 'canvas', query: {} },
   { name: 'Graphe', renderer: 'graph', query: {} },
+  { name: 'Liste', renderer: 'list', query: {}, config: { groupBy: 'status' } },
+  { name: 'Bilan', renderer: 'dashboard', query: {}, config: { groupBy: 'status' } },
   { name: 'Tous les objets', renderer: 'table', query: {}, config: { columns: ['status'] } },
 ];
 
@@ -131,6 +131,7 @@ const HOME_VIEWS: ViewSeed[] = [
   { name: 'Toutes les tâches', renderer: 'table', query: { typeKeys: ['task'], sort: [{ field: 'status', direction: 'asc' }] } },
   { name: 'Tableau global', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
   { name: 'Canvas global', renderer: 'canvas', query: {} },
+  { name: 'Bilan global', renderer: 'dashboard', query: {}, config: { groupBy: 'status' } },
 ];
 
 /** Views of an alvéole belong to it; home views (no alvéole) to the current user. */

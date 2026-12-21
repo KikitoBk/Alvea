@@ -1,7 +1,7 @@
 import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import type { PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
-import { Columns3, LayoutGrid, Network, Plus, Table2, Frame } from 'lucide-react';
+import { LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
 import { CommandPalette } from './components/CommandPalette';
@@ -14,6 +14,9 @@ import { openDatabase } from './data/db';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
 import { createObject } from './data/repo';
 import { PageView } from './pages/PageView';
+import { DashboardView } from './views/DashboardView';
+import { ListView } from './views/ListView';
+import { RENDERER_ICONS, ViewSettings } from './views/ViewSettings';
 import { spaceKey, useUi } from './state/ui';
 import { CanvasView } from './views/canvas/CanvasView';
 import { GraphView } from './views/graph/GraphView';
@@ -60,12 +63,7 @@ function Splash({ children }: { children: React.ReactNode }) {
   );
 }
 
-const RENDERER_ICONS: Partial<Record<ViewRenderer, typeof Table2>> = {
-  table: Table2,
-  kanban: Columns3,
-  canvas: Frame,
-  graph: Network,
-};
+
 
 function Workspace() {
   const db = useDb();
@@ -78,6 +76,12 @@ function Workspace() {
   const pageId = useUi((s) => s.pageId);
   const openPage = useUi((s) => s.openPage);
   const setSpaceDialog = useUi((s) => s.setSpaceDialog);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // When a view was last asked for: a missing one is "on its way" only for a moment (then it was deleted elsewhere).
+  const lastViewRequest = useRef(0);
+  useEffect(() => useUi.subscribe((s, prev) => {
+    if (s.viewBySpace !== prev.viewBySpace) lastViewRequest.current = Date.now();
+  }), []);
   useInviteFromLink();
 
   // A remembered space may no longer exist (other device, reset): fall back to Home.
@@ -86,7 +90,9 @@ function Workspace() {
 
   const views = useViews(currentSpaceId);
   const objects = useObjects(currentSpaceId);
-  const view: ViewDef | undefined = views.find((v) => v.id === viewBySpace[spaceKey(currentSpaceId)]) ?? views[0];
+  const requestedView = viewBySpace[spaceKey(currentSpaceId)];
+  const view: ViewDef | undefined = views.find((v) => v.id === requestedView) ?? views[0];
+  const viewPending = Boolean(requestedView) && view?.id !== requestedView && views.length > 0 && Date.now() - lastViewRequest.current < 3000;
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
 
   /** New objects go to the current space; from Home, to the first group space. */
@@ -136,6 +142,10 @@ function Workspace() {
             <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
           ) : view.renderer === 'graph' ? (
             <GraphView key={view.id} {...viewProps} />
+          ) : view.renderer === 'list' ? (
+            <ListView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
+          ) : view.renderer === 'dashboard' ? (
+            <DashboardView key={view.id} {...viewProps} />
           ) : (
             <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
           )
@@ -162,6 +172,19 @@ function Workspace() {
         )}
         <span className="mx-1 h-5 w-px shrink-0 bg-ink/15 max-sm:hidden" aria-hidden />
         <ViewSwitcher views={views} activeId={view?.id} onOpen={(id) => openView(currentSpaceId, id)} />
+        {view && (
+          <button
+            type="button"
+            data-view-settings-toggle
+            onClick={() => setSettingsOpen((o) => !o)}
+            aria-label="Régler la vue"
+            aria-expanded={settingsOpen}
+            title="Régler la vue : filtres, tri, affichage"
+            className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors ${settingsOpen ? 'ui-active' : 'text-ink-muted hover:bg-ink/[0.07] hover:text-ink'}`}
+          >
+            <SlidersHorizontal size={17} />
+          </button>
+        )}
         <span className="shrink-0 px-2 text-[12.5px] text-ink-faint tabular-nums max-2xl:hidden">
           {objects.length} objet{objects.length > 1 ? 's' : ''}
         </span>
@@ -187,6 +210,10 @@ function Workspace() {
           if (id) openPage(id);
         }}
       />
+      {/* A view just created is opened before it is read back: wait for it, so settings never edit the previous one. */}
+      {settingsOpen && view && !viewPending && (
+        <ViewSettings key={view.id} view={view} views={views} types={types} onClose={() => setSettingsOpen(false)} />
+      )}
       <AccountDialog />
       <SpaceDialog />
     </div>

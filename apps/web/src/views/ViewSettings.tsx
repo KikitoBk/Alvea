@@ -1,0 +1,449 @@
+import {
+  groupableFields,
+  operatorLabel,
+  operatorsFor,
+  operatorTakesValue,
+  RENDERER_LABELS,
+  viewFields,
+  type Filter,
+  type FilterOperator,
+  type PropertyValue,
+  type Sort,
+  type ViewDef,
+  type ViewField,
+  type ViewRenderer,
+} from '@alvea/model';
+import { ArrowDownNarrowWide, ArrowUpNarrowWide, Columns3, Copy, Frame, LayoutDashboard, List, Network, Plus, Table2, Trash, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { TypeIcon } from '../components/ui';
+import { useDb, type TypeIndex } from '../data/hooks';
+import { createView, deleteView, updateView } from '../data/repo';
+import { useUi } from '../state/ui';
+import { propertyColumns, viewTypes } from './viewModel';
+
+export const RENDERER_ICONS: Record<ViewRenderer, typeof Table2> = {
+  table: Table2,
+  list: List,
+  kanban: Columns3,
+  canvas: Frame,
+  graph: Network,
+  dashboard: LayoutDashboard,
+};
+const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'canvas', 'graph', 'dashboard'];
+
+const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
+
+/**
+ * How a view looks at the data: everything here edits the view's query and
+ * config, never the objects. Changes apply as you make them.
+ */
+export function ViewSettings({ view: stored, views, types, onClose }: { view: ViewDef; views: ViewDef[]; types: TypeIndex; onClose(): void }) {
+  const db = useDb();
+  // Edits apply here at once and are written behind: two quick changes in a
+  // row build on each other instead of on a view not yet read back.
+  const [view, setView] = useState(stored);
+  const written = useRef<string | null>(null);
+  useEffect(() => {
+    const incoming = JSON.stringify(stored);
+    if (written.current === null || written.current === incoming) {
+      written.current = null;
+      setView(stored);
+    }
+  }, [stored]);
+  const openView = useUi((s) => s.openView);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Element;
+      if (!ref.current?.contains(target) && !target.closest('[data-view-settings-toggle]')) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+    };
+  }, [onClose]);
+
+  const shown = viewTypes(view, types);
+  const fields = viewFields(shown);
+  const fieldByKey = new Map(fields.map((f) => [f.key, f]));
+  const groupable = groupableFields(shown);
+  const filters = view.query.filters ?? [];
+  const sorts = view.query.sort ?? [];
+  const save = (patch: Parameters<typeof updateView>[2]) => {
+    const next: ViewDef = { ...view, ...patch };
+    written.current = JSON.stringify(next);
+    setView(next);
+    void updateView(db, view.id, patch);
+  };
+  const setFilters = (next: Filter[]) => save({ query: { ...view.query, filters: next } });
+  const setSorts = (next: Sort[]) => save({ query: { ...view.query, sort: next } });
+
+  const toggleType = (key: string) => {
+    const keys = new Set(view.query.typeKeys ?? []);
+    if (keys.has(key)) keys.delete(key);
+    else keys.add(key);
+    // Filters on a field no remaining type has would hide everything: drop them.
+    const remaining = viewFields(keys.size ? types.list.filter((t) => keys.has(t.key)) : types.list).map((f) => f.key);
+    save({
+      query: {
+        ...view.query,
+        typeKeys: [...keys],
+        filters: filters.filter((f) => remaining.includes(f.field)),
+        sort: sorts.filter((s) => remaining.includes(s.field)),
+      },
+    });
+  };
+
+  const setRenderer = (renderer: ViewRenderer) => {
+    const config = { ...view.config };
+    if ((renderer === 'kanban' || renderer === 'dashboard') && !config.groupBy && groupable[0]) config.groupBy = groupable[0].key;
+    save({ renderer, config });
+  };
+
+  // From the click until the new view opens, this panel shows nothing to edit.
+  const [switching, setSwitching] = useState(false);
+  const duplicate = async () => {
+    setSwitching(true);
+    const id = await createView(db, view.spaceId, { name: `${view.name} (copie)`, renderer: view.renderer, query: view.query, config: view.config });
+    openView(view.spaceId, id);
+  };
+  const addView = async () => {
+    setSwitching(true);
+    const id = await createView(db, view.spaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: {} });
+    openView(view.spaceId, id);
+  };
+  const remove = async () => {
+    if (!window.confirm(`Supprimer la vue « ${view.name} » ? Les objets ne sont pas touchés.`)) return;
+    const next = views.find((v) => v.id !== view.id);
+    await deleteView(db, view.id);
+    if (next) openView(view.spaceId, next.id);
+    onClose();
+  };
+
+  const allColumns = propertyColumns({ ...view, config: { ...view.config, columns: undefined } }, types);
+  const visible = new Set(propertyColumns(view, types).map((c) => c.key));
+  const toggleColumn = (key: string) => {
+    const next = allColumns.map((c) => c.key).filter((k) => (k === key ? !visible.has(k) : visible.has(k)));
+    save({ config: { ...view.config, columns: next } });
+  };
+
+  if (switching) {
+    return (
+      <div ref={ref} className="glass-strong fixed top-[84px] left-1/2 z-40 w-[min(600px,calc(100vw-24px))] -translate-x-1/2 rounded-[22px] p-5 text-ink-muted">
+        Création de la vue…
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label="Réglages de la vue"
+      className="glass-strong animate-pop fixed top-[84px] left-1/2 z-40 max-h-[calc(100vh-110px)] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-y-auto rounded-[22px] p-5"
+    >
+      <div className="mb-4 flex items-center gap-3">
+        <input
+          key={view.id}
+          aria-label="Nom de la vue"
+          defaultValue={view.name}
+          onBlur={(e) => e.target.value.trim() !== view.name && save({ name: e.target.value })}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          className="font-display -mx-2 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-[24px] font-bold outline-none hover:bg-ink/[0.05] focus:bg-ink/[0.07]"
+        />
+        <button type="button" onClick={onClose} aria-label="Fermer" className="rounded-full p-1.5 text-ink-muted hover:bg-ink/[0.07]">
+          <X size={18} />
+        </button>
+      </div>
+
+      <Section title="Affichage">
+        <div role="radiogroup" aria-label="Affichage" className="grid grid-cols-3 gap-1 rounded-2xl bg-well p-1 sm:grid-cols-6">
+          {RENDERERS.map((r) => {
+            const Icon = RENDERER_ICONS[r];
+            const active = view.renderer === r;
+            return (
+              <button
+                key={r}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setRenderer(r)}
+                className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[12px] transition-colors ${active ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}
+              >
+                <Icon size={16} /> {RENDERER_LABELS[r]}
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="Types d’objets" hint={(view.query.typeKeys?.length ?? 0) === 0 ? 'Aucun choisi : tous les types' : undefined}>
+        <div className="flex flex-wrap gap-1.5">
+          {types.list.map((t) => {
+            const on = view.query.typeKeys?.includes(t.key) ?? false;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleType(t.key)}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] ring-1 ring-inset transition-colors ${on ? 'ui-active ring-transparent' : 'text-ink-muted ring-line hover:text-ink'}`}
+              >
+                <TypeIcon name={t.icon} size={13} /> {t.pluralName}
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="Filtres">
+        <div className="flex flex-col gap-2">
+          {filters.map((f, i) => (
+            <FilterRow
+              key={i}
+              filter={f}
+              fields={fields}
+              field={fieldByKey.get(f.field)}
+              onChange={(next) => setFilters(filters.map((x, j) => (j === i ? next : x)))}
+              onRemove={() => setFilters(filters.filter((_, j) => j !== i))}
+            />
+          ))}
+          <AddButton onClick={() => setFilters([...filters, { field: 'title', op: 'contains', value: '' }])}>Ajouter un filtre</AddButton>
+        </div>
+      </Section>
+
+      <Section title="Tri">
+        <div className="flex flex-col gap-2">
+          {sorts.map((s, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <select
+                aria-label="Trier par"
+                className={`${CONTROL} flex-1`}
+                value={s.field}
+                onChange={(e) => setSorts(sorts.map((x, j) => (j === i ? { ...x, field: e.target.value } : x)))}
+              >
+                <option value="createdAt">Date de création</option>
+                <option value="updatedAt">Dernière modification</option>
+                {fields.map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={`${CONTROL} flex items-center gap-1.5`}
+                onClick={() => setSorts(sorts.map((x, j) => (j === i ? { ...x, direction: x.direction === 'asc' ? 'desc' : 'asc' } : x)))}
+              >
+                {s.direction === 'asc' ? <ArrowUpNarrowWide size={15} /> : <ArrowDownNarrowWide size={15} />}
+                {s.direction === 'asc' ? 'Croissant' : 'Décroissant'}
+              </button>
+              <RemoveButton label="Retirer ce tri" onClick={() => setSorts(sorts.filter((_, j) => j !== i))} />
+            </div>
+          ))}
+          <AddButton onClick={() => setSorts([...sorts, { field: fields.find((f) => f.key === 'due') ? 'due' : 'title', direction: 'asc' }])}>Trier</AddButton>
+        </div>
+      </Section>
+
+      {(view.renderer === 'kanban' || view.renderer === 'list' || view.renderer === 'dashboard') && groupable.length > 0 && (
+        <Section title={view.renderer === 'kanban' ? 'Colonnes du Kanban' : view.renderer === 'dashboard' ? 'Répartition par' : 'Regrouper par'}>
+          <select
+            aria-label="Regrouper par"
+            className={`${CONTROL} w-full`}
+            value={view.config.groupBy ?? (view.renderer === 'list' ? '' : (groupable[0]?.key ?? ''))}
+            onChange={(e) => save({ config: { ...view.config, groupBy: e.target.value || undefined } })}
+          >
+            {view.renderer === 'list' && <option value="">Pas de groupes</option>}
+            {groupable.map((d) => (
+              <option key={d.key} value={d.key}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </Section>
+      )}
+
+      {(view.renderer === 'table' || view.renderer === 'list') && allColumns.length > 0 && (
+        <Section title={view.renderer === 'table' ? 'Colonnes' : 'Propriétés affichées'}>
+          <div className="flex flex-wrap gap-1.5">
+            {allColumns.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                aria-pressed={visible.has(c.key)}
+                onClick={() => toggleColumn(c.key)}
+                className={`rounded-full px-3 py-1.5 text-[13px] ring-1 ring-inset transition-colors ${visible.has(c.key) ? 'ui-active ring-transparent' : 'text-ink-muted ring-line hover:text-ink'}`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+        <button type="button" onClick={addView} className="btn-amber flex h-9 items-center gap-1.5 rounded-xl px-3.5 font-semibold">
+          <Plus size={15} /> Nouvelle vue
+        </button>
+        <button type="button" onClick={duplicate} className="flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
+          <Copy size={15} /> Dupliquer
+        </button>
+        {views.length > 1 && (
+          <button type="button" onClick={remove} className="ml-auto flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-danger">
+            <Trash size={15} /> Supprimer la vue
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="mb-4">
+      <h3 className="mb-2 flex items-baseline gap-2 text-[13px] font-semibold text-ink-muted">
+        {title}
+        {hint && <span className="font-normal text-ink-faint">{hint}</span>}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function AddButton({ onClick, children }: { onClick(): void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="flex items-center gap-1.5 self-start rounded-lg px-1.5 py-1 text-[13px] text-ink-muted hover:text-ink">
+      <Plus size={14} /> {children}
+    </button>
+  );
+}
+
+function RemoveButton({ label, onClick }: { label: string; onClick(): void }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="shrink-0 rounded-full p-1.5 text-ink-faint hover:bg-ink/[0.07] hover:text-danger">
+      <X size={15} />
+    </button>
+  );
+}
+
+function FilterRow({
+  filter,
+  fields,
+  field,
+  onChange,
+  onRemove,
+}: {
+  filter: Filter;
+  fields: ViewField[];
+  field: ViewField | undefined;
+  onChange(next: Filter): void;
+  onRemove(): void;
+}) {
+  const kind = field?.kind ?? 'text';
+  const ops = operatorsFor(kind);
+  const pickField = (key: string) => {
+    const next = fields.find((f) => f.key === key);
+    const op = operatorsFor(next?.kind ?? 'text')[0]!;
+    onChange({ field: key, op, value: defaultValue(next, op) });
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="filter-row">
+      <select aria-label="Champ" className={`${CONTROL} flex-1 basis-32`} value={filter.field} onChange={(e) => pickField(e.target.value)}>
+        {fields.map((f) => (
+          <option key={f.key} value={f.key}>
+            {f.label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Condition"
+        className={`${CONTROL} basis-28`}
+        value={filter.op}
+        onChange={(e) => {
+          const op = e.target.value as FilterOperator;
+          onChange({ ...filter, op, value: operatorTakesValue(op) ? (filter.value ?? defaultValue(field, op)) : undefined });
+        }}
+      >
+        {ops.map((op) => (
+          <option key={op} value={op}>
+            {operatorLabel(op, kind)}
+          </option>
+        ))}
+      </select>
+      {operatorTakesValue(filter.op) && <ValueInput field={field} value={filter.value ?? null} onChange={(value) => onChange({ ...filter, value })} />}
+      <RemoveButton label="Retirer ce filtre" onClick={onRemove} />
+    </div>
+  );
+}
+
+function defaultValue(field: ViewField | undefined, op: FilterOperator): PropertyValue | undefined {
+  if (!operatorTakesValue(op)) return undefined;
+  if (field?.kind === 'checkbox') return true;
+  if ((field?.kind === 'select' || field?.kind === 'multiSelect') && field.options?.[0]) return field.options[0].value;
+  return field?.kind === 'number' || field?.kind === 'rating' ? 0 : '';
+}
+
+function ValueInput({ field, value, onChange }: { field: ViewField | undefined; value: PropertyValue; onChange(value: PropertyValue): void }) {
+  const cls = `${CONTROL} flex-1 basis-32`;
+  switch (field?.kind) {
+    case 'select':
+    case 'multiSelect':
+      return (
+        <select aria-label="Valeur" className={cls} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}>
+          {field.options?.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      );
+    case 'checkbox':
+      return (
+        <select aria-label="Valeur" className={cls} value={value ? 'yes' : 'no'} onChange={(e) => onChange(e.target.value === 'yes')}>
+          <option value="yes">coché</option>
+          <option value="no">non coché</option>
+        </select>
+      );
+    case 'date':
+      return <input aria-label="Valeur" type="date" className={cls} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />;
+    case 'number':
+    case 'rating':
+      return <DraftInput type="number" className={cls} value={String(value ?? 0)} onCommit={(v) => onChange(Number(v) || 0)} />;
+    default:
+      return <DraftInput className={cls} placeholder="texte" value={String(value ?? '')} onCommit={onChange} />;
+  }
+}
+
+/**
+ * Typed values are kept here while typing and written a moment after the last
+ * key (and on blur): the view re-reads them from the database, which would
+ * otherwise race with the keyboard.
+ */
+function DraftInput({ value, onCommit, ...rest }: { value: string; onCommit(value: string): void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState(value);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => setDraft(value), [value]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const commit = (v: string) => {
+    window.clearTimeout(timer.current);
+    if (v !== value) onCommit(v);
+  };
+  return (
+    <input
+      aria-label="Valeur"
+      {...rest}
+      value={draft}
+      onChange={(e) => {
+        const v = e.target.value;
+        setDraft(v);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => commit(v), 400);
+      }}
+      onBlur={() => commit(draft)}
+    />
+  );
+}

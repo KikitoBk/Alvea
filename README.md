@@ -8,6 +8,8 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 
 - modèle de données : espaces (alvéoles), types d'objets définis comme des données, objets, relations, vues, historique ;
 - base SQLite locale (PowerSync) : tout fonctionne hors ligne et persiste ;
+- pages : un éditeur par blocs pour chaque objet ; « @ » cite un objet et crée la relation, visible dans le graphe ;
+- vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
 - alvéoles : création, réglages, membres ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
 - comptes et synchronisation (Supabase + PowerSync, offres gratuites) : à la première connexion, on choisit de garder ou non les alvéoles de l'appareil ; l'icône nuage indique l'état de la synchro ;
 - navigation par alvéoles et Accueil (vue sur toutes les alvéoles) ;
@@ -58,8 +60,7 @@ docs             décisions d'architecture, guide de mise en ligne
 
 ## Suite prévue
 
-1. Vues liste et dashboard ; vues configurables (filtres, tri, colonnes) ; notes libres sur le canvas.
-2. Documents (éditeur par blocs), puis fichiers, 3D, collections, intégration GitHub.
-3. Penpot en v2, collaboration temps réel en v3.
+1. Notes libres sur le canvas ; fichiers, 3D, collections ; intégration GitHub.
+2. Penpot en v2, collaboration temps réel en v3.
 
 La spécification complète est tenue à jour dans un document séparé (« Alvéa — spécification v2 »).

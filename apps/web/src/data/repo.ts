@@ -11,6 +11,9 @@ import {
   type ObjectPatch,
   type ObjectType,
   type PropertyValues,
+  type ViewConfig,
+  type ViewQuery,
+  type ViewRenderer,
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { currentUserId } from './user';
@@ -271,5 +274,60 @@ export async function savePage(db: PowerSyncDatabase, objectId: Id, blocks: unkn
       last?.action === 'update' && last.diff.includes('"content"') && Date.parse(at) - Date.parse(last.at) < PAGE_EDIT_WINDOW_MS;
     // The diff marks that the page changed; the text itself is in the page.
     if (!sameSession) await logActivity(tx, objectId, 'update', { content: [null, null] }, at);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Views: settings of how to look, not data. No history lines.
+// ---------------------------------------------------------------------------
+
+export interface ViewInput {
+  name: string;
+  renderer: ViewRenderer;
+  query: ViewQuery;
+  config: ViewConfig;
+}
+
+/** A new view at the end of the alvéole's views (or of Home's, owned by the current user). */
+export async function createView(db: PowerSyncDatabase, spaceId: Id | null, input: ViewInput): Promise<Id> {
+  const id = newId();
+  await db.writeTransaction(async (tx) => {
+    const last = await tx.getOptional<{ p: number | null }>(
+      spaceId === null ? 'SELECT max(position) AS p FROM views WHERE space_id IS NULL' : 'SELECT max(position) AS p FROM views WHERE space_id = ?',
+      spaceId === null ? [] : [spaceId],
+    );
+    await tx.execute(
+      'INSERT INTO views (id, space_id, owner_id, name, renderer, query, config, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        id,
+        spaceId,
+        spaceId === null ? currentUserId() : null,
+        input.name.trim() || 'Nouvelle vue',
+        input.renderer,
+        JSON.stringify(input.query),
+        JSON.stringify(input.config),
+        (last?.p ?? -1) + 1,
+      ],
+    );
+  });
+  return id;
+}
+
+export async function updateView(db: PowerSyncDatabase, id: Id, input: Partial<ViewInput>): Promise<void> {
+  const sets: string[] = [];
+  const values: unknown[] = [];
+  if (input.name !== undefined) sets.push('name = ?') && values.push(input.name.trim() || 'Sans nom');
+  if (input.renderer !== undefined) sets.push('renderer = ?') && values.push(input.renderer);
+  if (input.query !== undefined) sets.push('query = ?') && values.push(JSON.stringify(input.query));
+  if (input.config !== undefined) sets.push('config = ?') && values.push(JSON.stringify(input.config));
+  if (sets.length === 0) return;
+  await db.execute(`UPDATE views SET ${sets.join(', ')} WHERE id = ?`, [...values, id]);
+}
+
+/** Removes a view and what only it held (canvas positions). Objects are untouched. */
+export async function deleteView(db: PowerSyncDatabase, id: Id): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    await tx.execute('DELETE FROM view_items WHERE view_id = ?', [id]);
+    await tx.execute('DELETE FROM views WHERE id = ?', [id]);
   });
 }

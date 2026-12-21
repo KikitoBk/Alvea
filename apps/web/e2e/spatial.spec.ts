@@ -64,14 +64,28 @@ test('connecting two cards creates a relation, visible in the graph and the cont
 
   const from = page.getByTestId('canvas-card').filter({ hasText: 'Fichiers et 3D' });
   const to = page.getByTestId('canvas-card').filter({ hasText: 'Mode Création UI' });
-  await from.hover();
-  const handle = (await from.locator('.react-flow__handle-right').boundingBox())!;
-  const target = (await to.boundingBox())!;
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(target.x + 40, target.y + 30, { steps: 15 });
-  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 5 });
-  await page.mouse.up();
+  // The first layout ends with an animated fit: wait until cards stop moving before aiming at them.
+  await expect
+    .poll(async () => {
+      const a = await to.boundingBox();
+      await page.waitForTimeout(150);
+      const b = await to.boundingBox();
+      return a && b ? Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.width - b.width) : 99;
+    })
+    .toBeLessThan(0.5);
+  // Under a loaded machine a drag can be dropped before React Flow tracks it: try it again rather than fail.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await from.hover();
+    const handle = (await from.locator('.react-flow__handle-right').boundingBox())!;
+    const target = (await to.boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x + 40, target.y + 30, { steps: 15 });
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByRole('menuitem', { name: 'utilise' })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
 
   await page.getByRole('menuitem', { name: 'utilise' }).click();
   await from.click();
