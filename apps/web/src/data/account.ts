@@ -1,6 +1,6 @@
 import { adoptRows, planUpload, type CrudLike, type Row, type TableRows } from '@alvea/model';
 import type { Authenticator, MutationUploader, PowerSyncDatabase } from '@powersync/web';
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { AppSchema } from './schema';
 import { ensureAccountBasics, refreshBuiltins, seedIfEmpty } from './seed';
@@ -29,10 +29,13 @@ const config = {
 /** False until the three public values are set (apps/web/.env). */
 export const accountsEnabled = Boolean(config.supabaseUrl && config.supabaseKey && config.powerSyncUrl);
 
-let client: SupabaseClient | null = null;
-function supabase(): SupabaseClient {
-  if (!accountsEnabled) throw new Error('Comptes non configurés');
-  client ??= createClient(config.supabaseUrl!, config.supabaseKey!, { auth: { persistSession: true, autoRefreshToken: true } });
+/** The Supabase client is loaded on first use: signed out, the app never downloads it. */
+let client: Promise<SupabaseClient> | null = null;
+function supabase(): Promise<SupabaseClient> {
+  if (!accountsEnabled) return Promise.reject(new Error('Comptes non configurés'));
+  client ??= import('@supabase/supabase-js').then(({ createClient }) =>
+    createClient(config.supabaseUrl!, config.supabaseKey!, { auth: { persistSession: true, autoRefreshToken: true } }),
+  );
   return client;
 }
 
@@ -89,36 +92,36 @@ export async function startAccount(db: PowerSyncDatabase): Promise<void> {
   await refreshBuiltins(db);
   useAccount.setState({ mode: 'account' });
 
-  watchSession(db);
-  const auth = supabase().auth;
-
-  // Reading the session may refresh it, so it may need the network: do not block on it.
-  void auth.getSession().then(({ data, error }) => {
-    const session = data.session;
-    if (session && session.user.id === bound) {
-      useAccount.setState({ email: session.user.email ?? null });
-      connect(db);
-    } else if (!error) {
-      // No session at all (signed out from another tab, or refresh token revoked).
-      useAccount.setState({ mode: 'expired' });
-    } else {
-      // Probably offline with an expired token: try again when the session comes back.
-      const { data: sub } = auth.onAuthStateChange((_event, s) => {
-        if (s?.user.id === bound) {
-          sub.subscription.unsubscribe();
-          connect(db);
-        }
-      });
-    }
-  });
+  void watchSession(db);
+  // Loading the client and reading the session may need the network: never block the app on it.
+  void supabase().then((api) =>
+    api.auth.getSession().then(({ data, error }) => {
+      const session = data.session;
+      if (session && session.user.id === bound) {
+        useAccount.setState({ email: session.user.email ?? null });
+        connect(db);
+      } else if (!error) {
+        // No session at all (signed out from another tab, or refresh token revoked).
+        useAccount.setState({ mode: 'expired' });
+      } else {
+        // Probably offline with an expired token: try again when the session comes back.
+        const { data: sub } = api.auth.onAuthStateChange((_event, s) => {
+          if (s?.user.id === bound) {
+            sub.subscription.unsubscribe();
+            connect(db);
+          }
+        });
+      }
+    }),
+  );
 }
 
 let watching = false;
 /** A session that ends on its own (revoked, signed out in another tab) puts the device in "expired". */
-function watchSession(db: PowerSyncDatabase) {
+async function watchSession(db: PowerSyncDatabase) {
   if (watching) return;
   watching = true;
-  supabase().auth.onAuthStateChange((event, session) => {
+  (await supabase()).auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_OUT' && boundAccount()) {
       useAccount.setState({ mode: 'expired' });
       void db.disconnect();
@@ -136,7 +139,7 @@ export type SignInResult =
   | { kind: 'choose'; session: Session }; // this device has its own data: ask what to do with it
 
 export async function signIn(db: PowerSyncDatabase, email: string, password: string, create: boolean): Promise<SignInResult> {
-  const auth = supabase().auth;
+  const auth = (await supabase()).auth;
   const { data, error } = create
     ? await auth.signUp({ email, password })
     : await auth.signInWithPassword({ email, password });
@@ -147,7 +150,7 @@ export async function signIn(db: PowerSyncDatabase, email: string, password: str
   useAccount.setState({ email: session.user.email ?? null });
   if (boundAccount() === session.user.id) {
     useAccount.setState({ mode: 'account' });
-    watchSession(db);
+    void watchSession(db);
     connect(db);
     return { kind: 'ready' };
   }
@@ -175,7 +178,7 @@ export async function adoptDevice(db: PowerSyncDatabase, userId: string, keep: b
   await refreshBuiltins(db);
   setBoundAccount(userId);
   useAccount.setState({ mode: 'account', rejected: null });
-  watchSession(db);
+  void watchSession(db);
   connect(db);
 }
 
@@ -191,7 +194,7 @@ export async function signOut(db: PowerSyncDatabase): Promise<void> {
   setCurrentUserId(LOCAL_USER_ID);
   await db.disconnectAndClear();
   try {
-    await supabase().auth.signOut({ scope: 'local' });
+    await (await supabase()).auth.signOut({ scope: 'local' });
   } catch {
     // Offline: the local session is dropped anyway.
   }
@@ -212,7 +215,7 @@ function connect(db: PowerSyncDatabase) {
 
 const authenticator: Authenticator = {
   async resolveCredentials() {
-    const { data, error } = await supabase().auth.getSession();
+    const { data, error } = await (await supabase()).auth.getSession();
     if (error || !data.session) throw new Error(`Session Supabase indisponible : ${error?.message ?? 'déconnecté'}`);
     return data.session.access_token;
   },
@@ -227,7 +230,7 @@ const FATAL = [/^22...$/, /^23...$/, /^42501$/, /^PGRST/];
 const upload: MutationUploader = async ({ database }) => {
   const tx = await database.getNextCrudTransaction();
   if (!tx) return;
-  const api = supabase();
+  const api = await supabase();
   try {
     for (const step of planUpload(tx.crud as unknown as CrudLike[])) {
       const table = api.from(step.table);
@@ -301,7 +304,7 @@ function frenchAuthError(message: string): string {
  */
 export async function joinWithCode(code: string): Promise<string> {
   if (useAccount.getState().mode !== 'account') throw new Error('Connecte-toi d’abord : rejoindre une alvéole demande un compte.');
-  const { data, error } = await supabase().rpc('accept_invite', { invite: code });
+  const { data, error } = await (await supabase()).rpc('accept_invite', { invite: code });
   if (error) {
     if (/invite_not_found/.test(error.message)) throw new Error('Ce code ne mène à aucune alvéole : il a peut-être été révoqué, ou pas encore synchronisé par la personne qui t’invite.');
     if (/fetch|network/i.test(error.message)) throw new Error('Pas de réseau : rejoindre une alvéole demande internet.');

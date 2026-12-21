@@ -8,6 +8,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 
 - modèle de données : espaces (alvéoles), types d'objets définis comme des données, objets, relations, vues, historique ;
 - base SQLite locale (PowerSync) : tout fonctionne hors ligne et persiste ;
+- appli installable (téléphone, tablette, ordinateur) qui s'ouvre sans réseau ; Ctrl+K → « Installer l'app » ;
 - pages : un éditeur par blocs pour chaque objet ; « @ » cite un objet et crée la relation, visible dans le graphe ;
 - vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
 - alvéoles : création, réglages, membres ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;

@@ -1,11 +1,59 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+/** Emoji names per language, loaded by the editor's emoji picker: only French is kept for offline. */
+const FOREIGN_EMOJI_DATA = /\/(?!fr-)[a-z]{2}(-[a-z]+)?-[\w-]{8}-[\w-]{8}\.js$/;
 
 export default defineConfig({
   // GitHub Pages serves the site under /Alvea/ (set by the deploy workflow).
   base: process.env.ALVEA_BASE ?? '/',
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    // Installable app that opens without network: every file needed to start
+    // is cached on first visit; a new version waits until the user accepts it.
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      manifest: {
+        name: 'Alvéa',
+        short_name: 'Alvéa',
+        description: 'Projets, pages et collections, reliés dans un seul espace.',
+        lang: 'fr',
+        start_url: '.',
+        scope: '.',
+        display: 'standalone',
+        theme_color: '#0d0906',
+        background_color: '#0d0906',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,webmanifest}'],
+        // The encrypted SQLite builds are never used.
+        globIgnores: ['**/mc-wa-sqlite*'],
+        manifestTransforms: [async (entries) => ({ manifest: entries.filter((e) => !FOREIGN_EMOJI_DATA.test(`/${e.url}`)), warnings: [] })],
+        // The SQLite engine (WASM) is about 2 MB.
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        navigateFallback: 'index.html',
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            // Anything else from this site (other languages' emoji data…): kept once fetched.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/assets/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'alvea-extra-assets', expiration: { maxEntries: 60 } },
+          },
+        ],
+      },
+    }),
+  ],
   optimizeDeps: {
     // PowerSync ships web workers and WASM files that must not be pre-bundled.
     exclude: ['@powersync/web'],

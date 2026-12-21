@@ -13,22 +13,15 @@ import {
   type ViewField,
   type ViewRenderer,
 } from '@alvea/model';
-import { ArrowDownNarrowWide, ArrowUpNarrowWide, Columns3, Copy, Frame, LayoutDashboard, List, Network, Plus, Table2, Trash, X } from 'lucide-react';
+import { ArrowDownNarrowWide, ArrowUpNarrowWide, Copy, Plus, Trash, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TypeIcon } from '../components/ui';
 import { useDb, type TypeIndex } from '../data/hooks';
+import { RENDERER_ICONS } from './rendererIcons';
 import { createView, deleteView, updateView } from '../data/repo';
 import { useUi } from '../state/ui';
 import { propertyColumns, viewTypes } from './viewModel';
 
-export const RENDERER_ICONS: Record<ViewRenderer, typeof Table2> = {
-  table: Table2,
-  list: List,
-  kanban: Columns3,
-  canvas: Frame,
-  graph: Network,
-  dashboard: LayoutDashboard,
-};
 const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'canvas', 'graph', 'dashboard'];
 
 const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';

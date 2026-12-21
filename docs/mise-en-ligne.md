@@ -57,6 +57,10 @@ Pour partager une alvéole : clique sur son nom dans la barre du haut → **Cré
 
 Une fois ton compte et celui de ton collaborateur créés, tu peux fermer les inscriptions : **Authentication → Sign In / Providers → Allow new users to sign up**.
 
+## Installer l'app
+
+Ctrl+K (ou la loupe du rayon) → « Installer l'app ». Sur Android et dans Chrome ou Edge, le navigateur propose l'installation ; sur iPhone, dans Safari : Partager → Sur l'écran d'accueil. Une fois ouverte une première fois, l'app démarre sans réseau ; une nouvelle version s'annonce par « Mettre à jour ».
+
 ## Bon à savoir
 
 - **Mise en veille** : un projet Supabase gratuit se met en pause après une semaine sans activité. Le workflow « Garder Supabase éveillé » l'interroge deux fois par semaine. Une instance PowerSync gratuite sans connexion pendant 7 jours est arrêtée : il suffit de la relancer depuis son tableau de bord (les données sont dans Supabase).

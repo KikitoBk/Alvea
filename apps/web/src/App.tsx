@@ -2,7 +2,7 @@ import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import type { PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
 import { LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
 import { CommandPalette } from './components/CommandPalette';
 import { SpaceDialog, useInviteFromLink } from './components/Spaces';
@@ -14,14 +14,18 @@ import { openDatabase } from './data/db';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
 import { createObject } from './data/repo';
 import { PageView } from './pages/PageView';
-import { DashboardView } from './views/DashboardView';
-import { ListView } from './views/ListView';
-import { RENDERER_ICONS, ViewSettings } from './views/ViewSettings';
+import { InstallDialog, PwaToasts } from './pwa';
+import { RENDERER_ICONS } from './views/rendererIcons';
 import { spaceKey, useUi } from './state/ui';
-import { CanvasView } from './views/canvas/CanvasView';
 import { GraphView } from './views/graph/GraphView';
-import { KanbanView } from './views/KanbanView';
 import { TableView } from './views/TableView';
+
+// Home opens on the graph; other views, and their libraries, load when first opened.
+const CanvasView = lazy(() => import('./views/canvas/CanvasView').then((m) => ({ default: m.CanvasView })));
+const KanbanView = lazy(() => import('./views/KanbanView').then((m) => ({ default: m.KanbanView })));
+const ListView = lazy(() => import('./views/ListView').then((m) => ({ default: m.ListView })));
+const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })));
+const ViewSettings = lazy(() => import('./views/ViewSettings').then((m) => ({ default: m.ViewSettings })));
 import { defaultTypeFor } from './views/viewModel';
 
 export function App() {
@@ -133,25 +137,27 @@ function Workspace() {
         } ${panelOpen && !spatial ? 'xl:pr-[436px]' : 'pr-4'}`}
       >
         <h1 className="sr-only">{space ? space.name : 'Accueil'}</h1>
-        {pageId ? (
-          <PageView key={pageId} id={pageId} />
-        ) : viewProps ? (
-          view.renderer === 'kanban' ? (
-            <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
-          ) : view.renderer === 'canvas' ? (
-            <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
-          ) : view.renderer === 'graph' ? (
-            <GraphView key={view.id} {...viewProps} />
-          ) : view.renderer === 'list' ? (
-            <ListView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
-          ) : view.renderer === 'dashboard' ? (
-            <DashboardView key={view.id} {...viewProps} />
+        <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture de la vue…</p>}>
+          {pageId ? (
+            <PageView key={pageId} id={pageId} />
+          ) : viewProps ? (
+            view.renderer === 'kanban' ? (
+              <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
+            ) : view.renderer === 'canvas' ? (
+              <CanvasView key={view.id} {...viewProps} onCreate={(props) => create(props, 'task')} />
+            ) : view.renderer === 'graph' ? (
+              <GraphView key={view.id} {...viewProps} />
+            ) : view.renderer === 'list' ? (
+              <ListView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
+            ) : view.renderer === 'dashboard' ? (
+              <DashboardView key={view.id} {...viewProps} />
+            ) : (
+              <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
+            )
           ) : (
-            <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
-          )
-        ) : (
-          <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
-        )}
+            <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
+          )}
+        </Suspense>
       </main>
 
       <CombDock spaces={spaces} />
@@ -212,9 +218,13 @@ function Workspace() {
       />
       {/* A view just created is opened before it is read back: wait for it, so settings never edit the previous one. */}
       {settingsOpen && view && !viewPending && (
-        <ViewSettings key={view.id} view={view} views={views} types={types} onClose={() => setSettingsOpen(false)} />
+        <Suspense fallback={null}>
+          <ViewSettings key={view.id} view={view} views={views} types={types} onClose={() => setSettingsOpen(false)} />
+        </Suspense>
       )}
       <AccountDialog />
+      <InstallDialog />
+      <PwaToasts />
       <SpaceDialog />
     </div>
   );

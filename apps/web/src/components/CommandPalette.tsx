@@ -1,10 +1,11 @@
 import { Command } from 'cmdk';
-import { Check, Cloud, FileText, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
+import { Check, Cloud, Download, FileText, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import type { Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { THEMES, useUi } from '../state/ui';
+import { usePwa } from '../pwa';
 import { useAccount } from '../data/account';
 import { Hexagon, Kbd, TypeIcon } from './ui';
 
@@ -44,6 +45,8 @@ export function CommandPalette({
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
   const accountMode = useAccount((s) => s.mode);
+  const installed = usePwa((s) => s.installed);
+  const openInstall = usePwa((s) => s.setInstallDialog);
   const openAccount = useAccount((s) => s.setDialogOpen);
   const setSpaceDialog = useUi((s) => s.setSpaceDialog);
   const currentSpace = useUi((s) => s.spaceId);
@@ -103,6 +106,11 @@ export function CommandPalette({
           {currentSpace && (
             <Item value="réglages alvéole membres inviter partager renommer" onSelect={() => run(() => setSpaceDialog({ mode: 'settings', spaceId: currentSpace }))}>
               <Settings2 size={14} className="text-ink-muted" /> Réglages et membres de l’alvéole
+            </Item>
+          )}
+          {!installed && (
+            <Item value="installer application app écran d'accueil hors ligne" onSelect={() => run(() => openInstall(true))}>
+              <Download size={14} className="text-ink-muted" /> Installer l’app
             </Item>
           )}
           {accountMode !== 'disabled' && (
