@@ -13,6 +13,7 @@ import { Hexagon } from './components/ui';
 import { openDatabase } from './data/db';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
 import { createObject } from './data/repo';
+import { PageView } from './pages/PageView';
 import { spaceKey, useUi } from './state/ui';
 import { CanvasView } from './views/canvas/CanvasView';
 import { GraphView } from './views/graph/GraphView';
@@ -74,6 +75,8 @@ function Workspace() {
   const viewBySpace = useUi((s) => s.viewBySpace);
   const openView = useUi((s) => s.openView);
   const select = useUi((s) => s.select);
+  const pageId = useUi((s) => s.pageId);
+  const openPage = useUi((s) => s.openPage);
   const setSpaceDialog = useUi((s) => s.setSpaceDialog);
   useInviteFromLink();
 
@@ -106,7 +109,7 @@ function Workspace() {
   };
 
   const panelOpen = useUi((s) => s.selectedId !== null);
-  const spatial = view?.renderer === 'graph' || view?.renderer === 'canvas';
+  const spatial = !pageId && (view?.renderer === 'graph' || view?.renderer === 'canvas');
 
   return (
     <div className="relative h-full overflow-hidden">
@@ -124,7 +127,9 @@ function Workspace() {
         } ${panelOpen && !spatial ? 'xl:pr-[436px]' : 'pr-4'}`}
       >
         <h1 className="sr-only">{space ? space.name : 'Accueil'}</h1>
-        {viewProps ? (
+        {pageId ? (
+          <PageView key={pageId} id={pageId} />
+        ) : viewProps ? (
           view.renderer === 'kanban' ? (
             <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
           ) : view.renderer === 'canvas' ? (
@@ -173,7 +178,15 @@ function Workspace() {
       </header>
 
       <ContextPanel types={types} />
-      <CommandPalette spaces={spaces} types={types} onCreateTask={() => create({}, 'task')} />
+      <CommandPalette
+        spaces={spaces}
+        types={types}
+        onCreateTask={() => create({}, 'task')}
+        onCreateDocument={async () => {
+          const id = await create({}, 'document');
+          if (id) openPage(id);
+        }}
+      />
       <AccountDialog />
       <SpaceDialog />
     </div>

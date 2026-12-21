@@ -1,6 +1,9 @@
 import {
   applyPatch,
+  baseRelationTypeId,
   coercePropertyValue,
+  diffMentions,
+  extractMentions,
   newId,
   spaceGlyph,
   type ActivityAction,
@@ -213,5 +216,60 @@ export async function setMyName(db: PowerSyncDatabase, name: string): Promise<vo
     const exists = await tx.getOptional('SELECT id FROM profiles WHERE id = ?', [me]);
     if (exists) await tx.execute('UPDATE profiles SET name = ?, updated_at = ? WHERE id = ?', [name.trim(), at, me]);
     else await tx.execute('INSERT INTO profiles (id, name, updated_at) VALUES (?, ?, ?)', [me, name.trim(), at]);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Pages
+// ---------------------------------------------------------------------------
+
+/** One history line per writing session, not per keystroke. */
+const PAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * Saves a page and keeps its "mentions" relations in step with its @mentions,
+ * in one transaction. Mentions added or removed appear in the history like
+ * any link; the text itself is noted once per writing session.
+ */
+export async function savePage(db: PowerSyncDatabase, objectId: Id, blocks: unknown): Promise<void> {
+  const at = nowIso();
+  const mentionsType = baseRelationTypeId('mentions');
+  await db.writeTransaction(async (tx) => {
+    const current = await tx.getOptional<{ content: string | null; space_id: string }>('SELECT content, space_id FROM objects WHERE id = ?', [objectId]);
+    if (!current) return;
+    const json = JSON.stringify(blocks);
+    if (current.content === json) return;
+    await tx.execute('UPDATE objects SET content = ?, updated_at = ? WHERE id = ?', [json, at, objectId]);
+
+    const existing = await tx.getAll<{ id: string; toId: string }>(
+      'SELECT id, to_id AS toId FROM relations WHERE from_id = ? AND type_id = ?',
+      [objectId, mentionsType],
+    );
+    const { add, remove } = diffMentions(objectId, extractMentions(blocks), existing);
+    for (const toId of add) {
+      await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
+        newId(),
+        current.space_id,
+        objectId,
+        toId,
+        mentionsType,
+        at,
+      ]);
+      await logActivity(tx, objectId, 'relate', { [`relation.${mentionsType}`]: [null, toId] }, at);
+    }
+    for (const relationId of remove) {
+      const row = existing.find((r) => r.id === relationId)!;
+      await tx.execute('DELETE FROM relations WHERE id = ?', [relationId]);
+      await logActivity(tx, objectId, 'unrelate', { [`relation.${mentionsType}`]: [row.toId, null] }, at);
+    }
+
+    const last = await tx.getOptional<{ action: string; diff: string; at: string }>(
+      'SELECT action, diff, at FROM activity WHERE object_id = ? AND user_id = ? ORDER BY at DESC LIMIT 1',
+      [objectId, currentUserId()],
+    );
+    const sameSession =
+      last?.action === 'update' && last.diff.includes('"content"') && Date.parse(at) - Date.parse(last.at) < PAGE_EDIT_WINDOW_MS;
+    // The diff marks that the page changed; the text itself is in the page.
+    if (!sameSession) await logActivity(tx, objectId, 'update', { content: [null, null] }, at);
   });
 }

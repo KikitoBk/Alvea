@@ -578,6 +578,44 @@ html[data-lens] .liquid.liquid-dense {
   }
 }
 
+/* Pages (BlockNote): menus in the app's glass, mentions as chips. */
+:root {
+  --menu-bg: rgb(36 25 16 / 0.97);
+  --menu-hover: rgb(255 226 186 / 0.08);
+  --menu-shadow: 0 20px 50px -18px rgb(0 0 0 / 0.7);
+}
+.alv-editor .bn-editor {
+  padding-inline: 54px;
+  font-size: 16px;
+  line-height: 1.65;
+}
+@media (max-width: 767px) {
+  .alv-editor .bn-editor {
+    padding-inline: 18px;
+  }
+}
+/* The page is the focus: no ring around the whole editor. */
+.alv-editor [contenteditable]:focus-visible {
+  outline: none;
+}
+.mention-chip {
+  padding: 0 0.3em;
+  border-radius: 6px;
+  color: var(--color-amber-strong);
+  background: var(--color-amber-soft);
+  font-weight: 500;
+  cursor: pointer;
+}
+.mention-chip:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mention-chip[data-missing] {
+  color: var(--color-ink-faint);
+  text-decoration: line-through;
+  cursor: default;
+}
+
 /* Behind a dialog. */
 .scrim {
   background: rgb(0 0 0 / 0.45);
@@ -965,6 +1003,11 @@ html[data-theme="miel"] .on-ink input[type="date"]::-webkit-calendar-picker-indi
   opacity: 0.6;
 }
 /* The selected graph node turns to ink. */
+html[data-theme="miel"] {
+  --menu-bg: rgb(255 246 230 / 0.97);
+  --menu-hover: rgb(40 18 2 / 0.07);
+  --menu-shadow: 0 24px 60px -20px rgb(110 40 0 / 0.5);
+}
 html[data-theme="miel"] .graph-node.is-selected {
   --node-0: #3a1d07;
   --node-1: #140a03;

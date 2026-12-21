@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Check, Cloud, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
+import { Check, Cloud, FileText, Hexagon as HexIcon, House, LogIn, Palette, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import type { Space } from '@alvea/model';
@@ -29,15 +29,18 @@ export function CommandPalette({
   spaces,
   types,
   onCreateTask,
+  onCreateDocument,
 }: {
   spaces: Space[];
   types: TypeIndex;
   onCreateTask: () => void;
+  onCreateDocument: () => void;
 }) {
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPaletteOpen);
   const goToSpace = useUi((s) => s.goToSpace);
   const select = useUi((s) => s.select);
+  const openPage = useUi((s) => s.openPage);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
   const accountMode = useAccount((s) => s.mode);
@@ -87,6 +90,9 @@ export function CommandPalette({
         <Command.Group heading="Actions">
           <Item value="action nouvelle tâche créer" onSelect={() => run(onCreateTask)}>
             <Plus size={14} className="text-amber" /> Nouvelle tâche
+          </Item>
+          <Item value="action nouveau document page créer écrire" onSelect={() => run(onCreateDocument)}>
+            <FileText size={14} className="text-ink-muted" /> Nouveau document
           </Item>
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil
@@ -157,7 +163,9 @@ export function CommandPalette({
                 onSelect={() =>
                   run(() => {
                     goToSpace(o.spaceId);
-                    select(o.id);
+                    // Writing goes straight to the page; anything else opens beside the view.
+                    if (type?.key === 'document' || type?.key === 'decision' || o.content != null) openPage(o.id);
+                    else select(o.id);
                   })
                 }
               >

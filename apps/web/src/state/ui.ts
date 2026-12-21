@@ -11,6 +11,8 @@ interface UiState {
   /** Last view opened in each space; key "home" for Home. */
   viewBySpace: Record<string, Id>;
   selectedId: Id | null;
+  /** Object whose page is open full screen, over the current view. */
+  pageId: Id | null;
   paletteOpen: boolean;
   /** Alvéole dialog: create one, its settings, or join one with a code. */
   spaceDialog: SpaceDialog | null;
@@ -19,6 +21,8 @@ interface UiState {
 
   goToSpace(spaceId: Id | null): void;
   openView(spaceId: Id | null, viewId: Id): void;
+  /** Opens an object's page (and selects it, so its properties sit beside). */
+  openPage(id: Id | null): void;
   select(objectId: Id | null): void;
   setPaletteOpen(open: boolean): void;
   setSpaceDialog(dialog: SpaceDialog | null): void;
@@ -68,13 +72,15 @@ export const spaceKey = (spaceId: Id | null) => spaceId ?? 'home';
 export const useUi = create<UiState>((set) => ({
   ...loadPersisted(),
   selectedId: null,
+  pageId: null,
   paletteOpen: false,
   spaceDialog: null,
   theme: loadTheme(),
 
-  goToSpace: (spaceId) => set({ spaceId }),
+  goToSpace: (spaceId) => set({ spaceId, pageId: null }),
   openView: (spaceId, viewId) =>
-    set((s) => ({ spaceId, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } })),
+    set((s) => ({ spaceId, pageId: null, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } })),
+  openPage: (pageId) => set(pageId ? { pageId, selectedId: pageId } : { pageId: null }),
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setSpaceDialog: (spaceDialog) => set({ spaceDialog }),

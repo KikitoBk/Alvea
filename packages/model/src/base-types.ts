@@ -182,4 +182,6 @@ export const BASE_RELATION_TYPES: readonly RelationType[] = [
   { key: 'documented_by', label: 'documenté par', inverseLabel: 'documente' },
   { key: 'blocks', label: 'bloque', inverseLabel: 'bloqué par' },
   { key: 'linked_to', label: 'lié à', inverseLabel: 'lié à' },
+  // Kept in step with the @mentions of a page: written by the editor, not by hand.
+  { key: 'mentions', label: 'mentionne', inverseLabel: 'mentionné dans' },
 ].map((r) => ({ id: baseRelationTypeId(r.key), ...r }));

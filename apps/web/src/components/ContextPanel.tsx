@@ -1,5 +1,5 @@
-import { formatPropertyValue, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
-import { Clock, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
+import { formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
+import { Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
@@ -70,6 +70,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
           ))}
         </section>
 
+        <PageSection object={object} />
         <RelationsSection object={object} types={types} />
         <ActivitySection objectId={object.id} type={type} />
       </div>
@@ -116,6 +117,32 @@ interface RelationLine {
   relation: Relation;
   label: string;
   other: AlvObject | undefined;
+}
+
+/** The object's page: a glimpse, and the way in. */
+function PageSection({ object }: { object: AlvObject }) {
+  const index = useObjectIndex();
+  const openPage = useUi((s) => s.openPage);
+  const pageOpen = useUi((s) => s.pageId === object.id);
+  const excerpt = pageExcerpt(object.content, (id) => index.get(id)?.title);
+  if (pageOpen) return null;
+  return (
+    <section className="px-5 pt-1 pb-4" data-testid="page-section">
+      <SectionTitle icon={<FileText size={13} />}>Page</SectionTitle>
+      <button
+        type="button"
+        onClick={() => openPage(object.id)}
+        className="glass-lite w-full rounded-2xl px-3.5 py-3 text-left transition-colors hover:!border-(--card-hover-border)"
+      >
+        {excerpt ? (
+          <span className="line-clamp-3 text-ink-muted">{excerpt}</span>
+        ) : (
+          <span className="text-ink-faint">Pas encore de page.</span>
+        )}
+        <span className="mt-1.5 block font-semibold text-amber">{excerpt ? 'Ouvrir la page' : 'Écrire la page'}</span>
+      </button>
+    </section>
+  );
 }
 
 function RelationsSection({ object, types }: { object: AlvObject; types: TypeIndex }) {
@@ -273,7 +300,7 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
   if (entry.action !== 'update') return ACTION_LABEL[entry.action];
   const parts = Object.entries(entry.diff).map(([field, [before, after]]) => {
     if (field === 'title') return 'Titre modifié';
-    if (field === 'content') return 'Contenu modifié';
+    if (field === 'content') return 'Page modifiée';
     const key = field.replace(/^properties\./, '');
     const def = type?.properties.find((d) => d.key === key);
     if (!def) return `${key} modifié`;
@@ -281,7 +308,7 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
     const to = formatPropertyValue(def, after as never) || '—';
     return `${def.label} : ${from} → ${to}`;
   });
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 const relativeTime = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
