@@ -214,6 +214,25 @@ create policy "activity add" on public.activity for insert to authenticated
   with check (user_id = auth.uid() and is_member(space_id));
 
 -- ---------------------------------------------------------------------------
+-- Table privileges. Supabase does not grant them on tables made in SQL: the
+-- policies above only filter rows among what a role may touch at all.
+-- Signed-in users may touch the tables; visitors may only read the built-in
+-- link names (used by the keep-awake ping).
+-- ---------------------------------------------------------------------------
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on
+  public.spaces, public.space_members, public.object_types, public.objects,
+  public.relation_types, public.relations, public.views, public.view_items
+  to authenticated;
+grant select, insert on public.activity to authenticated;
+grant select on public.relation_types to anon;
+grant execute on function public.is_member(text), public.can_manage(text) to authenticated;
+
+drop policy if exists "relation types public read" on public.relation_types;
+create policy "relation types public read" on public.relation_types for select to anon using (true);
+
+-- ---------------------------------------------------------------------------
 -- Replication for PowerSync
 -- PowerSync's "Set Up with Supabase" creates its own database user and a
 -- publication named "powersync". If you connect it by hand instead, run:
