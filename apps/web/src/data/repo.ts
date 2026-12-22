@@ -15,6 +15,7 @@ import {
   pageContent,
   spaceGlyph,
   startFollowing,
+  sharedState,
   templateLink,
   writeAgreed,
   type AccountPlan,
@@ -23,6 +24,7 @@ import {
   type TrackState,
   type FollowingPage,
   type PageBlock,
+  type SharedState,
   type TemplateLink,
   type Id,
   type ObjectPatch,
@@ -274,6 +276,9 @@ export async function setMyName(db: PowerSyncDatabase, name: string): Promise<vo
 /** One history line per writing session, not per keystroke. */
 const PAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
 
+/** The same wherever it is written: two people in one page would else make two links of one mention. */
+const mentionId = (from: Id, to: Id): Id => `mention:${from}:${to}`;
+
 /**
  * Writes a page and keeps its "mentions" relations in step with its @mentions.
  * Mentions added or removed appear in the history like any link. Returns
@@ -283,14 +288,16 @@ async function writePage(tx: Transaction, objectId: Id, content: unknown, at: st
   const mentionsType = baseRelationTypeId('mentions');
   const current = await tx.getOptional<{ content: string | null; space_id: string }>('SELECT content, space_id FROM objects WHERE id = ?', [objectId]);
   if (!current) return false;
-  const json = JSON.stringify(content);
+  // Written without its state (a template, a conversion): the old one stays beside, and tells what changed.
+  const old = current.content ? sharedState(JSON.parse(current.content)) : null;
+  const json = JSON.stringify(old && content != null && !sharedState(content) ? pageContent(pageBlocks(content), templateLink(content), old) : content);
   if (current.content === json) return false;
   await tx.execute('UPDATE objects SET content = ?, updated_at = ? WHERE id = ?', [json, at, objectId]);
 
   const existing = await tx.getAll<{ id: string; toId: string }>('SELECT id, to_id AS toId FROM relations WHERE from_id = ? AND type_id = ?', [objectId, mentionsType]);
   const { add, remove } = diffMentions(objectId, extractMentions(content), existing);
   for (const toId of add) {
-    await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), current.space_id, objectId, toId, mentionsType, at]);
+    await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [mentionId(objectId, toId), current.space_id, objectId, toId, mentionsType, at]);
     await logActivity(tx, objectId, 'relate', { [`relation.${mentionsType}`]: [null, toId] }, at);
   }
   for (const relationId of remove) {
@@ -303,13 +310,19 @@ async function writePage(tx: Transaction, objectId: Id, content: unknown, at: st
 
 /**
  * Saves a page, in one transaction with its mentions; the text itself is noted
- * once per writing session. `link`: the template it followed when it was
- * opened. If it took something from it since, that comes again.
+ * once per writing session. `known`: the last saved version the editor took in.
+ * If another came since (a sync, a template, a second window), the two are put
+ * together rather than one written over the other (decision 0033).
  */
-export async function savePage(db: PowerSyncDatabase, objectId: Id, blocks: unknown, link: TemplateLink | null = null): Promise<void> {
+export async function savePage(db: PowerSyncDatabase, objectId: Id, { blocks, link, shared, known }: { blocks: unknown; link: TemplateLink | null; shared: SharedState; known: unknown }, { quiet = false } = {}): Promise<void> {
   const at = nowIso();
+  const { mergePages } = await import('../pages/liveDoc');
   await db.writeTransaction(async (tx) => {
-    if (await writePage(tx, objectId, pageContent(blocks, link), at)) await logContentEdit(tx, objectId, at);
+    const now = await tx.getOptional<{ content: string | null }>('SELECT content FROM objects WHERE id = ?', [objectId]);
+    let content = pageContent(blocks, link, shared);
+    if (now?.content && now.content !== JSON.stringify(known)) content = mergePages(content, JSON.parse(now.content), objectId, known) as typeof content;
+    // `quiet`: someone else wrote it, their own device tells the history.
+    if ((await writePage(tx, objectId, content, at)) && !quiet) await logContentEdit(tx, objectId, at);
   });
 }
 

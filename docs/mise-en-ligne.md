@@ -50,6 +50,10 @@ Le site est publié par le workflow « Mise en ligne ». Dans le dépôt GitHub,
 
 Quand `backend/supabase/schema.sql` ou `backend/powersync/sync-config.yaml` changent, il faut les reporter : relancer tout `schema.sql` dans le SQL Editor (il peut tourner plusieurs fois sans risque), et recoller `sync-config.yaml` dans Sync Streams (Validate, Deploy). `pnpm test:backend` vérifie le SQL et les droits sur un Postgres local.
 
+### Écrire à plusieurs en direct
+
+Relancer `schema.sql` suffit : il donne aux membres d'une alvéole le droit d'entrer dans le canal de ses pages (Supabase Realtime, compris dans l'offre gratuite). Pour vérifier : la même page ouverte sur deux appareils connectés, un nom coloré apparaît à côté du type. S'il n'apparaît pas, regarder si la fin de l'exécution de `schema.sql` montre l'avertissement « pages will be put together, but not live », puis rouvrir la page. Sans ce canal, les textes se réunissent quand même, à la vitesse de la synchro.
+
 ## 4. Premier compte
 
 Sur l'appareil qui a tes vraies alvéoles : icône nuage dans la barre du haut (ou Ctrl+K → « Se connecter ») → **Créer un compte** → **Les ajouter à mon compte**.

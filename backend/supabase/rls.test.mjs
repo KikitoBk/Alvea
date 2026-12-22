@@ -21,6 +21,12 @@ await db.exec(`
   alter table storage.objects enable row level security;
   grant usage on schema storage to anon, authenticated;
   grant select, insert, update, delete on storage.objects to anon, authenticated;
+  create schema realtime;
+  create table realtime.messages (id uuid primary key default gen_random_uuid(), topic text, extension text, payload jsonb);
+  alter table realtime.messages enable row level security;
+  create function realtime.topic() returns text language sql stable as $$ select nullif(current_setting('realtime.topic', true), '') $$;
+  grant usage on schema realtime to anon, authenticated;
+  grant select, insert on realtime.messages to anon, authenticated;
   grant usage on schema public to service_role;
   -- Supabase does this: every new function is open to all unless said otherwise.
   alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
@@ -179,9 +185,26 @@ await db.exec('set role service_role');
 await same('the signing key is made once', (await db.query(`select push_server('https://p.supabase.co', '{"x":"2"}') as k`)).rows[0].k, '{"x":"1"}');
 await db.exec('reset role');
 
+// A page written together: its channel is for the members of its alvéole.
+const onTopic = async (topic) => db.exec(`select set_config('realtime.topic', '${topic}', false)`);
+const listen = `select * from realtime.messages`;
+const speak = (topic) => `insert into realtime.messages (topic, extension, payload) values ('${topic}', 'broadcast', '{}')`;
+await onTopic('page:o1');
+await expectOk('B speaks in a page of theirs', B, speak('page:o1'));
+await expectOk('A hears it', A, listen, (r) => r.rows.length === 1);
+await expectDenied('C hears nothing there', C, listen, (r) => r.rows.length === 0);
+await expectDenied('C cannot speak there', C, speak('page:o1'));
+await expectDenied('a visitor hears nothing', null, listen, (r) => r.rows.length === 0);
+await onTopic('page:nope');
+await expectDenied('no channel for a page that does not exist', A, speak('page:nope'));
+await onTopic('autre:o1');
+await expectDenied('no channel for anything else', A, speak('autre:o1'));
+
 await expectOk('A revokes the invite', A, `delete from space_invites where id = 'code-123' returning id`, (r) => r.rows.length === 1);
 await expectDenied('C cannot join with the revoked code', C, `select accept_invite('code-123')`);
 await expectOk('B leaves', B, `delete from space_members where space_id = 's1' and user_id = '${B}' returning id`, (r) => r.rows.length === 1);
+await onTopic('page:o1');
+await expectDenied('B no longer hears its pages', B, listen, (r) => r.rows.length === 0);
 await expectDenied('B no longer sees it', B, `select * from objects`, (r) => r.rows.length === 0);
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

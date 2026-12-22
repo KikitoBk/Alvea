@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptRows, inOrder, isHopeless, planUpload, syncProblem } from './index';
+import { adoptRows, inOrder, isHopeless, mergeProperties, planUpload, syncProblem } from './index';
 
 const LOCAL = 'local-user';
 const ME = '7d0f6c1e-0000-4000-8000-000000000001';
@@ -87,4 +87,25 @@ describe('when the server says no', () => {
     const order = inOrder({ objects: [{ id: 'o' }], spaces: [{ id: 's' }], space_members: [{ id: 'm' }], object_types: [{ id: 'own', space_id: 's' }, { id: 'base', space_id: null }] }).filter((x) => x.rows.length > 0);
     expect(order.map((x) => x.rows[0]!.id)).toEqual(['base', 's', 'm', 'own', 'o']);
   });
+});
+
+describe('mergeProperties', () => {
+  const base = { status: 'todo', priority: 'high', tags: ['a', 'b'], due: '2026-12-24' };
+  it('keeps what each side changed', () => {
+    expect(mergeProperties(base, { ...base, status: 'done' }, { ...base, priority: 'low', note: 'x' })).toEqual({ status: 'done', priority: 'low', tags: ['a', 'b'], due: '2026-12-24', note: 'x' });
+  });
+  it('takes away what one side took away', () => {
+    const { due: _, ...without } = base;
+    expect(mergeProperties(base, without, { ...base, status: 'done' })).toEqual({ status: 'done', priority: 'high', tags: ['a', 'b'] });
+    expect(mergeProperties(base, { ...base, status: 'done' }, without)).toEqual({ status: 'done', priority: 'high', tags: ['a', 'b'] });
+  });
+  it('puts lists together, and lets the last one win for the rest', () => {
+    expect(mergeProperties(base, { ...base, tags: ['b', 'c'] }, { ...base, tags: ['a', 'b', 'd'] }).tags).toEqual(['b', 'd', 'c']);
+    expect(mergeProperties(base, { ...base, status: 'done' }, { ...base, status: 'review' }).status).toBe('done');
+  });
+});
+
+it('carries what a line held before along with its change', () => {
+  const [op] = planUpload([{ op: 'PATCH', table: 'objects', id: 'o', opData: { title: 'b' }, previousValues: { updated_at: 'x' } }]);
+  expect(op).toEqual({ kind: 'patch', table: 'objects', id: 'o', values: { title: 'b' }, previous: { updated_at: 'x' } });
 });

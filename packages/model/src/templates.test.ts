@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockText, fingerprint, followTemplate, followingPage, followsInCircle, pageBlocks, pageContent, pageExcerpt, restoreRemoved, settleBlock, startFollowing, templateLink, templateState, type PageBlock } from './index';
+import { blockText, fingerprint, followTemplate, followingPage, followsInCircle, pageBlocks, pageContent, pageExcerpt, pagePrint, restoreRemoved, settleBlock, sharedState, startFollowing, templateLink, templateState, type PageBlock } from './index';
 
 const text = (t: string) => (t ? [{ type: 'text', text: t, styles: {} }] : []);
 const h = (id: string, t = id, level = 2): PageBlock => ({ id, type: 'heading', props: { level }, content: text(t), children: [] });
@@ -161,5 +161,27 @@ describe('a page that follows a template', () => {
         page = next;
       }
     }
+  });
+});
+
+describe('the shared state a page carries (decision 0033)', () => {
+  const block = (id: string, text: string) => ({ id, type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children: [] });
+  const shared = { state: 'AAA', print: 'p' };
+  it('is beside the blocks, with or without a template, and never among them', () => {
+    const blocks = [block('a', 'un'), block('b', 'deux')];
+    const link = { id: 't', base: [] as Array<[string, string]> };
+    for (const l of [null, link]) {
+      const content = pageContent(blocks, l, shared);
+      expect(pageBlocks(content)).toEqual(blocks);
+      expect(sharedState(content)).toEqual(shared);
+      expect(templateLink(content)).toEqual(l);
+    }
+    expect(sharedState(pageContent(blocks, null))).toBeNull();
+  });
+  it('tells a page from another, whatever the editor writes for nothing', () => {
+    const print = pagePrint([block('a', 'un')]);
+    expect(pagePrint([{ ...block('a', 'un'), props: { textColor: 'default' } }])).toBe(print);
+    expect(pagePrint([block('a', 'une')])).not.toBe(print);
+    expect(pagePrint([block('z', 'un')])).not.toBe(print);
   });
 });

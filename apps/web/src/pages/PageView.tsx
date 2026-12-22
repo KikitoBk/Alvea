@@ -1,4 +1,4 @@
-import { baseRelationTypeId, pageBlocks, pageContent, templateLink, type Id } from '@alvea/model';
+import { baseRelationTypeId, templateLink, type Id, type TemplateLink } from '@alvea/model';
 import { ArrowLeft } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
@@ -9,6 +9,8 @@ import { useDb, useObject, useObjectIndex, useRelationsOf, useSpaces, type TypeI
 import { createObject, patchObject, savePage } from '../data/repo';
 import { useUi } from '../state/ui';
 import { MentionContext, type MentionTarget } from './mentions';
+import { People, useMe } from './People';
+import type { Person, Written } from './PageEditor';
 
 // The editor and its styles weigh more than the rest of the app: loaded on first page.
 const PageEditor = lazy(() => import('./PageEditor'));
@@ -33,19 +35,17 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   const select = useUi((s) => s.select);
 
   // Saving: the latest blocks wait a moment, and are flushed when the page closes.
-  const pending = useRef<unknown>(undefined);
+  const pending = useRef<{ read: () => Written; mine: boolean } | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  /** The template it followed when the editor read it: what is written goes with that. */
-  const link = useRef(templateLink(object?.content));
-  /** The content the editor holds, as saved, and older ones still coming back from the database. */
-  const held = useRef<{ now: string; before: Set<string> } | null>(null);
+  /** The template it follows, as last read: what is written goes with that. */
+  const link = useRef<TemplateLink | null>(null);
+  link.current = useMemo(() => templateLink(object?.content), [object?.content]);
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
-    if (pending.current === undefined) return;
-    const blocks = pending.current;
-    pending.current = undefined;
-    if (held.current) held.current = { now: JSON.stringify(pageContent(blocks, link.current)), before: held.current.before.add(held.current.now) };
-    await savePage(db, id, blocks, link.current);
+    if (!pending.current) return;
+    const { read, mine } = pending.current;
+    pending.current = null;
+    await savePage(db, id, { ...read(), link: link.current }, { quiet: !mine });
   }, [db, id]);
   useEffect(() => {
     const save = () => void flush();
@@ -56,33 +56,17 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
     };
   }, [flush]);
   const onChange = useCallback(
-    (blocks: unknown) => {
-      pending.current = blocks;
+    (read: () => Written, mine: boolean) => {
+      pending.current = { read, mine: mine || (pending.current?.mine ?? false) };
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
     },
     [flush],
   );
 
-  // A page that follows a template can change under the editor: it is read again,
-  // unless something is being written, which is saved first and brought up to date after.
-  const [version, setVersion] = useState(0);
-  const content = useMemo(() => (object ? JSON.stringify(object.content ?? null) : null), [object]);
-  useEffect(() => {
-    if (content === null) return;
-    if (!held.current) {
-      held.current = { now: content, before: new Set() };
-      link.current = templateLink(JSON.parse(content));
-      return;
-    }
-    if (content === held.current.now) return held.current.before.clear();
-    if (held.current.before.has(content) || pending.current !== undefined) return;
-    const next = templateLink(JSON.parse(content));
-    if (!next && !link.current) return;
-    held.current = { now: content, before: new Set() };
-    link.current = next;
-    setVersion((v) => v + 1);
-  }, [content]);
+  // Who else is here (decision 0033).
+  const [people, setPeople] = useState<Person[]>([]);
+  const me = useMe();
 
   const spaceName = useMemo(() => new Map(spaces.map((s) => [s.id, s.name])), [spaces]);
   const targets: MentionTarget[] = useMemo(
@@ -146,6 +130,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
           <TypeIcon name={type?.icon ?? ""} size={14} />
           {type?.name}, {spaceName.get(object.spaceId)}
         </span>
+        <People people={people} />
       </div>
 
       <TitleField
@@ -167,7 +152,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
 
       <MentionContext.Provider value={mentionContext}>
         <Suspense fallback={<p className="px-[54px] py-4 text-ink-faint">Ouverture de l'éditeur…</p>}>
-          <PageEditor key={`${object.id}/${version}`} initialContent={pageBlocks(object.content)} targets={targets} onChange={onChange} onCreateTarget={createTarget} />
+          <PageEditor key={object.id} pageId={object.id} content={object.content} me={me} onPeople={setPeople} targets={targets} onChange={onChange} onCreateTarget={createTarget} />
         </Suspense>
       </MentionContext.Provider>
 

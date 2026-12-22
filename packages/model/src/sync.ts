@@ -62,7 +62,7 @@ export function adoptRows(tables: TableRows, localUserId: string, userId: string
 
 export type UploadOp =
   | { kind: 'put'; table: string; rows: Row[] }
-  | { kind: 'patch'; table: string; id: string; values: Record<string, unknown> }
+  | { kind: 'patch'; table: string; id: string; values: Record<string, unknown>; previous?: Record<string, unknown> }
   | { kind: 'delete'; table: string; id: string };
 
 export interface CrudLike {
@@ -70,6 +70,8 @@ export interface CrudLike {
   table: string;
   id: string;
   opData?: Record<string, unknown>;
+  /** What the changed columns held before, where the table keeps it. */
+  previousValues?: Record<string, unknown>;
 }
 
 /**
@@ -86,12 +88,34 @@ export function planUpload(entries: readonly CrudLike[]): UploadOp[] {
       if (last?.kind === 'put' && last.table === e.table) last.rows.push(row);
       else plan.push({ kind: 'put', table: e.table, rows: [row] });
     } else if (e.op === 'PATCH') {
-      plan.push({ kind: 'patch', table: e.table, id: e.id, values: e.opData ?? {} });
+      plan.push({ kind: 'patch', table: e.table, id: e.id, values: e.opData ?? {}, ...(e.previousValues ? { previous: e.previousValues } : {}) });
     } else {
       plan.push({ kind: 'delete', table: e.table, id: e.id });
     }
   }
   return plan;
+}
+
+/**
+ * The properties of an object changed in two places at once: each keeps what it
+ * changed. For the same one, the last to arrive wins, except in a list (tags,
+ * reminders), where what either added or took out counts.
+ */
+export function mergeProperties(base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>): Record<string, unknown> {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const list = (v: unknown): v is unknown[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+  const out: Record<string, unknown> = {};
+  for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+    const [b, m, t] = [base[key], mine[key], theirs[key]];
+    let value = same(m, b) ? t : m;
+    if (!same(m, b) && !same(t, b) && !same(m, t) && [b ?? [], m ?? [], t ?? []].every(list)) {
+      const [was, here, there] = [b ?? [], m ?? [], t ?? []] as [unknown[], unknown[], unknown[]];
+      value = [...there.filter((x) => here.includes(x) || !was.includes(x)), ...here.filter((x) => !there.includes(x) && !was.includes(x))];
+      if ((value as unknown[]).length === 0) value = undefined;
+    }
+    if (value !== undefined && value !== null) out[key] = value;
+  }
+  return out;
 }
 
 /**

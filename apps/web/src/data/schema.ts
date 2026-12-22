@@ -48,7 +48,11 @@ const objects = new Table(
     updated_at: column.text,
     deleted_at: column.text,
   },
-  { indexes: { space: ['space_id'], type: ['type_id'] } },
+  {
+    indexes: { space: ['space_id'], type: ['type_id'] },
+    // What they held before goes with a change: that is how two changes made apart are put together (decision 0033).
+    trackPrevious: { columns: ['properties', 'content', 'updated_at'], onlyWhenChanged: true },
+  },
 );
 
 const relation_types = new Table({

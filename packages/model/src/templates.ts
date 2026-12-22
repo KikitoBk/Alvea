@@ -40,14 +40,25 @@ export interface FollowingPage {
  * a version of the app that knows nothing of templates still reads and saves
  * the page: at worst it stops following.
  */
-type Carrier = PageBlock & { template?: TemplateLink };
+type Carrier = PageBlock & { template?: TemplateLink; shared?: SharedState };
+
+/**
+ * What lets two versions of a page be put together letter by letter (decision
+ * 0033): the Yjs state it was written with, carried like the link above.
+ * `print` says which blocks that state is about: when something wrote the page
+ * without it, they no longer agree.
+ */
+export interface SharedState {
+  state: string;
+  print: string;
+}
 
 /** The blocks of a page, whether or not it follows a template. */
 export function pageBlocks(content: unknown): PageBlock[] {
   if (!Array.isArray(content)) return [];
   const blocks = content as Carrier[];
-  if (!blocks[0]?.template) return blocks;
-  const { template: _, ...first } = blocks[0];
+  if (!blocks[0]?.template && !blocks[0]?.shared) return blocks;
+  const { template: _, shared: __, ...first } = blocks[0];
   return [first, ...blocks.slice(1)];
 }
 
@@ -56,16 +67,24 @@ export function templateLink(content: unknown): TemplateLink | null {
   return link && typeof link.id === 'string' && Array.isArray(link.base) ? { id: link.id, base: link.base } : null;
 }
 
+export function sharedState(content: unknown): SharedState | null {
+  const shared = Array.isArray(content) ? (content as Carrier[])[0]?.shared : undefined;
+  return shared && typeof shared.state === 'string' && typeof shared.print === 'string' ? { state: shared.state, print: shared.print } : null;
+}
+
+/** The mark of a whole page, to know whether its state is still about it. */
+export const pagePrint = (blocks: readonly PageBlock[]): string => fingerprint({ id: '', type: 'page', children: blocks.map((b) => ({ ...b, mark: b.id }) as PageBlock) } as PageBlock);
+
 export function followingPage(content: unknown): FollowingPage | null {
   const template = templateLink(content);
   return template && { blocks: pageBlocks(content), template };
 }
 
 /** `content` for blocks, with or without a template to follow. */
-export function pageContent(blocks: unknown, link: TemplateLink | null): unknown {
-  if (!link) return blocks;
+export function pageContent(blocks: unknown, link: TemplateLink | null, shared: SharedState | null = null): unknown {
+  if (!link && !shared) return blocks;
   const [first = { id: 'start', type: 'paragraph', content: [], children: [] }, ...rest] = Array.isArray(blocks) ? (blocks as PageBlock[]) : [];
-  return [{ ...first, template: link }, ...rest];
+  return [{ ...first, ...(link ? { template: link } : {}), ...(shared ? { shared } : {}) }, ...rest];
 }
 
 // ---------------------------------------------------------------------------

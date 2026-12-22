@@ -1,50 +1,27 @@
-import { BlockNoteSchema, defaultInlineContentSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core';
+import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core';
 import { fr } from '@blocknote/core/locales';
+import { withCollaboration } from '@blocknote/core/yjs';
 import { BlockNoteView, type Theme } from '@blocknote/mantine';
 import '@blocknote/mantine/style.css';
-import { createReactInlineContentSpec, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem } from '@blocknote/react';
-import { DIAGRAM_STARTERS, MENTION } from '@alvea/model';
+import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem } from '@blocknote/react';
+import { DIAGRAM_STARTERS, MENTION, type SharedState } from '@alvea/model';
 import { Workflow } from 'lucide-react';
-import { useContext, useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Awareness } from 'y-protocols/awareness';
+import { LIVE, joinPage } from '../data/live';
 import { diagramBlocksExtension } from './diagramBlocks';
-import { MentionContext, type MentionTarget } from './mentions';
+import { absorb, blocksOf, fragmentOf, isSaved, readPage, receive, stateOf } from './liveDoc';
+import type { MentionTarget } from './mentions';
+import { schema } from './schema';
 
 /**
  * The block editor (BlockNote), loaded only when a page opens. It knows
  * nothing about the database: it receives the page and hands back blocks;
  * PageView saves them. Typing "@" lists objects to mention.
+ *
+ * It writes in a shared document (decision 0033): what changes elsewhere,
+ * saved or live, comes in without touching what is being written here.
  */
-
-const Mention = createReactInlineContentSpec(
-  {
-    type: MENTION,
-    propSchema: { id: { default: '' }, title: { default: '' } },
-    content: 'none',
-  },
-  {
-    render: function MentionChip({ inlineContent }) {
-      const { titleOf, open } = useContext(MentionContext);
-      const { id, title } = inlineContent.props;
-      const current = titleOf(id);
-      return (
-        <span
-          className="mention-chip"
-          data-mention-id={id}
-          data-missing={current === undefined || undefined}
-          role="link"
-          tabIndex={-1}
-          onClick={() => current !== undefined && open(id)}
-        >
-          @{current ?? title}
-        </span>
-      );
-    },
-  },
-);
-
-const schema = BlockNoteSchema.create({
-  inlineContentSpecs: { ...defaultInlineContentSpecs, [MENTION]: Mention },
-});
 
 /** The editor painted with the app's tokens: it follows the theme without knowing it. */
 const theme: Theme = {
@@ -76,27 +53,116 @@ const theme: Theme = {
   accent: { color: 'var(--color-amber)' },
 };
 
+/** The page as it is now. `known`: the last saved version that is in it. */
+export interface Written {
+  blocks: unknown;
+  shared: SharedState;
+  known: unknown;
+}
+
+export interface Person {
+  name: string;
+  color: string;
+}
+
+/** What others wrote is saved here too, if after this long their own device has not. */
+const THEIRS = 8000;
+const SAVED = Symbol('saved');
+
 export interface PageEditorProps {
-  /** Blocks as saved, or null for an empty page. */
-  initialContent: unknown;
+  pageId: string;
+  /** The page as saved, now: when it changes, the change comes in. */
+  content: unknown;
+  /** Who writes here, for the others. Null without an account: nobody else can be there. */
+  me: Person | null;
+  /** The others who have this page open. */
+  onPeople(people: Person[]): void;
   /** Objects that can be mentioned (the page itself excluded by the caller). */
   targets: MentionTarget[];
-  onChange(blocks: unknown): void;
+  /** Something to save. `read` gives it when the time comes; `mine` is false for what someone else wrote. */
+  onChange(read: () => Written, mine: boolean): void;
   /** "@nouveau titre" when nothing matches: creates the object, returns its id. */
   onCreateTarget(title: string): Promise<string | undefined>;
 }
 
-export default function PageEditor({ initialContent, targets, onChange, onCreateTarget }: PageEditorProps) {
-  const editor = useCreateBlockNote({
-    schema,
-    extensions: [diagramBlocksExtension()],
-    dictionary: { ...fr, placeholders: { ...fr.placeholders, default: 'Écris, « / » pour un bloc, « @ » pour citer un objet' } },
-    initialContent: Array.isArray(initialContent) && initialContent.length > 0 ? (initialContent as never) : undefined,
+export default function PageEditor({ pageId, content, me, onPeople, targets, onChange, onCreateTarget }: PageEditorProps) {
+  const [{ doc, awareness }] = useState(() => {
+    const doc = readPage(content, pageId);
+    return { doc, awareness: new Awareness(doc) };
   });
+  const editor = useCreateBlockNote(
+    withCollaboration({
+      collaboration: { fragment: fragmentOf(doc), user: { name: me?.name ?? '', color: me?.color ?? '#000000' }, provider: { awareness } },
+      schema,
+      extensions: [diagramBlocksExtension()],
+      dictionary: { ...fr, placeholders: { ...fr.placeholders, default: 'Écris, « / » pour un bloc, « @ » pour citer un objet' } },
+    }),
+  );
 
   // Latest props for the callbacks the editor holds on to.
-  const latest = useRef({ targets, onChange, onCreateTarget });
-  latest.current = { targets, onChange, onCreateTarget };
+  const latest = useRef({ targets, onChange, onCreateTarget, onPeople });
+  latest.current = { targets, onChange, onCreateTarget, onPeople };
+
+  // What is saved, here or elsewhere, comes in. Its own echo changes nothing.
+  const known = useRef(content);
+  const check = useRef(() => {});
+  useEffect(() => {
+    if (content == null || JSON.stringify(content) === JSON.stringify(known.current)) return;
+    absorb(doc, content, pageId, SAVED, known.current);
+    known.current = content;
+    // It may lack what was written here meanwhile: two windows, or a version from the server.
+    check.current();
+  }, [doc, content, pageId]);
+
+  useEffect(() => {
+    let timer = 0;
+    const read = () => {
+      const blocks = blocksOf(doc);
+      return { blocks, shared: stateOf(doc, blocks), known: known.current };
+    };
+    const onUpdate = (_: Uint8Array, origin: unknown) => {
+      if (origin === SAVED) return;
+      if (origin !== LIVE) return latest.current.onChange(read, true);
+      check.current();
+    };
+    const saveMissing = () => {
+      if (!isSaved(doc, known.current, pageId)) latest.current.onChange(read, false);
+    };
+    check.current = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(saveMissing, THEIRS);
+    };
+    doc.on('update', onUpdate);
+    return () => {
+      window.clearTimeout(timer);
+      doc.off('update', onUpdate);
+      if (timer) saveMissing();
+    };
+  }, [doc, pageId]);
+
+  // My name may be read after the page.
+  useEffect(() => {
+    if (me) awareness.setLocalStateField('user', me);
+  }, [awareness, me]);
+  const closing = useRef(0);
+  useEffect(() => {
+    window.clearTimeout(closing.current);
+    return () => void (closing.current = window.setTimeout(() => awareness.destroy()));
+  }, [awareness]);
+
+  const signedIn = me !== null;
+  useEffect(() => {
+    if (!signedIn) return;
+    const people = () =>
+      latest.current.onPeople([...awareness.getStates()].flatMap(([id, state]) => (id !== doc.clientID && state.user ? [state.user as Person] : [])));
+    awareness.on('change', people);
+    const leave = joinPage(pageId, doc, awareness, (update) => receive(doc, update, pageId, LIVE));
+    return () => {
+      leave();
+      awareness.off('change', people);
+      latest.current.onPeople([]);
+    };
+  }, [doc, awareness, pageId, signedIn]);
 
   const getMentionItems = useMemo(
     () =>
@@ -154,7 +220,6 @@ export default function PageEditor({ initialContent, targets, onChange, onCreate
     <BlockNoteView
       editor={editor}
       theme={theme}
-      onChange={() => latest.current.onChange(editor.document)}
       slashMenu={false}
       className="alv-editor"
       data-testid="page-editor"

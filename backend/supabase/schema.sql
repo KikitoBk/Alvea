@@ -549,6 +549,38 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Writing together, live (decision 0033)
+-- People who have the same page open talk through Supabase Realtime, on the
+-- topic "page:<object>". Only members of its alvéole may listen or speak.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.can_join_page(topic text)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select topic like 'page:%' and exists (
+    select 1 from public.objects o
+    where o.id = substr(topic, 6) and o.deleted_at is null and public.is_member(o.space_id)
+  );
+$$;
+revoke execute on function public.can_join_page(text) from public, anon;
+grant execute on function public.can_join_page(text) to authenticated;
+
+do $$
+begin
+  drop policy if exists "alvea pages: listen" on realtime.messages;
+  create policy "alvea pages: listen" on realtime.messages for select to authenticated
+    using (extension = 'broadcast' and public.can_join_page((select realtime.topic())));
+  drop policy if exists "alvea pages: speak" on realtime.messages;
+  create policy "alvea pages: speak" on realtime.messages for insert to authenticated
+    with check (extension = 'broadcast' and public.can_join_page((select realtime.topic())));
+exception when others then
+  -- The rest of this file must not depend on it.
+  raise warning 'Alvéa: pages will be put together, but not live (%).', sqlerrm;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Replication for PowerSync
 -- PowerSync's "Set Up with Supabase" creates its own database user and a
 -- publication named "powersync". If it lists tables one by one, the block

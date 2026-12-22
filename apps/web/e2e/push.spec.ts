@@ -99,7 +99,9 @@ test('with a server that does not do it, nothing is asked and the app says so', 
 test('what the server sends is shown with the app closed, and once', async ({ page, context }) => {
   await context.grantPermissions(['notifications']);
   await page.goto('/');
+  // Ready is not yet activated: a message that arrives in between is lost.
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state)).toBe('activated');
   const cdp = await context.newCDPSession(page);
   const id = new Promise<string>((resolve) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => e.registrations[0] && resolve(e.registrations[0].registrationId)));
   await cdp.send('ServiceWorker.enable');

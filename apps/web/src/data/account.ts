@@ -1,4 +1,4 @@
-import { adoptRows, inOrder, isHopeless, planUpload, type CrudLike, type Row, type TableRows } from '@alvea/model';
+import { adoptRows, inOrder, isHopeless, mergeProperties, planUpload, type CrudLike, type Row, type TableRows, type UploadOp } from '@alvea/model';
 import type { Authenticator, MutationUploader, PowerSyncDatabase } from '@powersync/web';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { create } from 'zustand';
@@ -462,6 +462,44 @@ const upload: MutationUploader = async (context) => {
   }
 };
 
+/**
+ * Changes one line. If someone else changed it since this device last saw it,
+ * theirs is not written over: the page and the properties are put together
+ * first (decision 0033). `updated_at` tells: it is a text, written by the app.
+ */
+async function change(api: SupabaseClient, { table, id, values, previous }: Extract<UploadOp, { kind: 'patch' }>) {
+  const plain = async () => (await api.from(table).update(values).eq('id', id)).error;
+  if (table !== 'objects' || !previous || !('content' in values || 'properties' in values)) return plain();
+  const write = async (row: Record<string, unknown>, seen: string) => {
+    const { data, error } = await api.from(table).update(row).eq('id', id).eq('updated_at', seen).select('id');
+    if (error) throw error;
+    return data.length > 0;
+  };
+  const read = (json: unknown) => (typeof json === 'string' && json ? (JSON.parse(json) as unknown) : null);
+  // Some properties are filled in without changing the date (a picture, where a file is kept): those are always read first.
+  if (!('properties' in values) && typeof previous.updated_at === 'string' && (await write(values, previous.updated_at))) return null;
+  for (let i = 0; i < 5; i++) {
+    const { data: there, error } = await api.from(table).select('properties,content,updated_at').eq('id', id).maybeSingle<{ properties: string | null; content: string | null; updated_at: string }>();
+    if (error) return error;
+    if (!there) return null; // gone, or no longer ours to see
+    const row = { ...values };
+    if ('content' in values && there.content !== values.content && there.content !== previous.content && there.content && values.content) {
+      const { mergePages } = await import('../pages/liveDoc');
+      row.content = JSON.stringify(mergePages(read(values.content), read(there.content), id, read(previous.content)));
+    }
+    if ('properties' in values && there.properties !== previous.properties) {
+      const props = (json: unknown) => (read(json) ?? {}) as Record<string, unknown>;
+      row.properties = JSON.stringify(mergeProperties(props(previous.properties), props(values.properties), props(there.properties)));
+    }
+    // Neither theirs nor mine: the next change of this device, which has not seen theirs yet, must stop here too.
+    if (typeof values.updated_at === 'string' && there.updated_at !== previous.updated_at) {
+      row.updated_at = new Date(Math.max(Date.parse(there.updated_at), Date.parse(values.updated_at)) + 1).toISOString();
+    }
+    if (await write(row, there.updated_at)) return null;
+  }
+  return plain();
+}
+
 const send: MutationUploader = async ({ database }) => {
   const tx = await database.getNextCrudTransaction();
   if (!tx) return;
@@ -476,7 +514,7 @@ const send: MutationUploader = async ({ database }) => {
           ? // History is append-only on the server: never overwrite a line.
             await table.upsert(step.rows, step.table === 'activity' ? { ignoreDuplicates: true } : {})
           : step.kind === 'patch'
-            ? await table.update(step.values).eq('id', step.id)
+            ? { error: await change(api, step) }
             : await table.delete().eq('id', step.id);
       if (error) throw error;
     }
