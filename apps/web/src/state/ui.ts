@@ -21,7 +21,7 @@ interface UiState {
   /** Steam, MyAnimeList and TMDB. */
   accountsOpen: boolean;
   /** The design open in Penpot, to edit or to present. */
-  design: { id: Id; mode: 'edit' | 'present' } | null;
+  design: DesignRequest | null;
   /** The book open in the reader (its file's id). */
   readingId: Id | null;
   /** Visual theme of this device. Not data: it never leaves the browser. */
@@ -37,8 +37,15 @@ interface UiState {
   setAddDialog(request: AddRequest | null): void;
   setAccountsOpen(open: boolean): void;
   read(fileId: Id | null): void;
-  openDesign(design: { id: Id; mode: 'edit' | 'present' } | null): void;
+  openDesign(design: DesignRequest | null): void;
   setTheme(theme: Theme): void;
+}
+
+export interface DesignRequest {
+  id: Id;
+  mode: 'edit' | 'present';
+  /** An element to go to, once the drawing is there. */
+  element?: { page: string; shape: string };
 }
 
 export type AddKind = MediaKind | 'video' | 'link';

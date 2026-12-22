@@ -14,7 +14,7 @@ type FileInfo = NonNullable<ReturnType<typeof fileOf>>;
 /** The picture of a file on a card: the image itself in small, or the 3D model. Nothing until there is one. */
 export function FileThumb({ object, className = '' }: { object: AlvObject; className?: string }) {
   const file = fileOf(object);
-  const design = object.typeId === 'type.design';
+  const design = object.typeId === 'type.design' || object.typeId === 'type.component';
   const pictured = file && (design || file.kind === 'image' || file.kind === 'model3d' || file.kind === 'epub');
   const { blob } = useBlob(object.spaceId, pictured ? thumbKey(file.hash) : null, { quiet: true, place: file?.stored ? { ...file.stored, path: thumbPath(file.hash) } : null });
   const url = useBlobUrl(blob);
@@ -25,7 +25,7 @@ export function FileThumb({ object, className = '' }: { object: AlvObject; class
 /** A file, shown for what it is: image, sound, film, PDF, text or 3D model. */
 export function FilePreview({ object, large = false }: { object: AlvObject; large?: boolean }) {
   const file = fileOf(object);
-  if (!file || object.typeId === 'type.design') return null;
+  if (!file || object.typeId === 'type.design' || object.typeId === 'type.component') return null;
   return <Preview key={file.hash} object={object} file={file} large={large} />;
 }
 
@@ -280,7 +280,7 @@ export function AttachedFiles({ object }: { object: AlvObject }) {
   const files = relations
     .filter((r) => r.toId === object.id && r.typeId === 'relation.belongs_to')
     .map((r) => index.get(r.fromId))
-    .filter((o): o is AlvObject => o !== undefined && fileOf(o) !== null);
+    .filter((o): o is AlvObject => o !== undefined && o.typeId !== 'type.component' && fileOf(o) !== null);
   return (
     <section className="px-5 pt-1 pb-4" data-testid="attached-files">
       <SectionTitle icon={<Paperclip size={13} />}>Fichiers</SectionTitle>

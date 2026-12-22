@@ -9,6 +9,9 @@
 (() => {
   const base = new URL('./', location.href);
   base.search = '';
+  // Penpot can draw in two ways. The new one also exports by itself, the old one
+  // asks a server for it; the new one needs WebGL 2.
+  const webgl = Boolean(document.createElement('canvas').getContext('webgl2'));
   globalThis.penpotPublicURI = base.href;
   globalThis.penpotFlags = [
     'disable-registration',
@@ -26,8 +29,7 @@
     'enable-hide-release-modal',
     // One shape map, whole: the copy kept on the device is read by the server module.
     'disable-feature-fdata-objects-map',
-    'enable-feature-render-wasm',
-    'enable-available-viewer-wasm',
+    ...(webgl ? ['enable-feature-render-wasm', 'enable-available-viewer-wasm', 'disable-render-switch', 'disable-render-wasm-info'] : []),
   ].join(' ');
 
   // Live messages between people come from a server: here, silence.
@@ -92,6 +94,75 @@
   const style = document.createElement('style');
   style.textContent = '[class*="viewer_header__share-btn"] { display: none !important; }';
   document.head.append(style);
+
+  /**
+   * What Alvéa needs of the drawing (decision 0024): which element is selected,
+   * showing one, exporting one. It goes through Penpot's own plugin interface,
+   * the one it keeps stable, and runs like a plugin; it adds nothing to the page.
+   */
+  function bridge() {
+    const { penpot, alvea } = globalThis;
+    const find = (page, shape) => penpot.currentFile?.pages.find((p) => p.id === page)?.getShapeById(shape) ?? null;
+    const about = (s) => ({ shape: s.id, name: s.name, kind: s.type, width: s.width, height: s.height });
+    const said = () => {
+      const chosen = penpot.selection;
+      return { page: penpot.currentPage?.id ?? '', count: chosen.length, ...(chosen.length === 1 ? about(chosen[0]) : {}) };
+    };
+    penpot.on('selectionchange', () => alvea.selected(said()));
+    alvea.ready({
+      selection: () => said(),
+      find: (page, shape) => {
+        const s = find(page, shape);
+        return s && about(s);
+      },
+      // The board that stands for the design: the first one reads, on the first page that has some.
+      cover: () => {
+        for (const page of penpot.currentFile?.pages ?? []) {
+          const boards = (page.root?.children ?? []).filter((s) => s.type === 'board');
+          const first = boards.sort((a, b) => a.y - b.y || a.x - b.x)[0];
+          if (first) return { page: page.id, ...about(first) };
+        }
+        return null;
+      },
+      page: () => penpot.currentPage?.id ?? '',
+      openPage: (page) => penpot.currentPage?.id === page || penpot.openPage(page),
+      show: (page, shape) => {
+        const s = find(page, shape);
+        if (!s || penpot.currentPage?.id !== page) return false;
+        penpot.selection = [s];
+        penpot.viewport.zoomIntoView([s]);
+        return true;
+      },
+      // The bytes go out through `done`: what a plugin returns is frozen first.
+      export: (page, shape, type, scale, done, failed) => {
+        const s = find(page, shape);
+        if (!s) return failed('Cet élément n’est plus dans le design.');
+        s.export({ type, scale }).then((bytes) => done(bytes), (e) => failed(String(e?.message ?? e)));
+      },
+    });
+  }
+  let asked = null;
+  /** Resolves once the drawing can be asked things; never in the viewer, which has no plugins. */
+  globalThis.alveaDrawing = () =>
+    (asked ??= new Promise((resolve) => {
+      const start = async () => {
+        const load = globalThis['ɵloadPlugin'];
+        if (!load || !document.querySelector('[class*="workspace__workspace-viewport"], [class*="viewport"]')) return setTimeout(start, 300);
+        const code = URL.createObjectURL(new Blob([`(${bridge})()`], { type: 'text/javascript' }));
+        const manifest = {
+          // Penpot's own number for "itself": no permission to grant, not in the list of plugins.
+          pluginId: '00000000-0000-0000-0000-000000000000',
+          name: 'Alvéa',
+          host: base.href,
+          code,
+          allowBackground: true,
+          permissions: ['content:read', 'content:write'],
+        };
+        await load(manifest, undefined, { alvea: { ready: (api) => resolve(api), selected: (selection) => tell({ type: 'selection', selection: { ...selection } }) } });
+        URL.revokeObjectURL(code);
+      };
+      void start();
+    }));
 
   /** Penpot refuses to be closed while an edit is not saved: that is the sign. */
   globalThis.alveaUnsaved = () => typeof globalThis.onbeforeunload === 'function';

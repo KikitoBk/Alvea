@@ -6,7 +6,7 @@ import { createRelation, deleteObject, deleteRelation, patchObject } from '../da
 import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
 import { AttachedFiles, FilePreview } from './Files';
-import { DesignPreview } from './Designs';
+import { DesignPreview, ElementPreview } from './Designs';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
 import { Hexagon, SectionTitle, TypeIcon } from './ui';
@@ -22,11 +22,12 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   const selectedId = useUi((s) => s.selectedId);
   const select = useUi((s) => s.select);
   const object = useObject(selectedId);
-  const pageId = useUi((s) => s.pageId);
+  // Beside a design being drawn, the context has its own place (DesignContext).
+  const drawing = useUi((s) => s.design !== null);
   const db = useDb();
   const spaces = useSpaces();
 
-  if (!selectedId || !object || object.deletedAt) return null;
+  if (!selectedId || !object || object.deletedAt || drawing) return null;
   const type = types.byId.get(object.typeId);
   const space = spaces.find((s) => s.id === object.spaceId);
 
@@ -63,36 +64,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <TitleEditor key={object.id} object={object} type={type} />
-        {pageId !== object.id && <FilePreview object={object} />}
-        {type?.key === 'design' && pageId !== object.id && <DesignPreview object={object} />}
-
-        {type && MEDIA.has(type.key) && (
-          <Suspense fallback={null}>
-            <MediaPanel key={object.id} object={object} type={type} />
-          </Suspense>
-        )}
-
-        <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
-          {type?.properties.length === 0 && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
-          {type?.properties.filter((def) => !def.hidden && !(def.source === 'steam' && object.properties[def.key] == null)).map((def) => (
-            <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
-              <span className="text-ink-faint">{def.label}</span>
-              <PropertyEditor
-                def={def}
-                value={object.properties[def.key]}
-                onChange={(value) => patchObject(db, object.id, { properties: { [def.key]: value } }, type)}
-              />
-            </div>
-          ))}
-        </section>
-
-        <GitHubPanel object={object} types={types} />
-        <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
-        <PageSection object={object} />
-        <AttachedFiles key={`files-${object.id}`} object={object} />
-        <RelationsSection object={object} types={types} />
-        <ActivitySection objectId={object.id} type={type} />
+        <ObjectContext object={object} types={types} />
       </div>
 
       <footer className="border-t border-line px-4 py-3">
@@ -108,6 +80,54 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
         </button>
       </footer>
     </aside>
+  );
+}
+
+/**
+ * Everything about an object, from its title to its history. `beside`: next to
+ * a drawing, where what it is linked to matters most; `here`: it is the element
+ * selected in it, so neither its picture nor the way to it are needed.
+ */
+export function ObjectContext({ object, types, beside = false, here = false }: { object: AlvObject; types: TypeIndex; beside?: boolean; here?: boolean }) {
+  const db = useDb();
+  const pageId = useUi((s) => s.pageId);
+  const drawn = useUi((s) => s.design?.id === object.id);
+  const type = types.byId.get(object.typeId);
+  return (
+    <>
+      <TitleEditor key={object.id} object={object} type={type} />
+      {pageId !== object.id && <FilePreview object={object} />}
+      {type?.key === 'design' && pageId !== object.id && !drawn && <DesignPreview object={object} />}
+      {!here && <ElementPreview object={object} />}
+
+      {type && MEDIA.has(type.key) && (
+        <Suspense fallback={null}>
+          <MediaPanel key={object.id} object={object} type={type} />
+        </Suspense>
+      )}
+
+      {(type?.key !== 'component' || type.properties.some((def) => !def.hidden)) && <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
+        {!type?.properties.some((def) => !def.hidden) && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
+        {type?.properties.filter((def) => !def.hidden && !(def.source === 'steam' && object.properties[def.key] == null)).map((def) => (
+          <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
+            <span className="text-ink-faint">{def.label}</span>
+            <PropertyEditor
+              def={def}
+              value={object.properties[def.key]}
+              onChange={(value) => patchObject(db, object.id, { properties: { [def.key]: value } }, type)}
+            />
+          </div>
+        ))}
+      </section>}
+
+      {beside && <RelationsSection object={object} types={types} />}
+      <GitHubPanel object={object} types={types} />
+      <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
+      <PageSection object={object} />
+      <AttachedFiles key={`files-${object.id}`} object={object} />
+      {!beside && <RelationsSection object={object} types={types} />}
+      <ActivitySection objectId={object.id} type={type} />
+    </>
   );
 }
 
@@ -221,7 +241,6 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
       ))}
       {adding ? (
         <RelationPicker
-          object={object}
           relationTypes={[...relationTypes.values()]}
           candidates={[...index.values()].filter((o) => o.id !== object.id)}
           types={types}
@@ -244,14 +263,13 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
   );
 }
 
-function RelationPicker({
+export function RelationPicker({
   relationTypes,
   candidates,
   types,
   onPick,
   onCancel,
 }: {
-  object: AlvObject;
   relationTypes: RelationType[];
   candidates: AlvObject[];
   types: TypeIndex;
@@ -327,7 +345,8 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
   if (entry.action !== 'update') return ACTION_LABEL[entry.action];
   const parts = Object.entries(entry.diff).map(([field, [before, after]]) => {
     if (field === 'title') return 'Titre modifié';
-    if (field === 'content') return 'Page modifiée';
+    if (field === 'content') return type?.key === 'design' ? 'Dessin modifié' : 'Page modifiée';
+    if (field === 'file') return 'Fichier remplacé';
     if (field === 'type') return `Devient ${(type?.name ?? 'autre chose').toLocaleLowerCase('fr')}`;
     if (field === 'github.invited') return `${String(after)} invité(e) sur GitHub`;
     if (field === 'github.removed') return `${String(before)} retiré(e) du dépôt GitHub`;

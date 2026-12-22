@@ -1,20 +1,33 @@
-import { ArrowLeft, Check, LoaderCircle, PenTool, Play, TriangleAlert } from 'lucide-react';
+import type { DesignSelection } from '@alvea/model';
+import { ArrowLeft, Check, LoaderCircle, PanelRight, PenTool, Play, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DesignContext } from '../components/DesignContext';
 import { closeDesign, editorUrl, hasPreview, keepDesign, openDesign, type DesignMode } from '../data/designs';
-import { useDb, useObject, useProfileNames, useSpaces } from '../data/hooks';
+import { drawCover, refreshPictures, showElement, type Drawing, type PenpotWindow } from '../data/elements';
+import { useDb, useObject, useProfileNames, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
 
-type PenpotWindow = Window & { alveaUnsaved?: () => boolean };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const CONTEXT_KEY = 'alvea.design-context';
+/** Whether the context was left open beside the last design, on this device. */
+function wasOpen(): boolean {
+  try {
+    return localStorage.getItem(CONTEXT_KEY) === 'open';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Penpot, whole, over Alvéa (decision 0022): its editor in a frame of this
  * site, and a bar to come back. Leaving waits for what is being saved; the
- * frame then stays a moment out of sight (`away`), while Penpot draws the
- * picture of the boards, and is there at once if one comes back.
+ * frame then stays a moment out of sight (`away`), while it draws the pictures
+ * of the design and of its linked elements, and is there at once if one comes
+ * back.
  */
-export default function DesignEditor({ id, mode, away, onGone }: { id: string; mode: DesignMode; away: boolean; onGone(): void }) {
+export default function DesignEditor({ id, mode, away, types, onGone }: { id: string; mode: DesignMode; away: boolean; types: TypeIndex; onGone(): void }) {
   const db = useDb();
   const object = useObject(id);
   const spaces = useSpaces();
@@ -30,6 +43,12 @@ export default function DesignEditor({ id, mode, away, onGone }: { id: string; m
   const [now, setNow] = useState<DesignMode>(mode);
   const leaving = useRef(false);
   const started = useRef(false);
+  const [drawing, setDrawing] = useState<Drawing | null>(null);
+  const [selection, setSelection] = useState<DesignSelection | null>(null);
+  const [context, setContext] = useState(wasOpen);
+  const [lost, setLost] = useState(false);
+  /** Something was drawn since the pictures of its elements were. */
+  const touched = useRef(false);
 
   const penpot = () => frame.current?.contentWindow as PenpotWindow | null | undefined;
   /** Until Penpot has nothing left to save, or something is wrong with it. */
@@ -63,10 +82,21 @@ export default function DesignEditor({ id, mode, away, onGone }: { id: string; m
     if (src) await keepDesign(db, id).catch(() => undefined);
   }, [db, id, open, settle, src]);
 
+  /** Pictures of what changed, drawn by Penpot while its editor is still there. */
+  const drawPictures = useCallback(async () => {
+    if (!drawing) return;
+    if (touched.current) {
+      touched.current = false;
+      await refreshPictures(db, drawing, id).catch(() => undefined);
+    }
+    if (!(await hasPreview(id).catch(() => true))) await drawCover(drawing, id).catch(() => undefined);
+  }, [db, drawing, id]);
+
   useEffect(() => {
     if (!away) return;
     let gone = false;
     void (async () => {
+      await drawPictures();
       for (let i = 0; i < 24 && !gone && src && !(await hasPreview(id).catch(() => true)); i++) await wait(500);
       if (gone) return;
       if (src) await closeDesign(db, id).catch(() => undefined);
@@ -75,17 +105,21 @@ export default function DesignEditor({ id, mode, away, onGone }: { id: string; m
     return () => {
       gone = true;
     };
-  }, [away, db, id, onGone, src]);
+  }, [away, db, drawPictures, id, onGone, src]);
 
   useEffect(() => {
-    const onMessage = (e: MessageEvent<{ from?: string; type?: string }>) => {
-      if (e.origin === window.location.origin && e.source === frame.current?.contentWindow && e.data?.from === 'penpot' && e.data.type === 'back') void leave();
+    const onMessage = (e: MessageEvent<{ from?: string; type?: string; selection?: DesignSelection }>) => {
+      if (e.origin !== window.location.origin || e.source !== frame.current?.contentWindow || e.data?.from !== 'penpot') return;
+      if (e.data.type === 'back') void leave();
+      if (e.data.type === 'selection') setSelection(e.data.selection ?? null);
     };
     window.addEventListener('message', onMessage);
     // Penpot goes by itself from editing to presenting: the bar follows.
     const timer = setInterval(() => {
       try {
-        setSaving(Boolean(penpot()?.alveaUnsaved?.()));
+        const unsaved = Boolean(penpot()?.alveaUnsaved?.());
+        if (unsaved) touched.current = true;
+        setSaving(unsaved);
         const query = penpot()?.location.search ?? '';
         if (query.includes('screen=')) setNow(query.includes('screen=viewer') ? 'present' : 'edit');
       } catch {
@@ -100,6 +134,7 @@ export default function DesignEditor({ id, mode, away, onGone }: { id: string; m
 
   const go = async (next: DesignMode) => {
     if (next === now || !(await settle())) return;
+    await drawPictures();
     setShown(false);
     setNow(next);
     penpot()?.location.assign(editorUrl(id, next));
@@ -113,6 +148,53 @@ export default function DesignEditor({ id, mode, away, onGone }: { id: string; m
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
 
+  const toggleContext = (open: boolean) => {
+    setContext(open);
+    try {
+      localStorage.setItem(CONTEXT_KEY, open ? 'open' : 'closed');
+    } catch {
+      // It just won't be remembered.
+    }
+  };
+
+  /** A page of Penpot is there: editing, it can be asked about the drawing. */
+  const arrived = () => {
+    setShown(true);
+    setDrawing(null);
+    setSelection(null);
+    const here = penpot();
+    if (!here?.location.search.includes('screen=workspace')) return;
+    void here.alveaDrawing?.().then((d) => {
+      if (penpot() !== here) return;
+      setDrawing(d);
+      setSelection(d.selection());
+    });
+  };
+
+  // Come for an element: go to it as soon as the drawing answers.
+  const wanted = request?.id === id ? request.element : undefined;
+  useEffect(() => {
+    if (!drawing || !wanted) return;
+    // On a phone the context covers the drawing one asked to see.
+    setContext(window.matchMedia('(min-width: 768px)').matches);
+    void showElement(drawing, wanted.page, wanted.shape).then((found) => setLost(!found));
+  }, [drawing, wanted]);
+  useEffect(() => {
+    if (!lost) return;
+    const timer = setTimeout(() => setLost(false), 6000);
+    return () => clearTimeout(timer);
+  }, [lost]);
+
+  // Something of Alvéa that takes the whole screen was opened from the context.
+  const elsewhere = useUi((s) => `${s.pageId ?? ''}/${s.readingId ?? ''}`);
+  const before = useRef(elsewhere);
+  useEffect(() => {
+    if (before.current === elsewhere) return;
+    before.current = elsewhere;
+    if (!away && elsewhere !== '/') void leave();
+  }, [away, elsewhere, leave]);
+
+  const relations = useRelationsOf(id).length;
   const space = spaces.find((s) => s.id === object?.spaceId);
   const TAB = 'flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors';
   return (
@@ -133,6 +215,11 @@ export default function DesignEditor({ id, mode, away, onGone }: { id: string; m
             <TriangleAlert size={13} className="shrink-0" /> Modifié aussi ailleurs : ta version est à côté, en copie.
           </span>
         )}
+        {lost && (
+          <span className="flex min-w-0 items-center gap-1.5 truncate text-[12.5px] text-ink-muted" role="status">
+            <TriangleAlert size={13} className="shrink-0" /> Cet élément n’est plus dans le design.
+          </span>
+        )}
         <div className="ml-auto flex shrink-0 rounded-full bg-well p-0.5" role="group" aria-label="Mode">
           <button type="button" aria-pressed={now === 'edit'} disabled={!shown} onClick={() => void go('edit')} className={`${TAB} ${now === 'edit' ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
             <PenTool size={13} /> <span className="max-sm:sr-only">Modifier</span>
@@ -141,18 +228,30 @@ export default function DesignEditor({ id, mode, away, onGone }: { id: string; m
             <Play size={13} /> <span className="max-sm:sr-only">Présenter</span>
           </button>
         </div>
+        <button
+          type="button"
+          aria-pressed={context}
+          disabled={!shown}
+          onClick={() => toggleContext(!context)}
+          title="Tâches, documents et relations, à côté du dessin"
+          className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors ${context ? 'ui-active' : 'text-ink-muted hover:bg-ink/[0.07] hover:text-ink'}`}
+        >
+          <PanelRight size={14} /> <span className="max-sm:sr-only">Contexte</span>
+          {relations > 0 && <span className="tabular-nums opacity-70">{relations}</span>}
+        </button>
       </header>
-      <div className="relative min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {src && (
           <iframe
             ref={frame}
             title="Penpot"
             src={src}
             allow="clipboard-read; clipboard-write; fullscreen"
-            onLoad={() => setShown(true)}
-            className={`size-full border-0 transition-opacity duration-300 ${shown ? '' : 'opacity-0'}`}
+            onLoad={arrived}
+            className={`h-full min-w-0 flex-1 border-0 transition-opacity duration-300 ${shown ? '' : 'opacity-0'}`}
           />
         )}
+        {context && shown && !away && object && <DesignContext types={types} design={object} selection={selection} drawing={drawing} onClose={() => toggleContext(false)} />}
         {error ? (
           <div className="absolute inset-0 grid place-items-center p-6 text-center">
             <div className="max-w-[44ch]">

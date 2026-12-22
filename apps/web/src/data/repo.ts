@@ -4,12 +4,15 @@ import {
   baseRelationTypeId,
   coercePropertyValue,
   diffMentions,
+  elementObjectId,
   extractMentions,
+  formatAnchor,
   mediaObjectId,
   newId,
   spaceGlyph,
   writeAgreed,
   type AccountPlan,
+  type Anchor,
   type ActivityAction,
   type TrackState,
   type Id,
@@ -316,6 +319,50 @@ export async function saveDesign(db: PowerSyncDatabase, id: Id, { hash, media, b
 // ---------------------------------------------------------------------------
 // Views: settings of how to look, not data. No history lines.
 // ---------------------------------------------------------------------------
+
+/**
+ * The object of an element of a design (decision 0024): made the first time
+ * something is linked to it, found again after. Brought back from the trash.
+ */
+export async function linkElement(db: PowerSyncDatabase, spaceId: Id, anchor: Anchor, name: string): Promise<Id> {
+  const id = elementObjectId(anchor.design, anchor.shape);
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ deleted_at: string | null }>('SELECT deleted_at FROM objects WHERE id = ?', [id]);
+    if (!row) await insertWithId(tx, id, spaceId, 'type.component', name.trim() || 'Élément', { anchor: formatAnchor(anchor) }, at);
+    else if (row.deleted_at) {
+      await tx.execute('UPDATE objects SET deleted_at = NULL, updated_at = ? WHERE id = ?', [at, id]);
+      await logActivity(tx, id, 'restore', {}, at);
+    }
+    await relateIn(tx, spaceId, id, anchor.design, at);
+  });
+  return id;
+}
+
+/** The small picture of an element, drawn again when the design changes. Not a change of the object: no history. */
+export async function setElementPicture(db: PowerSyncDatabase, id: Id, hash: string): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
+    if (!row) return;
+    const { stored: _, ...rest } = JSON.parse(row.properties ?? '{}') as PropertyValues;
+    if (rest.hash === hash) return;
+    await tx.execute('UPDATE objects SET properties = ? WHERE id = ?', [JSON.stringify({ ...rest, hash, format: 'webp' }), id]);
+  });
+}
+
+/** Puts new content in a file that exists: what is linked to it stays linked. */
+export async function replaceFile(db: PowerSyncDatabase, id: Id, { hash, size, name }: { hash: string; size: number; name: string }): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
+    if (!row) return;
+    // `stored` goes: this content is not in the repository yet.
+    const { stored: _, ...rest } = JSON.parse(row.properties ?? '{}') as PropertyValues;
+    if (rest.hash === hash) return;
+    await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...rest, hash, size }), at, id]);
+    await logActivity(tx, id, 'update', { file: [null, name] }, at);
+  });
+}
 
 export interface ViewInput {
   name: string;

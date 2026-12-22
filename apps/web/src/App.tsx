@@ -17,7 +17,7 @@ import { Hexagon } from './components/ui';
 import { openDatabase } from './data/db';
 import { useDesignKeeper } from './data/designs';
 import { useFileSender } from './data/files';
-import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
+import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
 import { addLibraryViews, createObject, createRelation } from './data/repo';
 import { useSharedAddress } from './shared';
@@ -73,7 +73,7 @@ function firstKind(view: ViewDef): AddKind | undefined {
 }
 
 /** The design being edited, and for a moment the one just left (see DesignEditor). */
-function Designs() {
+function Designs({ types }: { types: TypeIndex }) {
   const db = useDb();
   const design = useUi((s) => s.design);
   const [last, setLast] = useState(design);
@@ -87,7 +87,7 @@ function Designs() {
   }, [db, design]);
   const gone = useCallback(() => setLast(null), []);
   const shown = design ?? last;
-  return shown && <DesignEditor key={shown.id} id={shown.id} mode={shown.mode} away={!design} onGone={gone} />;
+  return shown && <DesignEditor key={shown.id} types={types} id={shown.id} mode={shown.mode} away={!design} onGone={gone} />;
 }
 
 function Splash({ children }: { children: React.ReactNode }) {
@@ -310,7 +310,7 @@ function Workspace() {
       <Suspense fallback={null}>
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
         {(accountsOpen || accountsReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
-        <Designs />
+        <Designs types={types} />
         {readingId && <EpubReader key={readingId} id={readingId} />}
       </Suspense>
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyToOpen, designOf, designPath, designPieces, withDesignId } from './index';
+import { anchorOf, copyToOpen, designOf, designPath, designPieces, elementKind, elementObjectId, exportFileName, formatAnchor, pictureScale, withDesignId } from './index';
 
 const A = 'a'.repeat(64);
 const B = 'b'.repeat(64);
@@ -29,5 +29,40 @@ describe('designs', () => {
   });
   it('copies under another id', () => {
     expect(withDesignId('["~u1-a","1-a/p/f"]', '1-a', '2-b')).toBe('["~u2-b","2-b/p/f"]');
+  });
+});
+
+describe('elements of a design', () => {
+  const anchor = { design: 'd1', page: 'p1', shape: 's1' };
+
+  it('an anchor is written and read back, and only on what has one', () => {
+    const properties = { anchor: formatAnchor(anchor) };
+    expect(anchorOf({ typeId: 'type.component', properties })).toEqual(anchor);
+    expect(anchorOf({ typeId: 'type.file', properties })).toEqual(anchor);
+    expect(anchorOf({ typeId: 'type.task', properties })).toBeNull();
+    for (const bad of ['', 'd1/p1', 'd1//s1', 'a/b/c/d', null]) expect(anchorOf({ typeId: 'type.component', properties: { anchor: bad } })).toBeNull();
+  });
+
+  it('two devices linking the same element make the same object', () => {
+    expect(elementObjectId('d1', 's1')).toBe(elementObjectId('d1', 's1'));
+    expect(elementObjectId('d1', 's1')).not.toBe(elementObjectId('d2', 's1'));
+  });
+
+  it('pictures fit a card, whatever the size drawn', () => {
+    expect(pictureScale(240, 100)).toBe(2);
+    expect(pictureScale(4800, 100)).toBe(0.1);
+    expect(pictureScale(10, 10)).toBe(4);
+    expect(pictureScale(0, 0)).toBe(1);
+  });
+
+  it('exports have a name a disk accepts', () => {
+    expect(exportFileName('Bouton / Valider', 'png')).toBe('Bouton - Valider.png');
+    expect(exportFileName('  ', 'svg')).toBe('element.svg');
+    expect(exportFileName(undefined, 'pdf')).toBe('element.pdf');
+  });
+
+  it('kinds read in French, unknown ones too', () => {
+    expect(elementKind('board')).toBe('Planche');
+    expect(elementKind('something-new')).toBe('Élément');
   });
 });

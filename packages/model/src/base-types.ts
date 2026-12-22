@@ -146,7 +146,20 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'stored', label: 'Rangé dans', kind: 'text', source: 'file', hidden: true },
     ],
   }),
-  define({ key: 'component', name: 'Composant', pluralName: 'Composants', icon: 'component', properties: [] }),
+  // An element of a design one works on (decision 0024): the drawing stays in the design.
+  define({
+    key: 'component',
+    name: 'Composant',
+    pluralName: 'Composants',
+    icon: 'component',
+    properties: [
+      { key: 'anchor', label: 'Place dans le design', kind: 'text', source: 'file', hidden: true },
+      // A small picture of it, kept like a file.
+      { key: 'hash', label: 'Empreinte', kind: 'text', source: 'file', hidden: true },
+      { key: 'format', label: 'Format', kind: 'text', source: 'file', hidden: true },
+      { key: 'stored', label: 'Rangé dans', kind: 'text', source: 'file', hidden: true },
+    ],
+  }),
   define({
     key: 'repository',
     name: 'Dépôt',
@@ -261,7 +274,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       },
     ],
   }),
-  define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [...fileProperties, tags] }),
+  define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [...fileProperties, { key: 'anchor', label: 'Exporté de', kind: 'text', source: 'file', hidden: true }, tags] }),
   define({ key: 'asset', name: 'Asset', pluralName: 'Assets', icon: 'image', properties: [tags] }),
   // A list one makes: things belong to as many lists as wanted (decision 0018).
   define({ key: 'collection', name: 'Liste', pluralName: 'Listes', icon: 'library', properties: [{ key: 'description', label: 'Description', kind: 'text', multiline: true }, tags] }),

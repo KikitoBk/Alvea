@@ -32,6 +32,8 @@ async function draw(page: Page, key = 'b', [x, y, w, h] = [480, 220, 280, 380]) 
   await page.mouse.up();
 }
 const leave = (page: Page) => editor(page).getByRole('button', { name: 'Personnel' }).click();
+/** Its line in the list of layers: its name is also written on the drawing. */
+const layerRow = (page: Page, name: string) => penpot(page).locator('[class*="layer_item__layer-row"]').filter({ hasText: name }).last();
 const layers = (page: Page, name: string) => penpot(page).getByText(name, { exact: true }).first();
 
 async function start(page: Page) {
@@ -170,6 +172,75 @@ test('signed in, a design goes online, another device opens it, and two versions
   await page.getByRole('option', { name: /copie de cet appareil/ }).click();
   await panel.getByRole('button', { name: 'Modifier' }).click();
   await expect(layers(page, 'Ellipse')).toBeVisible({ timeout: 90_000 });
+});
+
+test('an element of a design is linked to a task, exported in Alvéa, and found again from there', async ({ page }) => {
+  await start(page);
+  await newDesign(page);
+  await draw(page);
+  await expect(layers(page, 'Board')).toBeVisible();
+  await draw(page, 'r', [520, 270, 180, 90]);
+  await expect(layers(page, 'Rectangle')).toBeVisible();
+
+  await editor(page).getByRole('button', { name: /^Contexte/ }).click();
+  const context = page.getByTestId('design-context');
+  const selected = context.getByTestId('selected-element');
+  await expect(selected).toContainText('Rectangle');
+  await expect(selected).toContainText('Pas encore relié');
+
+  // A task for it: the element becomes an object of its own, tied to both.
+  await selected.getByRole('button', { name: 'Créer une tâche' }).click();
+  await selected.getByLabel('Nom de la tâche').fill('Refaire la bannière');
+  await selected.getByLabel('Nom de la tâche').press('Enter');
+  await expect(context.getByTestId('relations')).toContainText('Refaire la bannière');
+  await expect(context.getByTestId('relations')).toContainText(/appartient à/i);
+  await expect(selected).not.toContainText('Pas encore relié');
+
+  // Exported twice: one file, up to date.
+  await selected.getByRole('button', { name: 'Exporter en PNG' }).click();
+  await expect(selected).toContainText('« Rectangle.png » est rangé');
+  await selected.getByRole('button', { name: 'Exporter en PNG' }).click();
+  await expect(selected).toContainText('« Rectangle.png » est à jour');
+  await selected.getByRole('button', { name: 'Exporter en SVG' }).click();
+  await expect(selected).toContainText('« Rectangle.svg » est rangé');
+  await expect(context.getByTestId('attached-files').getByRole('listitem')).toHaveCount(2);
+
+  // The panel follows the drawing.
+  await layerRow(page, 'Board').click();
+  await expect(selected).toContainText('Planche');
+  await expect(selected).toContainText('Pas encore relié');
+
+  // From the task to the element, and from the element back into the drawing.
+  await leave(page);
+  await expect(editor(page)).toBeHidden({ timeout: 20_000 });
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Chercher/).fill('Refaire la bannière');
+  await page.getByRole('option', { name: /Refaire la bannière/ }).click();
+  const panel = page.getByTestId('context-panel');
+  await panel.getByRole('button', { name: 'Rectangle' }).click();
+  await expect(panel.getByTestId('element-preview').getByTestId('file-thumb')).toBeVisible();
+  await panel.getByRole('button', { name: /Voir dans/ }).click();
+  await expect(selected).toContainText('Rectangle', { timeout: 90_000 });
+  await expect(context.getByTestId('relations')).toContainText('Refaire la bannière');
+
+  // Gone from the drawing: said, and what was linked to it stays.
+  await layerRow(page, 'Rectangle').click();
+  await page.keyboard.press('Delete');
+  await expect(layerRow(page, 'Rectangle')).toHaveCount(0);
+  await context.getByRole('button', { name: 'Rectangle', exact: true }).click();
+  await context.getByRole('button', { name: /Voir dans/ }).click();
+  await expect(editor(page)).toContainText('n’est plus dans le design');
+});
+
+test('Penpot exports to the device by itself, without a server', async ({ page }) => {
+  await start(page);
+  await newDesign(page);
+  await draw(page);
+  await expect(layers(page, 'Board')).toBeVisible();
+  await penpot(page).locator('[class*="title-bar"]').filter({ hasText: 'Exporter' }).last().getByRole('button').last().click();
+  const download = page.waitForEvent('download');
+  await penpot(page).getByRole('button', { name: /Exporter 1/ }).click();
+  expect((await download).suggestedFilename()).toBe('Board.png');
 });
 
 for (const [theme, accent] of [['ambre', '#ffb547'], ['miel', '#1c0f05']] as const)

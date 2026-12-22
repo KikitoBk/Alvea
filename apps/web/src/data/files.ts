@@ -61,7 +61,7 @@ export async function hashOf(blob: Blob): Promise<string> {
 export async function addFiles(
   db: PowerSyncDatabase,
   files: readonly File[],
-  { spaceId, types, attachTo, stored }: { spaceId: Id; types: ReadonlyMap<string, ObjectType>; attachTo?: Id; stored?: GitHubPlace },
+  { spaceId, types, attachTo, stored, extra }: { spaceId: Id; types: ReadonlyMap<string, ObjectType>; attachTo?: Id; stored?: GitHubPlace; extra?: Record<string, string> },
 ): Promise<Id[]> {
   const ids: Id[] = [];
   useFiles.setState((s) => ({ adding: s.adding + files.length, error: null }));
@@ -73,7 +73,7 @@ export async function addFiles(
       const made = describeFile(file, hash);
       const type = types.get(made.typeKey);
       if (!type) throw new Error('type introuvable');
-      const id = await createObject(db, { spaceId, type, title: made.title, properties: { ...made.properties, ...(stored ? { stored: formatPlace(stored) } : {}) } });
+      const id = await createObject(db, { spaceId, type, title: made.title, properties: { ...made.properties, ...(stored ? { stored: formatPlace(stored) } : {}), ...extra } });
       if (attachTo) await createRelation(db, id, attachTo, 'relation.belongs_to');
       ids.push(id);
       void addThumb(file, file.name, hash).then(() => sendFiles(db));
@@ -90,7 +90,7 @@ export async function addFiles(
 }
 
 /** A small picture for canvas cards and lists. Extra: without it, the icon stays. */
-async function addThumb(file: Blob, name: string, hash: string): Promise<void> {
+export async function addThumb(file: Blob, name: string, hash: string): Promise<void> {
   // Drawing a model takes the page for a moment: let its panel open first.
   await new Promise((r) => setTimeout(r, 400));
   try {
@@ -143,7 +143,7 @@ export function typed(blob: Blob, name: string, mime = blob.type): Blob {
 // Sending
 
 type Row = ObjectRow & { id: string };
-const fileRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id IN ('type.file', 'type.model3d')");
+const fileRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id IN ('type.file', 'type.model3d', 'type.component')");
 
 const designRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id = 'type.design'");
 

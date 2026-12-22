@@ -67,3 +67,63 @@ export function copyToOpen(local: LocalDesign | null, hash: string | null): 'her
 
 /** The same drawing under another id: Penpot writes a design's id in many places of it. */
 export const withDesignId = (text: string, from: Id, to: Id) => text.replaceAll(from, to);
+
+// ---------------------------------------------------------------------------
+// Elements of a design (decision 0024)
+
+/** Where an element is: its design, the page of the design, and the element itself. */
+export interface Anchor {
+  design: Id;
+  page: string;
+  shape: string;
+}
+
+/** What is selected in the drawing. `shape` and what follows: only when it is a single element. */
+export interface DesignSelection {
+  page: string;
+  count: number;
+  shape?: string;
+  name?: string;
+  kind?: string;
+  width?: number;
+  height?: number;
+}
+
+export type ExportFormat = 'png' | 'svg' | 'pdf';
+
+/** The same element gives the same object, on any device. */
+export const elementObjectId = (design: Id, shape: string): Id => `element:${design}:${shape}`;
+
+export const formatAnchor = (a: Anchor) => `${a.design}/${a.page}/${a.shape}`;
+
+/** The element a component stands for, or a file was exported from. */
+export function anchorOf(object: { typeId: Id; properties: Record<string, unknown> }): Anchor | null {
+  if (!['type.component', 'type.file'].includes(object.typeId) || typeof object.properties.anchor !== 'string') return null;
+  const [design, page, shape, ...rest] = object.properties.anchor.split('/');
+  return design && page && shape && rest.length === 0 ? { design, page, shape } : null;
+}
+
+const KINDS: Record<string, string> = {
+  board: 'Planche',
+  rectangle: 'Rectangle',
+  ellipse: 'Ellipse',
+  text: 'Texte',
+  path: 'Tracé',
+  group: 'Groupe',
+  boolean: 'Forme combinée',
+  image: 'Image',
+  'svg-raw': 'Dessin SVG',
+};
+export const elementKind = (kind: string | undefined) => KINDS[kind ?? ''] ?? 'Élément';
+
+/** The scale that gives a picture about `target` pixels wide or high: enough for a card, never huge. */
+export function pictureScale(width = 0, height = 0, target = 480): number {
+  const side = Math.max(width, height);
+  return side > 0 ? Math.min(4, Math.max(0.05, Math.round((target / side) * 100) / 100)) : 1;
+}
+
+/** A file name one recognises, that a disk accepts. */
+export function exportFileName(name: string | undefined, format: ExportFormat): string {
+  const clean = (name ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 80);
+  return `${clean || 'element'}.${format}`;
+}

@@ -1,8 +1,8 @@
-import { designOf, type AlvObject } from '@alvea/model';
-import { Download, PenTool, Play } from 'lucide-react';
+import { anchorOf, designOf, type AlvObject } from '@alvea/model';
+import { Crosshair, Download, PenTool, Play } from 'lucide-react';
 import { useState } from 'react';
 import { EDITOR, closeDesign, openDesign } from '../data/designs';
-import { useDb } from '../data/hooks';
+import { useDb, useObject } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { FileThumb, Whereabouts } from './Files';
 
@@ -43,6 +43,30 @@ export function DesignPreview({ object, large = false }: { object: AlvObject; la
           <Whereabouts object={object} file={{ hash: design.hash, size: 0, stored: design.stored }} />
         </p>
       )}
+    </section>
+  );
+}
+
+/** An element of a design, or a file exported from one: its picture, and the way back to it. */
+export function ElementPreview({ object }: { object: AlvObject }) {
+  const anchor = anchorOf(object);
+  const design = useObject(anchor?.design ?? null);
+  const open = useUi((s) => s.openDesign);
+  if (!anchor || !design || design.deletedAt) return null;
+  return (
+    <section className="px-5 pb-4" data-testid="element-preview">
+      {object.typeId === 'type.component' && (
+        <div className="mb-3 grid place-items-center overflow-hidden rounded-2xl bg-well ring-1 ring-ink/10 ring-inset empty:hidden">
+          <FileThumb object={object} className="max-h-[180px] w-full p-3" />
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => open({ id: anchor.design, mode: 'edit', element: { page: anchor.page, shape: anchor.shape } })}
+        className="flex h-10 max-w-full items-center gap-2 rounded-2xl px-3.5 font-medium text-ink-muted ring-1 ring-line transition-colors ring-inset hover:bg-ink/[0.06] hover:text-ink"
+      >
+        <Crosshair size={15} className="shrink-0" /> <span className="truncate">Voir dans {design.title ? `« ${design.title} »` : 'le design'}</span>
+      </button>
     </section>
   );
 }

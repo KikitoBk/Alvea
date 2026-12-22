@@ -108,7 +108,10 @@ export function keepDesign(db: PowerSyncDatabase, id: Id): Promise<void> {
     .catch(() => undefined)
     .then(async () => {
       const local = await getLocalDesign(id);
-      if (!local?.text || !isUnkept(local)) return;
+      if (!local?.text) return;
+      // Its picture is drawn when one leaves, a moment after the design was kept.
+      const undrawn = Boolean(local.preview && local.base) && !(await getBlob(thumbKey(local.base!)));
+      if (!isUnkept(local) && !undrawn) return;
       const row = await db.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ? AND deleted_at IS NULL', [id]);
       if (!row) return;
       const previous = designOf(toObject(row))?.hash ?? null;
@@ -119,7 +122,6 @@ export function keepDesign(db: PowerSyncDatabase, id: Id): Promise<void> {
         await putBlob(hash, await pack(local.text));
         await saveDesign(db, id, { hash, media: local.media ?? [], boards: local.boards ?? 0 });
       }
-      // Often made a moment after the design was kept: then only this is new.
       const preview = local.preview && !(await getBlob(thumbKey(hash))) ? await getBlob(local.preview) : undefined;
       if (preview) await imageThumb(preview.blob, 'planche.png').then((thumb) => putBlob(thumbKey(hash), thumb), () => undefined);
       const stale = [...(local.stale ?? [])];
