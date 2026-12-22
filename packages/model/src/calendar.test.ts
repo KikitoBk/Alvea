@@ -233,4 +233,10 @@ it('writes a calendar a phone can read, reminders included', () => {
   expect(flat).toContain('DTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261227');
   expect(flat).toContain('permis\r\n');
   expect(writeWhen(parseWhen('2026-12-24/2026-12-26')!)).toBe('2026-12-24/2026-12-26');
+
+  it('reads a film’s day as Wikidata really writes it', () => {
+    const time = { time: '+2027-06-30T00:00:00Z', timezone: 0, before: 0, after: 0, precision: 11, calendarmodel: 'http://www.wikidata.org/entity/Q1985727' };
+    const entity = { id: 'Q30750216', claims: { P577: [{ mainsnak: { snaktype: 'value', property: 'P577', datavalue: { value: time, type: 'time' }, datatype: 'time' }, type: 'statement', rank: 'normal' }] } };
+    expect(wikidataRelease(entity, 'movie').next?.at).toBe('2027-06-30');
+  });
 });

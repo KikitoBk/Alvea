@@ -99,7 +99,7 @@ const WIKIDATA = 'https://www.wikidata.org/w/api.php?format=json&origin=*';
 
 export async function entities(ids: string[], signal?: AbortSignal): Promise<Json[]> {
   if (ids.length === 0) return [];
-  const all = ((await get(`${WIKIDATA}&action=wbgetentities&props=labels|claims&languages=fr|en&ids=${ids.join('|')}`, signal)).entities ?? {}) as Record<string, Json>;
+  const all = ((await get(`${WIKIDATA}&action=wbgetentities&props=labels|claims&languages=fr|en|mul&ids=${ids.join('|')}`, signal)).entities ?? {}) as Record<string, Json>;
   return ids.map((id) => all[id]).filter((e): e is Json => e !== undefined);
 }
 

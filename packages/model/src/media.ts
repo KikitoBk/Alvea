@@ -179,14 +179,19 @@ export function claims(entity: Json, property: string): string[] {
     .flatMap((v) => (typeof v === 'string' ? v : typeof (v as Json | undefined)?.time === 'string' ? String((v as Json).time).replace(/^\+/, '') : []));
 }
 
+/** In French, else in English, else what Wikidata files under « every language » (names that never change). */
+function titleOf(entity: Json): string {
+  const labels = (entity.labels ?? {}) as Record<string, Json>;
+  return text(labels.fr?.value) ?? text(labels.en?.value) ?? text(labels.mul?.value) ?? String(entity.id);
+}
+
 /** Films without TMDB: Wikidata knows them all, without a poster. */
 export function fromWikidata(entity: Json): CatalogItem {
-  const labels = (entity.labels ?? {}) as Record<string, Json>;
   const tmdbId = Number(claims(entity, 'P4947')[0]) || undefined;
   return clean({
     ref: tmdbId ? `tmdb:movie:${tmdbId}` : `wikidata:${String(entity.id)}`,
     kind: 'movie' as const,
-    title: text(labels.fr?.value) ?? text(labels.en?.value) ?? String(entity.id),
+    title: titleOf(entity),
     year: claims(entity, 'P577').map(yearOf).filter((y) => y !== undefined).sort()[0],
     url: tmdbId ? `https://www.themoviedb.org/movie/${tmdbId}` : `https://www.wikidata.org/wiki/${String(entity.id)}`,
     tmdbId,
@@ -195,12 +200,11 @@ export function fromWikidata(entity: Json): CatalogItem {
 
 /** Games not on sale yet, which the shops do not list. */
 export function gameFromWikidata(entity: Json): CatalogItem {
-  const labels = (entity.labels ?? {}) as Record<string, Json>;
   const steamId = Number(claims(entity, 'P1733')[0]) || undefined;
   return clean({
     ref: steamId ? `steam:${steamId}` : `wikidata:${String(entity.id)}`,
     kind: 'game' as const,
-    title: text(labels.fr?.value) ?? text(labels.en?.value) ?? String(entity.id),
+    title: titleOf(entity),
     year: claims(entity, 'P577').map(yearOf).filter((y) => y !== undefined).sort()[0],
     cover: steamId ? steamCover(steamId) : undefined,
     url: steamId ? `https://store.steampowered.com/app/${steamId}` : `https://www.wikidata.org/wiki/${String(entity.id)}`,

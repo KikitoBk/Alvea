@@ -25,6 +25,9 @@ describe('where to watch', () => {
   const claim = (value: unknown) => [{ mainsnak: { datavalue: { value } } }];
   const entity = { id: 'Q1', labels: { fr: { value: 'Dune' } }, claims: { P1874: claim('80'), P577: claim({ time: '+2021-09-15T00:00:00Z' }), P4947: claim('5') } };
 
+  it('reads a name that Wikidata files under every language at once', () => {
+    expect(fromWikidata({ id: 'Q2', labels: { mul: { language: 'mul', value: 'Shrek 5' } }, claims: {} }).title).toBe('Shrek 5');
+  });
   it('links straight to the title when its page is known, else to a search, else to TMDB', () => {
     const country = { link: 'https://tmdb/watch', flatrate: [{ provider_name: 'Netflix' }, { provider_name: 'Amazon Prime Video' }, { provider_name: 'Canal+' }], rent: [{ provider_name: 'Netflix' }] };
     expect(watchOffers(country, entity, 'Dune', 'movie')).toEqual([
