@@ -1,0 +1,428 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/*
+ * Penpot in Alvéa's clothes (decision 0023).
+ *
+ * Loaded after Penpot's own styles. It only changes how things look: colours,
+ * letters, corners, light. It never moves, hides, resizes or renames a control.
+ *
+ * Penpot's dark theme (body.default) is "Ambre vivant", its light theme
+ * (body.light) is "Miel brut"; the values come from apps/web/src/styles.css.
+ * Rulers and selections drawn on the canvas read the same tokens, and rulers
+ * only understand plain colours: tokens stay hexadecimal.
+ */
+
+/* ---------------------------------------------------------------- Letters */
+
+/* "worksans" is the name Penpot's interface asks for. Fonts of the drawings
+   have other names and are left alone. */
+@font-face {
+  font-family: "worksans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("../fonts/alvea-instrument-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "worksans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("../fonts/alvea-instrument-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "alvea-display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../fonts/alvea-bricolage-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "alvea-display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../fonts/alvea-bricolage-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ----------------------------------------------------------------- Tokens */
+
+:root {
+  /* Read by Penpot's own rules, which scripts/editor.mjs makes adjustable. */
+  --alvea-radius: 0.75rem;
+  --alvea-caps: none;
+}
+
+/* Ambre vivant */
+body.default {
+  --color-accent-primary: #ffb547;
+  --color-accent-primary-muted: #7a5320;
+  --color-accent-secondary: #84dcd6;
+  --color-accent-tertiary: #e8871a;
+  --color-accent-tertiary-muted: #e8871a1f;
+  --color-accent-quaternary: #ff7fb8;
+  --color-accent-overlay: #ffb54799;
+  --color-accent-select: #f59e2b1f;
+  --color-accent-background-select: #f59e2b80;
+  --color-accent-action: #ffb547;
+  --color-accent-action-hover: #ffc978;
+  --color-accent-off: #f7ecdf;
+  --color-accent-success: #82d6a3;
+  --color-background-success: #14301f;
+  --color-accent-warning: #f5c65c;
+  --color-background-warning: #3a2a0c;
+  --color-accent-error: #c8432f;
+  --color-background-error: #46170f;
+  --color-foreground-error: #ff8a77;
+  --color-accent-info: #93c3ff;
+  --color-background-info: #14283f;
+  --color-background-default: #1b120a;
+  --color-accent-default: #3a281a;
+  --color-icon-default: #c6b19b;
+  --color-background-disabled: #2f2115;
+  --color-background-primary: #1b120a;
+  --color-background-secondary: #0f0905;
+  --color-background-tertiary: #2a1c11;
+  --color-background-quaternary: #3d2a1a;
+  --color-foreground-primary: #f7ecdf;
+  --color-foreground-secondary: #c6b19b;
+  --color-foreground-disabled: #8c7867;
+  --color-shadow-dark: #000000b3;
+  --color-shadow-light: #0000004d;
+  --color-overlay-default: #0a060399;
+  --overlay-color: #0a0603a6;
+  --low-emphasis-background: #150d07;
+  --color-overlay-onboarding: #0a0603e6;
+  --color-canvas: #b8a895;
+  --color-token-background: #2b2140;
+  --color-token-border: #57468a;
+  --color-token-accent: #8a74c9;
+  --color-token-foreground: #c9b4ff;
+  --color-badge-premium: #ffe7c2;
+  --status-color-success-500: #82d6a3;
+  --status-color-warning-500: #f5c65c;
+  --status-color-error-500: #ff8a77;
+
+  --alvea-active: #4a3114;
+  --alvea-active-edge: rgb(255 181 71 / 0.38);
+  --alvea-active-ink: #ffe7c2;
+  --alvea-edge: rgb(255 226 186 / 0.16);
+  --alvea-sheen: rgb(255 243 224 / 0.22);
+  --alvea-divide: rgb(255 222 178 / 0.1);
+  --alvea-float: linear-gradient(170deg, #2f2013, #20150c 70%);
+  --alvea-float-bg: #2a1c11;
+  --alvea-float-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.85);
+  --alvea-panel:
+    radial-gradient(120% 11rem at 12% -3rem, rgb(255 190 95 / 0.2), transparent 70%),
+    linear-gradient(180deg, #281a0e, #1b120a 9rem);
+  --alvea-button:
+    linear-gradient(180deg, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 55%),
+    linear-gradient(180deg, #ffc76b, #f59e2b);
+  --alvea-button-ink: #2b1605;
+  --alvea-button-light:
+    inset 0 1px 0 0 rgb(255 250 235 / 0.7),
+    inset 0 -1px 0 0 rgb(140 60 0 / 0.35),
+    0 6px 18px -8px rgb(255 160 50 / 0.6);
+  --alvea-danger-ink: #fff4ea;
+  --alvea-hover: rgb(255 222 178 / 0.09);
+  --alvea-scroll: rgb(255 222 178 / 0.2);
+  --alvea-stage:
+    radial-gradient(ellipse 80% 60% at 20% -10%, #4a2609, transparent 70%),
+    radial-gradient(ellipse 80% 70% at 100% 115%, #5a2a0e, transparent 70%),
+    #0d0906;
+  color-scheme: dark;
+}
+
+/* Miel brut */
+body.light {
+  --color-accent-primary: #1c0f05;
+  --color-accent-primary-muted: #c98a2e;
+  --color-accent-secondary: #0d6660;
+  --color-accent-tertiary: #cf5206;
+  --color-accent-tertiary-muted: #cf52061f;
+  --color-accent-quaternary: #a02763;
+  --color-accent-overlay: #1c0f0599;
+  --color-accent-select: #cf52061f;
+  --color-accent-background-select: #ffad1fb3;
+  --color-accent-action: #cf5206;
+  --color-accent-action-hover: #a63f00;
+  --color-accent-off: #fff6e4;
+  --color-accent-success: #136b37;
+  --color-background-success: #cfe8c8;
+  --color-accent-warning: #7a4a00;
+  --color-background-warning: #ffd98a;
+  --color-accent-error: #a8221a;
+  --color-background-error: #ffd0bd;
+  --color-foreground-error: #a8221a;
+  --color-accent-info: #144f99;
+  --color-background-info: #cfe0f2;
+  --color-background-default: #fff1d2;
+  --color-accent-default: #f8d58c;
+  --color-icon-default: #4f3217;
+  --color-background-disabled: #f3dfb6;
+  --color-background-primary: #fff1d2;
+  --color-background-secondary: #ffdc90;
+  --color-background-tertiary: #fffaf0;
+  --color-background-quaternary: #f8d28a;
+  --color-foreground-primary: #1c0f05;
+  --color-foreground-secondary: #5a3a1a;
+  --color-foreground-disabled: #8a6a44;
+  --color-shadow-dark: #6e280059;
+  --color-shadow-light: #6e280033;
+  --color-overlay-default: #5a1e0066;
+  --overlay-color: #6b370057;
+  --low-emphasis-background: #fff8e8;
+  --color-overlay-onboarding: #fff1d2e6;
+  --color-canvas: #ecd2a0;
+  --color-token-background: #e6dcf7;
+  --color-token-border: #a78fd6;
+  --color-token-accent: #7a5cc0;
+  --color-token-foreground: #4a2a8c;
+  --color-badge-premium: #7a4a00;
+  --status-color-success-500: #136b37;
+  --status-color-warning-500: #7a4a00;
+  --status-color-error-500: #a8221a;
+
+  --alvea-active: #1c0f05;
+  --alvea-active-edge: #1c0f05;
+  --alvea-active-ink: #ffc94a;
+  --alvea-edge: rgb(110 52 4 / 0.2);
+  --alvea-sheen: #ffffff;
+  --alvea-divide: rgb(40 18 2 / 0.12);
+  --alvea-float: linear-gradient(170deg, #fffaf0, #fff0cf);
+  --alvea-float-bg: #fff6e4;
+  --alvea-float-shadow: 0 24px 60px -20px rgb(110 40 0 / 0.5);
+  --alvea-panel:
+    radial-gradient(130% 12rem at 10% -3rem, #fff6da, transparent 65%),
+    linear-gradient(180deg, #ffbe3d, #ffd97f 5rem, #fff1d2 11rem);
+  --alvea-button:
+    radial-gradient(90% 70% at 30% 15%, rgb(255 210 120 / 0.35), transparent 60%),
+    linear-gradient(180deg, #3a1d07, #140a03);
+  --alvea-button-ink: #ffc94a;
+  --alvea-button-light:
+    inset 0 1px 0 0 rgb(255 220 150 / 0.4),
+    0 8px 20px -10px rgb(60 20 0 / 0.6);
+  --alvea-danger-ink: #fff4ea;
+  --alvea-hover: rgb(40 18 2 / 0.08);
+  --alvea-scroll: rgb(60 25 0 / 0.28);
+  --alvea-stage:
+    radial-gradient(ellipse 70% 60% at 22% 18%, #ffe08a, transparent 70%),
+    radial-gradient(ellipse 80% 70% at 85% 95%, #e2650c, transparent 70%),
+    linear-gradient(160deg, #ffc83d, #ffad1f 45%, #f58a0f);
+  color-scheme: light;
+}
+
+/* What Penpot derives from its tokens, where the pair "accent on a tint" has to
+   become ours: warm glow in Ambre, ink with honey letters in Miel. */
+body.default,
+body.light {
+  --button-primary-foreground-color-rest: var(--alvea-button-ink);
+  --button-primary-foreground-color-hover: var(--alvea-button-ink);
+  --button-primary-background-color-hover: var(--color-accent-primary);
+  --button-primary-border-color-hover: var(--color-accent-primary);
+  --button-icon-background-color-selected: var(--alvea-active);
+  --button-icon-foreground-color-selected: var(--alvea-active-ink);
+  --button-icon-border-color-selected: var(--alvea-active-edge);
+  --radio-btn-background-color-selected: var(--alvea-active);
+  --radio-btn-foreground-color-selected: var(--alvea-active-ink);
+  --radio-btn-border-color-selected: transparent;
+  --tab-background-color-selected: var(--alvea-active);
+  --tab-foreground-color-selected: var(--alvea-active-ink);
+  --sidebar-element-background-color-selected: var(--alvea-active);
+  --sidebar-element-foreground-color-selected: var(--alvea-active-ink);
+  --palette-btn-background-color-selected: var(--alvea-active);
+  --palette-btn-foreground-color-selected: var(--alvea-active-ink);
+  --modal-button-foreground-color-error: var(--alvea-danger-ink);
+  --menu-background-color: var(--alvea-float-bg);
+  --menu-background-color-hover: var(--alvea-hover);
+  --modal-border-color: var(--alvea-edge);
+  --da-tertiary-70: var(--color-accent-background-select);
+  --text-editor-selection-background-color: var(--color-accent-background-select);
+  background: var(--color-background-primary);
+  font-feature-settings: "ss01", "cv11";
+}
+
+/* --------------------------------------------------- Selected and pressed */
+
+/* Penpot paints a selected control with these two tokens: change them there. */
+:is(body.default, body.light)
+  :is(
+    [aria-pressed="true"]:not([class*="icon-button-action"], [class*="button-primary"], [class*="button-destructive"]),
+    [class*="tab_switcher__selected"],
+    [class*="components_select__is-selected"],
+    [class*="workspace_palette__selected"],
+    [class*="sidebar_assets__opened"],
+    [class*="shadow_row__selected"],
+    [class*="border_radius__selected"],
+    [class*="frame_grid__selected"],
+    [class*="settings_sidebar__current"],
+    [class*="viewer_header__dropdown-element"][class*="viewer_header__selected"]
+  ) {
+  --color-background-quaternary: var(--alvea-active);
+  --color-accent-primary: var(--alvea-active-ink);
+  box-shadow: inset 0 0 0 1px var(--alvea-active-edge);
+}
+
+:is(body.default, body.light) [class*="components_select__is-selected"] svg {
+  color: var(--alvea-active-ink);
+  stroke: var(--alvea-active-ink);
+}
+
+/* ---------------------------------------------------------------- Buttons */
+
+:is(body.default, body.light)
+  :is(
+    [class*="buttons_button__button-primary"],
+    [class*="icon_button__icon-button-primary"],
+    [class*="__btn-primary"],
+    [class*="forms__button-submit"],
+    [class*="__accept-btn"]:not([class*="danger"], [class*="error"]),
+    [class*="nitrate_form__primary"]
+  ):not(:disabled, [aria-disabled="true"]) {
+  --button-fg-color: var(--alvea-button-ink);
+  --button-hover-fg-color: var(--alvea-button-ink);
+  --button-active-fg-color: var(--alvea-button-ink);
+  --button-focus-fg-color: var(--alvea-button-ink);
+  --button-focus-inner-ring-color: var(--alvea-button-ink);
+  --button-border-color: transparent;
+  background-image: var(--alvea-button);
+  background-origin: border-box;
+  box-shadow: var(--alvea-button-light);
+  font-weight: 600;
+  transition: filter 120ms, transform 120ms;
+}
+:is(body.default, body.light)
+  :is([class*="buttons_button__button-primary"], [class*="icon_button__icon-button-primary"], [class*="__btn-primary"], [class*="forms__button-submit"]):not(:disabled):hover {
+  filter: brightness(1.06);
+}
+:is(body.default, body.light) [class*="__button-destructive"],
+:is(body.default, body.light) [class*="__icon-button-destructive"] {
+  --button-fg-color: var(--alvea-danger-ink);
+  --button-active-fg-color: var(--alvea-danger-ink);
+  --button-focus-fg-color: var(--alvea-danger-ink);
+}
+
+/* ----------------------------------------------------------------- Panels */
+
+:is(body.default, body.light) :is(.main_ui_workspace_sidebar__left-sidebar, .main_ui_workspace_sidebar__right-sidebar) {
+  background: var(--alvea-panel);
+}
+:is(body.default, body.light) .main_ui_workspace_sidebar__left-sidebar {
+  box-shadow: inset -1px 0 0 0 var(--alvea-divide);
+}
+:is(body.default, body.light) .main_ui_workspace_sidebar__right-sidebar {
+  box-shadow: inset 1px 0 0 0 var(--alvea-divide);
+}
+/* These two draw a plain background of their own over the light. */
+:is(body.default, body.light) :is(.main_ui_workspace_right_header__workspace-header-right, .main_ui_workspace_left_header__workspace-header-left) {
+  background: none;
+}
+
+/* The file's name, and headings, in the display face. */
+:is(body.default, body.light)
+  :is(
+    h1, h2,
+    [class*="left_header__file-name"]:not(input),
+    [class*="typography_heading__"],
+    [class*="__modal-title"],
+    [class*="viewer_header__breadcrumb"]
+  ) {
+  font-family: "alvea-display", "worksans", "vazirmatn", sans-serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
+}
+:is(body.default, body.light) [class*="left_header__file-name"]:not(input) {
+  font-weight: 650;
+}
+
+/* Figures line up without a typewriter face. */
+:is(body.default, body.light)
+  :is([class*="numeric_input__"], [class*="token_field__pill"], [class*="token_option__option-pill"], [class*="token_pill__"], [class*="settings_import_shortcuts"]) {
+  font-family: "worksans", "vazirmatn", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------- Floating things */
+
+:is(body.default, body.light)
+  :is(
+    [class*="top_toolbar__toolbar"]:not([class*="toolbar-"], [class*="__hidden"]),
+    [class*="top_toolbar__toolbar-group-flyout"],
+    [class*="main_menu__base-menu"]:not([class*="menu-item"]),
+    [class*="context_menu__menu"]:not([class*="menu-"]),
+    [class*="context_menu__submenu"]:not([class*="submenu-"]),
+    [class*="context_menu__context-list"],
+    [class*="node-context-menu-list"],
+    [class*="right_header__dropdown"]:not([class*="dropdown-"]),
+    [class*="viewer_header__dropdown"]:not([class*="dropdown-element"]),
+    [class*="viewer_interactions__dropdown"]:not([class*="dropdown-"]),
+    [class*="viewer_comments__dropdown"]:not([class*="dropdown-"]),
+    [class*="comments__comment-mode-dropdown"],
+    [class*="comments__dropdown-menu"]:not([class*="menu-"]),
+    [class*="__custom-select-dropdown"],
+    [class*="options_dropdown__option-list"],
+    [class*="palette_ctx_menu__palette-menu"],
+    [class*="palette_ctx_menu__text-context-menu"],
+    [class*="sidebar_layers__filters-container"],
+    [class*="sidebar_versions__version-options-dropdown"],
+    [class*="__pill-actions-dropdown"],
+    [class*="tokens_sidebar__import-export-menu"]:not([class*="menu-"]),
+    [class*="path_actions__sub-actions"],
+    [class*="path_actions__handler-popover"],
+    [class*="colorpicker__colorpicker-tooltip"],
+    [class*="presence__active-users-opened"],
+    [class*="__modal-container"],
+    [class*="__modal-dialog"],
+    [class*="__token-modal-wrapper"],
+    [class*="__setting-modal"],
+    [class*="__share-link-dialog"],
+    [class*="__export-progress-modal"],
+    [class*="progress__progress-modal"]
+  ) {
+  --menu-background-color: transparent;
+  background-color: var(--alvea-float-bg);
+  background-image: var(--alvea-float);
+  border: 1px solid var(--alvea-edge);
+  border-radius: 1rem;
+  box-shadow: inset 0 1px 0 0 var(--alvea-sheen), var(--alvea-float-shadow);
+}
+:is(body.default, body.light)
+  :is([class*="__modal-container"], [class*="__modal-dialog"], [class*="__setting-modal"], [class*="__share-link-dialog"]) {
+  border-radius: 1.375rem;
+}
+
+/* ---------------------------------------------------------------- Details */
+
+:is(body.default, body.light) ::selection {
+  background: var(--color-accent-background-select);
+}
+:is(body.default, body.light),
+:is(body.default, body.light) * {
+  scrollbar-color: var(--alvea-scroll) transparent;
+}
+:is(body.default, body.light) ::-webkit-scrollbar-thumb,
+:is(body.default, body.light) [class*="main_ui_"]::-webkit-scrollbar-thumb {
+  background-color: var(--alvea-scroll);
+}
+
+/* Code to copy, in the Inspect tab. */
+:is(body.default, body.light) .hljs {
+  background: var(--color-background-tertiary);
+  color: var(--color-foreground-primary);
+}
+
+/* The initial Penpot draws for the person, in a colour picked at random. */
+:is(body.default, body.light) [class*="workspace_presence__session-icon"] img {
+  filter: sepia(1) saturate(2) hue-rotate(-20deg) brightness(0.92);
+}
+
+/* While it opens, and behind the pages of a presentation. */
+:is(body.default, body.light) :is([class*="workspace__workspace-loader"], [class*="viewer__viewer-content"]) {
+  background: var(--alvea-stage);
+}

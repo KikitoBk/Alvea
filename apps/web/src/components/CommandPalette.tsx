@@ -1,7 +1,7 @@
 import { Command } from 'cmdk';
 import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { THEMES, useUi } from '../state/ui';
@@ -72,7 +72,8 @@ export function CommandPalette({
   const found = [...objects.values()].sort((a, b) => Number(quiet(a)) - Number(quiet(b)));
   const spaceById = new Map(spaces.map((s) => [s.id, s]));
 
-  useEffect(() => {
+  // Listening as soon as the page shows: a shortcut typed right away counts.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();

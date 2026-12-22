@@ -14,7 +14,8 @@ import { rolldown } from 'rolldown';
 const { version, layer } = JSON.parse(await readFile(new URL('../penpot.json', import.meta.url), 'utf8'));
 const here = fileURLToPath(new URL('..', import.meta.url));
 const cache = path.join(here, '.cache', `editor-${version}`);
-const out = path.join(here, '../../apps/web/public/penpot');
+const web = path.join(here, '../../apps/web');
+const out = path.join(web, 'public/penpot');
 
 /** Not needed to edit a design here. */
 const LEFT_OUT = [/\.map$/, /^images\/(?:features|email|form|thumbnails)\//, /^plugins\//, /^wasm-playground\//, /^challenge\.html$/, /^js\/config\.js$/, /^images\/(?:on-|deco-|onboarding|login|registration|hands-on|walkthrough|penpot-)/, /^js\/translation\.(?!en|fr\.)/];
@@ -53,16 +54,35 @@ await cp(cache, out, {
 
 // Its page, with our settings in place of its configuration.
 const build = createHash('sha256').update(await readFile(path.join(here, 'web/alvea.js')));
-build.update(await readFile(path.join(here, 'web/sw.js'))).update(await readFile(path.join(here, 'dist/server.js')));
+for (const file of ['web/alvea.css', 'web/sw.js', 'dist/server.js', 'scripts/editor.mjs']) build.update(await readFile(path.join(here, file)));
 const tag = `${version}-${build.digest('hex').slice(0, 8)}`;
 let html = await readFile(path.join(out, 'index.html'), 'utf8');
 const config = /<script src="\.\/js\/config\.js[^"]*"><\/script>/;
 if (!config.test(html)) throw new Error('La page de Penpot a changé : la configuration est introuvable.');
 html = html
   .replace(config, `<script src="./alvea.js?v=${tag}"></script>`)
-  .replace(/<meta (?:property="og:|name="twitter:)[^>]*>\s*/g, '');
+  .replace(/<meta (?:property="og:|name="twitter:)[^>]*>\s*/g, '')
+  .replace(/(href="css\/main\.css\?version=[^"]*)"/, `$1-${tag}"`)
+  .replace('</head>', `  <link href="css/alvea.css?v=${tag}" rel="stylesheet" type="text/css" />\n  </head>`);
 await writeFile(path.join(out, 'index.html'), html);
 await cp(path.join(here, 'web/alvea.js'), path.join(out, 'alvea.js'));
+
+// Its looks (decision 0023). Corners and capitals are written out in hundreds of
+// rules: each keeps its value, but as a default our stylesheet can change.
+await cp(path.join(here, 'web/alvea.css'), path.join(out, 'css/alvea.css'));
+const sheet = path.join(out, 'css/main.css');
+let adjusted = 0;
+const css = (await readFile(sheet, 'utf8'))
+  .replace(/(border(?:-[a-z]+)*-radius:)([^;}]+)/g, (_, name, value) => name + value.replace(/(?<![\w.])(?:8px|0\.5rem)(?![\w.])/g, (v) => (adjusted++, `var(--alvea-radius, ${v})`)))
+  .replace(/(text-transform:\s*)uppercase/g, (_, name) => (adjusted++, `${name}var(--alvea-caps, uppercase)`));
+if (adjusted < 500) throw new Error('Les styles de Penpot ont changé : vérifier web/alvea.css.');
+await writeFile(sheet, css);
+for (const [family, file, name] of [
+  ['instrument-sans', 'wght', 'instrument-sans'],
+  ['bricolage-grotesque', 'opsz', 'bricolage'],
+])
+  for (const set of ['latin', 'latin-ext'])
+    await cp(path.join(web, `node_modules/@fontsource-variable/${family}/files/${family}-${set}-${file}-normal.woff2`), path.join(out, `fonts/alvea-${name}-${set}.woff2`));
 
 // Render frames and workers read the same settings.
 for (const page of ['rasterizer.html']) {

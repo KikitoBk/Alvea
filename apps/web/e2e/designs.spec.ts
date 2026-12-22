@@ -171,3 +171,30 @@ test('signed in, a design goes online, another device opens it, and two versions
   await panel.getByRole('button', { name: 'Modifier' }).click();
   await expect(layers(page, 'Ellipse')).toBeVisible({ timeout: 90_000 });
 });
+
+for (const [theme, accent] of [['ambre', '#ffb547'], ['miel', '#1c0f05']] as const)
+  test(`Penpot wears the ${theme} theme, with every control in its place`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem('alvea.theme', t), theme);
+    await start(page);
+    await newDesign(page);
+    const frame = page.frames().find((f) => f.url().includes('/penpot/'))!;
+    const look = () =>
+      frame.evaluate(() => ({
+        accent: getComputedStyle(document.body).getPropertyValue('--color-accent-primary').trim(),
+        caps: getComputedStyle([...document.querySelectorAll('[role=tab] span')].at(0)!).textTransform,
+        controls: [...document.querySelectorAll('button, input, [role=tab]')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.x, r.y, r.height].map(Math.round)),
+      }));
+    const dressed = await look();
+    expect(dressed.accent).toBe(accent);
+    expect(dressed.caps).toBe('none');
+    expect(await frame.evaluate(() => document.fonts.check('12px worksans'))).toBe(true);
+
+    // The same page as Penpot made it: nothing added, removed or moved.
+    await frame.evaluate(() => { document.querySelector<HTMLLinkElement>('link[href*="alvea.css"]')!.disabled = true; });
+    await page.waitForTimeout(500);
+    const plain = await look();
+    expect(plain.accent).not.toBe(accent);
+    expect(plain.controls.length).toBeGreaterThan(20);
+    expect(dressed.controls.length).toBe(plain.controls.length);
+    dressed.controls.forEach((r, i) => r.forEach((v, k) => expect(Math.abs(v - plain.controls[i]![k]!)).toBeLessThanOrEqual(8)));
+  });
