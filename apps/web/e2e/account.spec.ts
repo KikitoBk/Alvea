@@ -45,3 +45,45 @@ test('signing in keeps this device’s alvéoles and sends them as the account�
   await expect(page.getByTestId('sync-badge')).toHaveAttribute('data-mode', 'local');
   await expect(page.getByTestId('graph-node')).toHaveCount(25);
 });
+
+test('when the sync does not pass, the app says why and keeps everything', async ({ page }) => {
+  const writes = await fakeBackend(page);
+  // The session is refused at first, as after a change of keys.
+  let accepts = false;
+  await page.route('https://supabase.test/rest/v1/**', (route) => {
+    if (!accepts) return route.fulfill({ status: 401, json: { code: 'PGRST301', message: 'No suitable key or wrong key type' } });
+    writes.push(route.request());
+    return route.fulfill({ status: 201, body: '' });
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('graph-node').first()).toBeVisible();
+  await signIn(page);
+  const badge = page.getByTestId('sync-badge');
+  await expect(badge).toHaveAccessibleName('La synchro ne passe pas : voir pourquoi');
+  await badge.click();
+  const problem = page.getByTestId('sync-problem');
+  // The sync server of the tests does not exist: PowerSync asks from a worker, out of their reach.
+  await expect(problem.filter({ hasText: 'ne répond pas' })).toContainText('Failed to fetch');
+  await expect(problem.filter({ hasText: 'pas acceptée par Supabase' })).toContainText('PGRST301');
+  // Refused, but not thrown away.
+  await expect(page.getByText(/^\d+ modifications$/)).toBeVisible();
+  accepts = true;
+  await expect(page.getByText('Rien', { exact: true })).toBeVisible({ timeout: 45_000 });
+  await expect(problem.filter({ hasText: 'Supabase' })).toHaveCount(0);
+  expect(writes.some((r) => r.url().includes('/rest/v1/objects'))).toBe(true);
+});
+
+test('before the first sync, what the server lacks is sent again', async ({ page }) => {
+  const writes = await fakeBackend(page);
+  await page.goto('/');
+  await expect(page.getByTestId('graph-node').first()).toBeVisible();
+  await signIn(page);
+  await expect.poll(() => writes.filter((r) => r.url().includes('/rest/v1/activity')).length, { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(async () => (await (window as unknown as { alveaTestDb: { getUploadQueueStats(): Promise<{ count: number }> } }).alveaTestDb.getUploadQueueStats()).count)).toBe(0);
+  writes.length = 0;
+  await page.reload();
+  const again = () => writes.filter((r) => r.url().includes('/rest/v1/objects'));
+  await expect.poll(() => again().length, { timeout: 30_000 }).toBeGreaterThan(0);
+  // Only what is missing: the server's own version is never written over.
+  expect(await again()[0]!.headerValue('prefer')).toContain('resolution=ignore-duplicates');
+});

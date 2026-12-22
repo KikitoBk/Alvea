@@ -1,3 +1,4 @@
+import { syncProblem, type SyncProblem } from '@alvea/model';
 import { useStatus } from '@powersync/react';
 import { Cloud, CloudAlert, CloudCheck, CloudOff, LoaderCircle, LogOut, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -6,6 +7,7 @@ import {
   adoptDevice,
   hasLocalContent,
   pendingChanges,
+  sendAgain,
   signIn,
   signOut,
   useAccount,
@@ -17,6 +19,24 @@ import { setMyName } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { GitHubSignInButton } from './GitHubProjects';
 
+/** What keeps this device from sending, then from receiving: two servers, two causes. Without network, nothing is wrong. */
+function useProblems(): SyncProblem[] {
+  const blocked = useAccount((s) => s.blocked);
+  const status = useStatus();
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const look = () => setOnline(navigator.onLine);
+    window.addEventListener('online', look);
+    window.addEventListener('offline', look);
+    return () => {
+      window.removeEventListener('online', look);
+      window.removeEventListener('offline', look);
+    };
+  }, []);
+  if (!online) return [];
+  return [blocked ?? status.uploadError?.message, status.downloadError?.message].flatMap((m) => (m ? [syncProblem(m)] : []));
+}
+
 /**
  * Sync state at a glance, in the lens bar. Opens the account dialog.
  * Hidden when no backend is configured.
@@ -26,6 +46,7 @@ export function SyncBadge() {
   const rejected = useAccount((s) => s.rejected);
   const open = useAccount((s) => s.setDialogOpen);
   const status = useStatus();
+  const problem = useProblems().length > 0;
   if (mode === 'disabled') return null;
 
   const flow = status.dataFlowStatus;
@@ -37,7 +58,9 @@ export function SyncBadge() {
         ? { icon: CloudAlert, label: 'Session expirée : se reconnecter', tone: 'text-warning' }
         : rejected
           ? { icon: CloudAlert, label: 'Une modification a été refusée par le serveur', tone: 'text-danger' }
-          : !status.connected && !status.connecting
+          : problem
+            ? { icon: CloudAlert, label: 'La synchro ne passe pas : voir pourquoi', tone: 'text-warning' }
+            : !status.connected && !status.connecting
             ? { icon: CloudOff, label: 'Hors ligne : les modifications attendent le réseau', tone: 'text-ink-muted' }
             : busy
               ? { icon: RefreshCw, label: 'Synchronisation…', tone: 'text-ink-muted' }
@@ -53,9 +76,9 @@ export function SyncBadge() {
       data-testid="sync-badge"
       data-mode={mode}
       // On a phone, only when something is wrong: the bell takes its place, the account is in the menu.
-      className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/[0.07] ${mode === 'expired' || rejected ? '' : 'max-sm:hidden'} ${state.tone}`}
+      className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/[0.07] ${mode === 'expired' || rejected || (mode === 'account' && problem) ? '' : 'max-sm:hidden'} ${state.tone}`}
     >
-      <Icon size={18} className={busy && mode === 'account' ? 'animate-spin [animation-duration:2s]' : ''} />
+      <Icon size={18} className={busy && !problem && mode === 'account' ? 'animate-spin [animation-duration:2s]' : ''} />
     </button>
   );
 }
@@ -216,6 +239,8 @@ function AccountSummary({ onWorking }: { onWorking(label: string): void }) {
   const setOpen = useAccount((s) => s.setDialogOpen);
   const status = useStatus();
   const [pending, setPending] = useState<number | null>(null);
+  const problems = useProblems();
+  const [resend, setResend] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -259,9 +284,32 @@ function AccountSummary({ onWorking }: { onWorking(label: string): void }) {
       </dl>
       {rejected && (
         <p className="rounded-xl bg-danger/10 p-3 text-[13px] text-danger" role="alert">
-          Le serveur a refusé une modification, qui n'a pas été gardée : {rejected}
+          Le serveur a refusé une modification : {rejected}
         </p>
       )}
+      {rejected && (
+        <button
+          type="button"
+          disabled={resend === 'Envoi…'}
+          onClick={() => {
+            setResend('Envoi…');
+            void sendAgain(db).then(
+              (n) => setResend(n === 0 ? 'Le serveur a tout ce qui est sur cet appareil.' : `${n} élément${n > 1 ? 's' : ''} toujours refusé${n > 1 ? 's' : ''} : ${n > 1 ? 'ils restent' : 'il reste'} sur cet appareil.`),
+              (e: unknown) => setResend(syncProblem(String((e as { message?: string })?.message ?? e)).text),
+            );
+          }}
+          className="flex h-11 items-center justify-center rounded-xl font-medium ring-1 ring-line ring-inset hover:bg-ink/[0.07]"
+        >
+          Renvoyer ce que le serveur n’a pas
+        </button>
+      )}
+      {resend && <p className="text-[13px] text-ink-muted" role="status">{resend}</p>}
+      {problems.map((problem) => (
+        <div key={problem.text} className="rounded-xl bg-warning/10 p-3 text-[13px]" role="alert" data-testid="sync-problem">
+          <p>{problem.text}</p>
+          {problem.detail && <p className="mt-1.5 text-[12px] break-words text-ink-faint select-text">{problem.detail}</p>}
+        </div>
+      ))}
       <button type="button" onClick={out} className="flex h-11 items-center justify-center gap-2 rounded-xl ring-1 ring-line ring-inset hover:bg-ink/[0.07]">
         <LogOut size={16} /> Se déconnecter
       </button>

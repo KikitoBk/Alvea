@@ -93,3 +93,48 @@ export function planUpload(entries: readonly CrudLike[]): UploadOp[] {
   }
   return plan;
 }
+
+/**
+ * Whether a change the server refused can only ever be refused: bad values
+ * (22, 23) or not one's to make (42501). All the rest waits, nothing is thrown
+ * away for it: a session to renew, a server asleep, or one whose schema.sql is
+ * older than the app.
+ */
+export function isHopeless(code: string): boolean {
+  return /^2[23]...$/.test(code) || code === '42501' || /^PGRST1/.test(code);
+}
+
+/** Tables in the order the server needs them: an alvéole and its members before what is in it. */
+const ORDER = ['object_types', 'relation_types', 'profiles', 'spaces', 'space_members', 'space_invites', 'views', 'objects', 'relations', 'view_items', 'activity'];
+export function inOrder(tables: TableRows): Array<{ table: string; rows: Row[] }> {
+  // Types of one's own belong to an alvéole: they come after its members, the built-in ones first.
+  const types = tables.object_types ?? [];
+  return ORDER.flatMap((table) => {
+    if (table === 'object_types') return [{ table, rows: types.filter((t) => t.space_id == null) }];
+    const step = { table, rows: tables[table] ?? [] };
+    return table === 'space_members' ? [step, { table: 'object_types', rows: types.filter((t) => t.space_id != null) }] : [step];
+  });
+}
+
+export interface SyncProblem {
+  /** What it means, and what to do about it. */
+  text: string;
+  /** The server's own words, to pass on. Null when there is nothing to add. */
+  detail: string | null;
+}
+
+/** Why it does not sync, in plain words. `message` is the raw error of either server. */
+export function syncProblem(message: string): SyncProblem {
+  const detail = message.replace(/\s+/g, ' ').slice(0, 400);
+  const is = (re: RegExp) => re.test(message);
+  if (is(/PSYNC_S2302/)) return { text: 'PowerSync n’a pas encore ses règles de synchro. Dans PowerSync, Sync Streams : colle le fichier sync-config.yaml, puis Validate et Deploy.', detail };
+  if (is(/PSYNC_S2105/)) return { text: 'PowerSync attend une autre sorte de session. Dans PowerSync, Client Auth : coche Use Supabase Auth, puis Save and Deploy.', detail };
+  if (is(/PSYNC_S2103/)) return { text: 'La session a expiré. Recharge Alvéa ; si ça continue, vérifie la date et l’heure de l’appareil.', detail };
+  if (is(/PSYNC_S210[1246]/)) return { text: 'PowerSync ne reconnaît pas la clé qui signe ta session. Dans PowerSync, Client Auth : coche Use Supabase Auth, puis Save and Deploy.', detail };
+  if (is(/PSYNC_S23/)) return { text: 'PowerSync a atteint une de ses limites.', detail };
+  if (is(/PSYNC_S/)) return { text: 'PowerSync a un souci de son côté. Regarde la page Health de ton instance.', detail };
+  if (is(/PGRST20[45]|42P01|42703/)) return { text: 'Supabase n’a pas la dernière version de la base : relance tout schema.sql dans le SQL Editor. Tes modifications attendent, rien n’est perdu.', detail };
+  if (is(/PGRST30|session/i)) return { text: 'La session n’est pas acceptée par Supabase. Recharge Alvéa.', detail };
+  if (is(/failed to fetch|networkerror|network request|load failed|ERR_/i)) return { text: 'Le serveur de synchro ne répond pas. Vérifie le réseau, ou qu’un bloqueur de publicités ne l’arrête pas.', detail };
+  return { text: 'La synchro ne passe pas. Tes modifications attendent sur cet appareil.', detail };
+}

@@ -1,4 +1,4 @@
-import { adoptRows, planUpload, type CrudLike, type Row, type TableRows } from '@alvea/model';
+import { adoptRows, inOrder, isHopeless, planUpload, type CrudLike, type Row, type TableRows } from '@alvea/model';
 import type { Authenticator, MutationUploader, PowerSyncDatabase } from '@powersync/web';
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { create } from 'zustand';
@@ -57,6 +57,25 @@ function setBoundAccount(id: string | null) {
   else localStorage.removeItem(BOUND_KEY);
 }
 
+/** The last refusal, kept over a reload: what it was about may be on this device alone. */
+const REFUSED_KEY = 'alvea.sync.refused';
+function keepRefusal(message: string | null) {
+  useAccount.setState({ rejected: message });
+  try {
+    if (message) localStorage.setItem(REFUSED_KEY, message);
+    else localStorage.removeItem(REFUSED_KEY);
+  } catch {
+    // Only for this visit.
+  }
+}
+function keptRefusal(): string | null {
+  try {
+    return localStorage.getItem(REFUSED_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export type AccountMode =
   | 'disabled' // no backend configured
   | 'local' // signed out: this device only
@@ -68,6 +87,8 @@ interface AccountState {
   email: string | null;
   /** Last change the server refused: shown to the user, never silent. */
   rejected: string | null;
+  /** Why this device has not started to sync, before PowerSync is even asked. */
+  blocked: string | null;
   /** Signed in through GitHub on a device that has its own data: what to do with it is still to be asked. */
   arriving: Session | null;
   /** Back from GitHub: the project picker opens, with the reason when it failed. */
@@ -80,6 +101,7 @@ export const useAccount = create<AccountState>((set) => ({
   mode: accountsEnabled ? 'local' : 'disabled',
   email: null,
   rejected: null,
+  blocked: null,
   arriving: null,
   github: null,
   dialogOpen: false,
@@ -194,7 +216,7 @@ export async function startAccount(db: PowerSyncDatabase): Promise<void> {
 
   setCurrentUserId(bound);
   await refreshBuiltins(db);
-  useAccount.setState({ mode: 'account' });
+  useAccount.setState({ mode: 'account', rejected: keptRefusal() });
 
   void watchSession(db);
   if (returningFromGitHub) {
@@ -286,7 +308,8 @@ export async function adoptDevice(db: PowerSyncDatabase, userId: string, keep: b
   if (rows) await writeAll(db, adoptRows(rows, LOCAL_USER_ID, userId));
   await refreshBuiltins(db);
   setBoundAccount(userId);
-  useAccount.setState({ mode: 'account', rejected: null, arriving: null });
+  keepRefusal(null);
+  useAccount.setState({ mode: 'account', arriving: null });
   void watchSession(db);
   connect(db);
 }
@@ -311,14 +334,85 @@ export async function signOut(db: PowerSyncDatabase): Promise<void> {
     // Offline: the local session is dropped anyway.
   }
   await seedIfEmpty(db);
-  useAccount.setState({ mode: 'local', email: null, rejected: null });
+  keepRefusal(null);
+  useAccount.setState({ mode: 'local', email: null, blocked: null });
 }
 
 // ---------------------------------------------------------------------------
 // Sync
 // ---------------------------------------------------------------------------
 
+let connecting = false;
 function connect(db: PowerSyncDatabase) {
+  if (connecting) return;
+  connecting = true;
+  void secure(db).then(
+    () => {
+      connecting = false;
+      if (!boundAccount()) return; // signed out meanwhile
+      useAccount.setState({ blocked: null });
+      start(db);
+    },
+    (e: unknown) => {
+      connecting = false;
+      if (!boundAccount()) return;
+      useAccount.setState({ blocked: describe(e) });
+      setTimeout(() => boundAccount() && connect(db), 20_000);
+    },
+  );
+}
+
+/** An error of either server, its code included: that is what tells what to do. */
+const describe = (e: unknown): string => {
+  const { code, message } = (e ?? {}) as { code?: unknown; message?: unknown };
+  return [code, message ?? String(e)].filter(Boolean).join(' ');
+};
+
+/**
+ * The first sync makes this device like the server: what the server does not
+ * have goes. Normally all of it was sent before; if some of it was refused, it
+ * is sent again first, and until it is there, the sync does not start.
+ */
+async function secure(db: PowerSyncDatabase): Promise<void> {
+  if (db.currentStatus.hasSynced || (await pendingChanges(db)) > 0) return;
+  const { n } = await db.get<{ n: number }>('SELECT count(*) AS n FROM spaces');
+  if (n > 0) await sendMissing(db);
+}
+
+/** Sends every row the server does not have. What it has is left as it is. Returns how many were refused for good. */
+async function sendMissing(db: PowerSyncDatabase): Promise<number> {
+  const api = await supabase();
+  if (!(await api.auth.getSession()).data.session) throw new Error('Session Supabase indisponible');
+  let refused = 0;
+  const put = async (table: string, rows: Row[]) => (await api.from(table).upsert(rows, { ignoreDuplicates: true })).error;
+  for (const { table, rows } of inOrder(await readAll(db))) {
+    for (let i = 0; i < rows.length; i += 200) {
+      const some = rows.slice(i, i + 200);
+      const error = await put(table, some);
+      if (!error) continue;
+      if (!isHopeless(error.code)) throw error;
+      // One bad row does not keep the others.
+      for (const row of some) {
+        const e = await put(table, [row]);
+        if (e && !isHopeless(e.code)) throw e;
+        if (e) {
+          refused++;
+          console.warn('Refused by the server', table, row.id, e);
+        }
+      }
+    }
+  }
+  return refused;
+}
+
+/** From the account window, after a refusal. */
+export async function sendAgain(db: PowerSyncDatabase): Promise<number> {
+  const refused = await sendMissing(db);
+  if (refused === 0) keepRefusal(null);
+  return refused;
+}
+
+function start(db: PowerSyncDatabase) {
   void db
     .connect({ powerSyncEndpoint: config.powerSyncUrl!, authenticator, upload })
     .catch((e: unknown) => console.error('PowerSync connect failed', e));
@@ -336,13 +430,44 @@ const authenticator: Authenticator = {
   },
 };
 
-/** Postgres errors a retry cannot fix: the change is dropped and the user told. */
-const FATAL = [/^22...$/, /^23...$/, /^42501$/, /^PGRST/];
+/**
+ * PowerSync gives up on a failed upload while its own server is out of reach,
+ * until the next change is made here. These two servers are not the same: we
+ * go on trying, and say why it waits.
+ */
+let turn = 0;
+const upload: MutationUploader = async (context) => {
+  // A newer call takes over: after a disconnection, the library does not always tell the older one.
+  const mine = ++turn;
+  const over = () => context.abort?.aborted || turn !== mine || !boundAccount();
+  for (let wait = 3000; ; wait = Math.min(wait * 2, 30_000)) {
+    try {
+      await send(context);
+      if (useAccount.getState().blocked) useAccount.setState({ blocked: null });
+      return;
+    } catch (e: unknown) {
+      if (over()) throw e;
+      useAccount.setState({ blocked: describe(e) });
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          window.removeEventListener('online', done);
+          resolve();
+        };
+        const timer = setTimeout(done, wait);
+        window.addEventListener('online', done);
+      });
+      if (over()) throw e;
+    }
+  }
+};
 
-const upload: MutationUploader = async ({ database }) => {
+const send: MutationUploader = async ({ database }) => {
   const tx = await database.getNextCrudTransaction();
   if (!tx) return;
   const api = await supabase();
+  // Without a session the request would leave as a visitor's, and be refused for good.
+  if (!(await api.auth.getSession()).data.session) throw new Error('Session Supabase indisponible');
   try {
     for (const step of planUpload(tx.crud as unknown as CrudLike[])) {
       const table = api.from(step.table);
@@ -358,12 +483,13 @@ const upload: MutationUploader = async ({ database }) => {
     await tx.complete();
   } catch (e: unknown) {
     const code = typeof e === 'object' && e && 'code' in e ? String((e as { code: unknown }).code) : '';
-    if (FATAL.some((re) => re.test(code))) {
+    // Before the first sync, nothing is given up: it would be erased here too (see `secure`).
+    if (isHopeless(code) && database.currentStatus.hasSynced) {
       console.error('Change refused by the server, dropped', tx.crud, e);
-      useAccount.setState({ rejected: (e as { message?: string }).message ?? code });
+      keepRefusal((e as { message?: string }).message ?? code);
       await tx.complete();
     } else {
-      throw e; // network or server hiccup: PowerSync retries later
+      throw e;
     }
   }
 };
@@ -381,17 +507,8 @@ async function readAll(db: PowerSyncDatabase): Promise<TableRows> {
 }
 
 async function writeAll(db: PowerSyncDatabase, tables: TableRows): Promise<void> {
-  // Order matters on the server: an alvéole and its members before what is in it.
-  const order = ['object_types', 'relation_types', 'profiles', 'spaces', 'space_members', 'space_invites', 'views', 'objects', 'relations', 'view_items', 'activity'];
-  // Types of one's own belong to an alvéole: they come after its members, the built-in ones first.
-  const own = (tables.object_types ?? []).filter((t) => t.space_id != null);
-  const steps = order.flatMap((table) =>
-    table === 'object_types'
-      ? [{ table, rows: (tables[table] ?? []).filter((t) => t.space_id == null) }]
-      : [{ table, rows: tables[table] ?? [] }, ...(table === 'space_members' ? [{ table: 'object_types', rows: own }] : [])],
-  );
   await db.writeTransaction(async (tx) => {
-    for (const { table, rows } of steps) {
+    for (const { table, rows } of inOrder(tables)) {
       for (const row of rows) {
         const columns = Object.keys(row).filter((c) => row[c] !== undefined);
         await tx.execute(

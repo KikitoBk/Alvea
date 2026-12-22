@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptRows, planUpload } from './index';
+import { adoptRows, inOrder, isHopeless, planUpload, syncProblem } from './index';
 
 const LOCAL = 'local-user';
 const ME = '7d0f6c1e-0000-4000-8000-000000000001';
@@ -63,5 +63,28 @@ describe('planUpload', () => {
     expect(plan.map((p) => p.kind)).toEqual(['put', 'put', 'patch', 'put', 'delete']);
     expect(plan[1]).toEqual({ kind: 'put', table: 'objects', rows: [{ title: 'x', id: 'o1' }, { title: 'y', id: 'o2' }] });
     expect(plan[3]).toEqual({ kind: 'put', table: 'objects', rows: [{ id: 'o3' }] });
+  });
+});
+
+describe('when the server says no', () => {
+  it('only gives up on what can never pass', () => {
+    for (const code of ['23505', '22P02', '42501', 'PGRST102']) expect(isHopeless(code), code).toBe(true);
+    // An expired session, a server behind the app, a cut: they wait.
+    for (const code of ['', 'PGRST301', 'PGRST303', 'PGRST002', 'PGRST204', 'PGRST205', '42P01', '53300', '57014']) expect(isHopeless(code), code).toBe(false);
+  });
+
+  it('says what to do, and keeps the server’s own words', () => {
+    const p = syncProblem('HTTP : {"error":{"code":"PSYNC_S2302","status":503}}');
+    expect(p.text).toContain('sync-config.yaml');
+    expect(p.detail).toContain('PSYNC_S2302');
+    expect(syncProblem('PSYNC_S2101 signature verification failed').text).toContain('Client Auth');
+    expect(syncProblem('PGRST205 Could not find the table').text).toContain('schema.sql');
+    expect(syncProblem('TypeError: Failed to fetch').text).toContain('réseau');
+    expect(syncProblem('autre chose').detail).toBe('autre chose');
+  });
+
+  it('puts an alvéole and its members before what is in it', () => {
+    const order = inOrder({ objects: [{ id: 'o' }], spaces: [{ id: 's' }], space_members: [{ id: 'm' }], object_types: [{ id: 'own', space_id: 's' }, { id: 'base', space_id: null }] }).filter((x) => x.rows.length > 0);
+    expect(order.map((x) => x.rows[0]!.id)).toEqual(['base', 's', 'm', 'own', 'o']);
   });
 });

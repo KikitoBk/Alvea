@@ -19,3 +19,9 @@
 - Mise en veille des offres gratuites : Supabase est maintenu éveillé par un workflow planifié ; PowerSync se relance à la main après 7 jours sans connexion.
 - Les tests de bout en bout tournent avec des hôtes Supabase et PowerSync factices, interceptés par Playwright (`e2e/account.spec.ts`).
 - Inviter quelqu'un dans une alvéole de groupe : étape suivante (la table et les droits sont prêts).
+
+## Quand ça ne passe pas (22/12/2026)
+
+- La fenêtre du compte dit pourquoi, avec quoi faire, et montre les mots des deux serveurs (`syncProblem`).
+- Une modification n'est abandonnée que si le serveur ne pourra jamais l'accepter (`isHopeless`) : valeur invalide ou droit refusé. Session à renouveler, base en retard, coupure : elle attend, et l'envoi est retenté même si PowerSync est injoignable.
+- La première synchro rend l'appareil identique au serveur. Avant elle, rien n'est abandonné, et ce que le serveur n'a pas lui est renvoyé (`secure`) sans jamais écraser sa version.
