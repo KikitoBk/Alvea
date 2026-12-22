@@ -1,3 +1,5 @@
 .cache/
 server/.shadow-cljs/
 server/.cpcache/
+# Built from server/ with tools a deployment does not have: committed.
+!dist/
