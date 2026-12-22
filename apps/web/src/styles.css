@@ -656,6 +656,8 @@ html[data-lens] .liquid.liquid-dense {
   background: var(--panel-bg);
   color: var(--color-ink);
 }
+/* A frame of another scheme than its document gets an opaque white page. */
+.reader iframe { color-scheme: light; }
 
 /* ===========================================================================
  * Themes

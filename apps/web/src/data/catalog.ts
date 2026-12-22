@@ -27,7 +27,15 @@ type Json = Record<string, unknown>;
 const arr = (v: unknown): Json[] => (Array.isArray(v) ? (v as Json[]) : []);
 
 async function get(url: string, signal?: AbortSignal): Promise<Json> {
-  const res = await fetch(url, { signal });
+  // These free services drop a request now and then: asked once more.
+  let res = await fetch(url, { signal }).catch((e: unknown) => {
+    if (signal?.aborted) throw e;
+    return null;
+  });
+  if (!res || res.status >= 500) {
+    await new Promise((r) => setTimeout(r, 700));
+    res = await fetch(url, { signal });
+  }
   if (!res.ok) throw new Error(res.status === 429 ? 'Trop de recherches d’un coup : réessaie dans un instant.' : `Le catalogue a répondu ${res.status}.`);
   const body = (await res.json()) as unknown;
   return Array.isArray(body) ? { list: body } : (body as Json);

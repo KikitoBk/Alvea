@@ -210,6 +210,8 @@ test('an EPUB is read here, and opens again where it was left', async ({ page })
   const reader = page.getByTestId('epub-reader');
   const text = reader.frameLocator('iframe');
   await expect(text.getByRole('heading', { name: 'Chapitre 1' })).toBeVisible();
+  // Or the browser paints the page white behind the theme's light text.
+  await expect(reader.locator('iframe')).toHaveCSS('color-scheme', 'light');
   await reader.getByLabel('Chapitre').selectOption('Chapitre 2');
   await expect(text.getByRole('heading', { name: 'Chapitre 2' })).toBeVisible();
   await reader.getByRole('button', { name: 'Page suivante' }).click();
