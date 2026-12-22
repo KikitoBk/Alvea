@@ -549,6 +549,27 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Erased for good (decision 0034)
+-- What is about an object goes with it: links others made to it from their own
+-- alvéoles, its places in views, its history. Nobody could reach those alone.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.forget_object()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  delete from public.relations where from_id = old.id or to_id = old.id;
+  delete from public.view_items where object_id = old.id;
+  delete from public.activity where object_id = old.id;
+  return old;
+end;
+$$;
+revoke execute on function public.forget_object() from public, anon, authenticated;
+drop trigger if exists forget_object on public.objects;
+create trigger forget_object after delete on public.objects for each row execute function public.forget_object();
+
+-- ---------------------------------------------------------------------------
 -- Writing together, live (decision 0033)
 -- People who have the same page open talk through Supabase Realtime, on the
 -- topic "page:<object>". Only members of its alvéole may listen or speak.

@@ -24,6 +24,9 @@ interface UiState {
   templateDialog: TemplateRequest | null;
   /** The types and properties of an alvéole. */
   typeDialog: TypeRequest | null;
+  trashOpen: boolean;
+  /** Making a backup, or restoring one. */
+  backupOpen: boolean;
   /** The design open in Penpot, to edit or to present. */
   design: DesignRequest | null;
   /** The book open in the reader (its file's id). */
@@ -42,6 +45,8 @@ interface UiState {
   setAccountsOpen(open: boolean): void;
   setTemplateDialog(request: TemplateRequest | null): void;
   setTypeDialog(request: TypeRequest | null): void;
+  setTrashOpen(open: boolean): void;
+  setBackupOpen(open: boolean): void;
   read(fileId: Id | null): void;
   openDesign(design: DesignRequest | null): void;
   setTheme(theme: Theme): void;
@@ -128,6 +133,8 @@ export const useUi = create<UiState>((set) => ({
   accountsOpen: false,
   templateDialog: null,
   typeDialog: null,
+  trashOpen: false,
+  backupOpen: false,
   design: null,
   readingId: null,
   theme: loadTheme(),
@@ -144,6 +151,8 @@ export const useUi = create<UiState>((set) => ({
   setAccountsOpen: (accountsOpen) => set({ accountsOpen }),
   setTemplateDialog: (templateDialog) => set({ templateDialog }),
   setTypeDialog: (typeDialog) => set({ typeDialog }),
+  setTrashOpen: (trashOpen) => set({ trashOpen }),
+  setBackupOpen: (backupOpen) => set({ backupOpen }),
   read: (readingId) => set({ readingId }),
   openDesign: (design) => set({ design }),
   setTheme: (theme) => {

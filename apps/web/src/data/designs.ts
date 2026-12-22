@@ -45,8 +45,8 @@ async function worker(): Promise<ServiceWorker> {
   return registration.active ?? next;
 }
 
-const pack = (text: string) => new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
-const unpack = (blob: Blob) => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+export const pack = (text: string) => new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+export const unpack = (blob: Blob) => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 
 export interface Opened {
   /** Edits of this device that would have been lost, put beside as a copy. */

@@ -1,10 +1,10 @@
-import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, designOf, designPath, designPieces, fileKind, fileOf, formatPlace, parseRepo, repositoryPath, storagePath, thumbKey, thumbPath, type GitHubPlace, type RepoRef, type Id, type ObjectType } from '@alvea/model';
+import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, designOf, designPath, designPieces, fileKind, fileOf, formatPlace, parseRepo, repositoryPath, storagePath, thumbKey, thumbPath, type GitHubPlace, type RepoRef, type AlvObject, type Id, type ObjectType } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { supabase, useAccount } from './account';
-import { getLocalDesigns, patchLocalDesign } from './designStore';
-import { getBlob, markOnline, onBlobChange, putBlob, trimBlobs } from './blobs';
+import { deleteLocalDesign, getLocalDesigns, patchLocalDesign } from './designStore';
+import { deleteBlob, getBlob, markOnline, onBlobChange, putBlob, trimBlobs } from './blobs';
 import { getRepositoryFile, githubToken, onGithubTokenChange, putRepositoryFile } from './github';
 import { createObject, createRelation, setFilePlace } from './repo';
 import { toObject } from './rows';
@@ -138,6 +138,69 @@ export function typed(blob: Blob, name: string, mime = blob.type): Blob {
   const kind = fileKind(name, mime);
   const type = /\.svg$/i.test(name) ? 'image/svg+xml' : kind === 'pdf' ? 'application/pdf' : kind === 'image' || kind === 'video' || kind === 'audio' ? mime : 'application/octet-stream';
   return new Blob([blob], { type });
+}
+
+/** The blobs an object is made of, in the order they are needed. */
+export function blobsOf(object: AlvObject): string[] {
+  const design = designOf(object);
+  if (design) return designPieces(design, '').map((p) => p.key);
+  const file = fileOf(object);
+  return file ? [file.hash, thumbKey(file.hash)] : [];
+}
+
+/** What the trash was emptied of, until the online storage has let go of it too. */
+const FORGET = 'alvea.forget';
+type Forgotten = { spaceId: Id; key: string };
+const forgotten = (): Forgotten[] => {
+  try {
+    return JSON.parse(localStorage.getItem(FORGET) ?? '[]') as Forgotten[];
+  } catch {
+    return [];
+  }
+};
+const setForgotten = (list: readonly Forgotten[]) => {
+  try {
+    if (list.length > 0) localStorage.setItem(FORGET, JSON.stringify(list));
+    else localStorage.removeItem(FORGET);
+  } catch {
+    // They stay online: room lost, nothing else.
+  }
+};
+
+/** Objects were erased for good: their bytes go too, unless another object has the same. */
+export async function forgetFiles(db: PowerSyncDatabase, objects: readonly AlvObject[]): Promise<void> {
+  const gone = objects.flatMap((o) => blobsOf(o).map((key) => ({ spaceId: o.spaceId, key })));
+  if (gone.length > 0) {
+    const used = await keysInUse(db);
+    for (const { key } of gone) if (!used.anywhere.has(key)) await deleteBlob(key);
+    if (useAccount.getState().mode !== 'local') setForgotten([...forgotten(), ...gone]);
+  }
+  for (const o of objects) if (o.typeId === 'type.design') await deleteLocalDesign(o.id);
+  void sendFiles(db);
+}
+
+async function keysInUse(db: PowerSyncDatabase) {
+  const anywhere = new Set<string>();
+  const inSpace = new Set<string>();
+  // The trash counts: what is in it can come back.
+  for (const row of await db.getAll<Row>("SELECT * FROM objects WHERE type_id IN ('type.file', 'type.model3d', 'type.component', 'type.design')")) {
+    const o = toObject(row);
+    for (const key of blobsOf(o)) {
+      anywhere.add(key);
+      inSpace.add(storagePath(o.spaceId, key));
+    }
+  }
+  return { anywhere, inSpace };
+}
+
+async function forgetOnline(db: PowerSyncDatabase): Promise<void> {
+  const list = forgotten();
+  if (list.length === 0) return;
+  const { inSpace } = await keysInUse(db);
+  const paths = [...new Set(list.map((f) => storagePath(f.spaceId, f.key)))].filter((p) => !inSpace.has(p));
+  for (let i = 0; i < paths.length; i += 100) await online.remove(paths.slice(i, i + 100));
+  // What was added while they went stays for next time.
+  setForgotten(forgotten().slice(list.length));
 }
 
 // ---------------------------------------------------------------------------
@@ -288,6 +351,7 @@ export function sendFiles(db: PowerSyncDatabase): Promise<void> {
         useFiles.setState({ noStorage: false });
       }
       await removeStale(db);
+      await forgetOnline(db);
       await trimBlobs();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

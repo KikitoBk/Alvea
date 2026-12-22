@@ -71,6 +71,16 @@ export async function deleteBlob(key: string): Promise<void> {
   await run('readwrite', (s) => s.delete(key));
 }
 
+/** What this browser noted about its files and backups, for the account that leaves. */
+export function forgetDeviceNotes(): void {
+  try {
+    localStorage.removeItem('alvea.forget');
+    localStorage.removeItem('alvea.backup');
+  } catch {
+    // Storage unavailable: nothing was noted.
+  }
+}
+
 export async function clearBlobs(): Promise<void> {
   await run('readwrite', (s) => s.clear());
   await clearLocalDesigns();

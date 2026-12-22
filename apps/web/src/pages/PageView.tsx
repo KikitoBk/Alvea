@@ -1,12 +1,12 @@
 import { baseRelationTypeId, templateLink, type Id, type TemplateLink } from '@alvea/model';
-import { ArrowLeft } from 'lucide-react';
+import { ArchiveRestore, ArrowLeft } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
 import { InheritedMarks, TemplateBar } from '../components/Templates';
 import { TypeIcon } from '../components/ui';
 import { useDb, useObject, useObjectIndex, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
-import { createObject, patchObject, savePage } from '../data/repo';
+import { createObject, patchObject, restoreObjects, savePage } from '../data/repo';
 import { useUi } from '../state/ui';
 import { MentionContext, type MentionTarget } from './mentions';
 import { People, useMe } from './People';
@@ -105,6 +105,21 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
     .filter((o) => o !== undefined);
 
   if (!object) return <p className="p-6 text-ink-faint">Cette page n'existe plus.</p>;
+  if (object.deletedAt)
+    return (
+      <div className="mx-auto flex max-w-[820px] flex-col items-start gap-4 px-5 pt-10">
+        <h2 className="font-display text-[34px] leading-tight font-bold">{object.title || 'Sans titre'}</h2>
+        <p className="text-ink-muted">Cette page est à la corbeille. Ce qui y est écrit est gardé.</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => void restoreObjects(db, [id])} className="btn-amber flex h-10 items-center gap-2 rounded-xl px-4 font-semibold">
+            <ArchiveRestore size={16} /> Restaurer
+          </button>
+          <button type="button" onClick={() => openPage(null)} className="h-10 rounded-xl px-4 font-medium ring-1 ring-line ring-inset hover:bg-ink/[0.07]">
+            Retour
+          </button>
+        </div>
+      </div>
+    );
   const type = types.of(object);
   if (type?.key === 'diagram')
     return (

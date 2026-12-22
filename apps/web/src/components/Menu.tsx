@@ -13,6 +13,7 @@ export function Menu({
   buttonTitle,
   button,
   width,
+  onOpen,
   children,
 }: {
   label: string;
@@ -21,6 +22,7 @@ export function Menu({
   buttonTitle?: string;
   button: (open: boolean) => ReactNode;
   width: number;
+  onOpen?: () => void;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -73,7 +75,19 @@ export function Menu({
 
   return (
     <>
-      <button ref={trigger} type="button" aria-label={label} title={buttonTitle ?? label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={buttonClass}>
+      <button
+        ref={trigger}
+        type="button"
+        aria-label={label}
+        title={buttonTitle ?? label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen((o) => !o);
+        }}
+        className={buttonClass}
+      >
         {button(open)}
       </button>
       {open &&

@@ -2,8 +2,9 @@ import { QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPro
 import { ChevronDown, Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
-import { addChoice, changeObjectType, createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
+import { addChoice, changeObjectType, createRelation, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
+import { trash } from './Trash';
 import { useUi } from '../state/ui';
 import { AttachedFiles, FilePreview } from './Files';
 import { DesignPreview, ElementPreview } from './Designs';
@@ -67,7 +68,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
         <button
           type="button"
           onClick={() => {
-            void deleteObject(db, object.id);
+            void trash(db, object);
             select(null);
           }}
           className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-ink-faint transition-colors hover:bg-danger/10 hover:text-danger"

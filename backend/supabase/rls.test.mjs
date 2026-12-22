@@ -200,6 +200,17 @@ await expectDenied('no channel for a page that does not exist', A, speak('page:n
 await onTopic('autre:o1');
 await expectDenied('no channel for anything else', A, speak('autre:o1'));
 
+// An object erased for good takes with it what is about it, even where the one who erases sees nothing.
+await expectOk('A’s own alvéole points to the group’s object', A, `insert into spaces (id, kind, name, created_by) values ('sa', 'personal', 'Moi', '${A}')`);
+await as(A, `insert into space_members (id, space_id, user_id, role) values ('ma', 'sa', '${A}', 'owner')`);
+await as(A, `insert into objects (id, space_id, title) values ('oa', 'sa', 'À moi'), ('o9', 's1', 'À effacer') on conflict (id) do nothing`);
+await as(A, `insert into relations (id, space_id, from_id, to_id) values ('ra', 'sa', 'oa', 'o9')`);
+await as(A, `insert into activity (id, space_id, object_id, user_id, action) values ('a9', 's1', 'o9', '${A}', 'create')`);
+await expectOk('B erases it', B, `delete from objects where id = 'o9' returning id`, (r) => r.rows.length === 1);
+await expectOk('nothing about it is left', A, `select (select count(*) from relations where to_id = 'o9') + (select count(*) from activity where object_id = 'o9') as n`, (r) => Number(r.rows[0].n) === 0);
+await expectOk('the rest is', A, `select id from objects where id = 'oa'`, (r) => r.rows.length === 1);
+await expectDenied('nobody deletes history directly', A, `delete from activity where object_id = 'o1'`);
+
 await expectOk('A revokes the invite', A, `delete from space_invites where id = 'code-123' returning id`, (r) => r.rows.length === 1);
 await expectDenied('C cannot join with the revoked code', C, `select accept_invite('code-123')`);
 await expectOk('B leaves', B, `delete from space_members where space_id = 's1' and user_id = '${B}' returning id`, (r) => r.rows.length === 1);

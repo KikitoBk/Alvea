@@ -54,6 +54,7 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
 export const getLocalDesign = (id: Id) => run<DesignRecord | undefined>('readonly', (s) => s.get(id) as IDBRequest<DesignRecord | undefined>);
 export const getLocalDesigns = async () => (await run<DesignRecord[]>('readonly', (s) => s.getAll() as IDBRequest<DesignRecord[]>)) ?? [];
 export const putLocalDesign = (design: DesignRecord) => run('readwrite', (s) => s.put(design)).then(() => undefined);
+export const deleteLocalDesign = (id: Id) => run('readwrite', (s) => s.delete(id)).then(() => undefined);
 export const clearLocalDesigns = () => run('readwrite', (s) => s.clear()).then(() => undefined);
 
 /** Changes some fields, leaving those the service worker may be writing at the same time. */

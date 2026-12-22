@@ -53,8 +53,14 @@ import {
   isGitHubCommitId,
   parseGitHubObjectId,
   parseRepo,
+  reversal,
+  inOrder,
+  type RestorePlan,
+  type RowChange,
+  type StoredRow,
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
+import { act, asOne, noteFinal } from './acts';
 import { currentUserId } from './user';
 import { createSpace as insertSpace, insertLibraryViews } from './seed';
 import { extendsRenderer, toObject, toObjectType, toOutboxEntry } from './rows';
@@ -66,6 +72,13 @@ import type { ObjectRow, ObjectTypeRow, OutboxRow } from './schema';
  */
 
 const nowIso = () => new Date().toISOString();
+
+/** « Son titre », to name it in a sentence. */
+const quoted = (title: string | null | undefined) => {
+  const t = title?.trim();
+  return t ? `«\u00a0${t.length > 40 ? `${t.slice(0, 39)}…` : t}\u00a0»` : 'un élément sans titre';
+};
+const titleIn = async (tx: Transaction, id: Id) => quoted((await tx.getOptional<{ title: string | null }>('SELECT title FROM objects WHERE id = ?', [id]))?.title);
 
 async function logActivity(
   tx: Transaction,
@@ -99,7 +112,8 @@ export async function createObject(db: PowerSyncDatabase, input: NewObject): Pro
     if (value !== null) properties[key] = value;
   }
 
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(input.title.trim() ? `création de ${quoted(input.title)}` : `création (${input.type.name})`);
     await tx.execute(
       `INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at)
        VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)`,
@@ -116,7 +130,7 @@ export async function patchObject(
   patch: ObjectPatch,
   type: ObjectType | undefined,
 ): Promise<void> {
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
     const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
     if (!row) return;
     const at = nowIso();
@@ -124,33 +138,134 @@ export async function patchObject(
     const { title, ...rest } = patch;
     const { object, diff } = applyPatch(toObject(row), title === undefined || isGitHubCommitId(id) ? rest : patch, type, at);
     if (Object.keys(diff).length === 0) return;
+    const [key = '', ...others] = Object.keys(diff);
+    const def = type?.properties.find((d) => `properties.${d.key}` === key);
+    name(others.length > 0 || (key !== 'title' && !def) ? `modification de ${quoted(object.title)}` : key === 'title' ? `titre de ${quoted(object.title)}` : `${def!.label} de ${quoted(object.title)}`);
 
     await tx.execute(
       'UPDATE objects SET title = ?, properties = ?, content = ?, updated_at = ? WHERE id = ?',
       [object.title, JSON.stringify(object.properties), object.content == null ? null : JSON.stringify(object.content), at, id],
     );
     await logActivity(tx, id, 'update', diff, at);
-    // A GitHub issue renamed here is renamed on GitHub too.
-    const github = parseGitHubObjectId(id);
-    if (github && 'title' in diff && (type?.key === 'issue' || type?.key === 'pull_request'))
-      await enqueueGitHub(tx, { spaceId: row.space_id ?? '', objectId: id, repositoryId: null, repo: github.repo, number: github.number, itemKind: type.key, change: { kind: 'title', title: object.title }, before: row.title ?? '' }, at);
+    await renameOnGitHub(tx, row, object.title, at);
   });
 }
 
+/** A GitHub issue renamed here is renamed on GitHub too. */
+async function renameOnGitHub(tx: Transaction, row: ObjectRow & { id: string }, title: string, at: string): Promise<void> {
+  const github = parseGitHubObjectId(row.id);
+  if (!github || title === (row.title ?? '')) return;
+  const type = await typeOf(tx, row.type_id ?? '');
+  if (type?.key === 'issue' || type?.key === 'pull_request')
+    await enqueueGitHub(tx, { spaceId: row.space_id ?? '', objectId: row.id, repositoryId: null, repo: github.repo, number: github.number, itemKind: type.key, change: { kind: 'title', title }, before: row.title ?? '' }, at);
+}
+
+/** To the trash: what it holds and what it is linked to stay as they are. */
 export async function deleteObject(db: PowerSyncDatabase, id: Id): Promise<void> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`mise à la corbeille de ${await titleIn(tx, id)}`);
     await tx.execute('UPDATE objects SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [at, at, id]);
     await logActivity(tx, id, 'delete', { deletedAt: [null, at] }, at);
   });
 }
 
-export async function restoreObject(db: PowerSyncDatabase, id: Id): Promise<void> {
+export async function restoreObjects(db: PowerSyncDatabase, ids: readonly Id[]): Promise<void> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
-    await tx.execute('UPDATE objects SET deleted_at = NULL, updated_at = ? WHERE id = ?', [at, id]);
-    await logActivity(tx, id, 'restore', { deletedAt: ['set', null] }, at);
+  await act(db, async (tx, name) => {
+    name(ids.length === 1 ? `retour de ${await titleIn(tx, ids[0]!)}` : `retour de ${ids.length} éléments`);
+    for (const id of ids) {
+      await tx.execute('UPDATE objects SET deleted_at = NULL, updated_at = ? WHERE id = ?', [at, id]);
+      await logActivity(tx, id, 'restore', { deletedAt: ['set', null] }, at);
+    }
   });
+}
+
+/**
+ * Whether GitHub or a linked account would bring it back: its line stays, empty,
+ * so that they do not (decision 0034).
+ */
+const comesFromElsewhere = (o: { id: Id; properties: PropertyValues }) =>
+  parseGitHubObjectId(o.id) !== null || isGitHubCommitId(o.id) || Object.values(ACCOUNT_KEYS).some((k) => o.properties[k] != null) || o.properties.steam_id != null;
+
+/** For good, with its links and its places. Not to be taken back; its files are for the caller (`forgetFiles`). */
+export async function eraseObjects(db: PowerSyncDatabase, ids: readonly Id[]): Promise<void> {
+  const at = nowIso();
+  for (let i = 0; i < ids.length; i += 100)
+    await db.writeTransaction(async (tx) => {
+      for (const id of ids.slice(i, i + 100)) {
+        const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+        if (!row) continue;
+        for (const { id: relation } of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE from_id = ?1 OR to_id = ?1', [id])) await tx.execute('DELETE FROM relations WHERE id = ?', [relation]);
+        await tx.execute('DELETE FROM view_items WHERE object_id = ?', [id]);
+        if (comesFromElsewhere(toObject(row))) await tx.execute("UPDATE objects SET title = '', properties = ?, content = NULL, deleted_at = coalesce(deleted_at, ?), updated_at = ? WHERE id = ?", [JSON.stringify({ erased: true }), at, at, id]);
+        else await tx.execute('DELETE FROM objects WHERE id = ?', [id]);
+      }
+    });
+}
+
+/**
+ * Undoes an action (or does it again, with `inverse`), in one transaction with
+ * its history lines. Tells whether something changed, and whether something
+ * was left as it is because it was changed again since.
+ */
+export async function revertChanges(db: PowerSyncDatabase, changes: readonly RowChange[]): Promise<{ changed: boolean; kept: boolean }> {
+  const at = nowIso();
+  let changed = false;
+  let kept = false;
+  await db.writeTransaction(async (tx) => {
+    for (const change of [...changes].reverse()) {
+      const { table, id } = change;
+      const now = await tx.getOptional<StoredRow>(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+      const back = reversal(change, now);
+      if (back.kind === 'none' || back.kind === 'update') kept ||= back.kept;
+      if (back.kind === 'none') continue;
+      changed = true;
+      const link = table === 'relations' ? (now ?? change.before) : null;
+      if (back.kind === 'delete') {
+        await tx.execute(`DELETE FROM ${table} WHERE id = ?`, [id]);
+        if (link) await logActivity(tx, String(link.from_id), 'unrelate', { [`relation.${String(link.type_id)}`]: [link.to_id, null] }, at);
+      } else if (back.kind === 'insert') {
+        await insertRow(tx, table, back.row);
+        if (link) await logActivity(tx, String(link.from_id), 'relate', { [`relation.${String(link.type_id)}`]: [null, link.to_id] }, at);
+      } else if (table === 'objects') await revertObject(tx, now as ObjectRow & { id: string }, back.values, at);
+      else {
+        const values: Record<string, unknown> = table === 'spaces' ? { ...back.values, updated_at: at } : back.values;
+        const columns = Object.keys(values);
+        await tx.execute(`UPDATE ${table} SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...columns.map((c) => values[c]), id]);
+      }
+    }
+  });
+  return { changed, kept };
+}
+
+async function insertRow(tx: Transaction, table: string, row: StoredRow): Promise<void> {
+  const columns = Object.keys(row).filter((c) => row[c] != null);
+  await tx.execute(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, columns.map((c) => row[c]));
+}
+
+async function revertObject(tx: Transaction, row: ObjectRow & { id: string }, values: Record<string, unknown>, at: string): Promise<void> {
+  const { content, ...rest } = values;
+  const now = toObject(row);
+  if (rest.deleted_at === true) rest.deleted_at = at;
+  const columns = Object.keys(rest);
+  if (columns.length > 0) await tx.execute(`UPDATE objects SET ${columns.map((c) => `${c} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, [...columns.map((c) => rest[c]), at, row.id]);
+  if ('content' in values) {
+    // Without the state it had: going back is one more change, that the others receive (decision 0033).
+    const before = typeof content === 'string' ? (JSON.parse(content) as unknown) : null;
+    await writePage(tx, row.id, pageContent(pageBlocks(before), templateLink(before)), at);
+  }
+  if ('deleted_at' in rest) await logActivity(tx, row.id, rest.deleted_at ? 'delete' : 'restore', { deletedAt: rest.deleted_at ? [null, at] : ['set', null] }, at);
+  const diff: Record<string, [unknown, unknown]> = {};
+  if ('title' in rest) diff.title = [now.title, rest.title];
+  if ('type_id' in rest) diff.type = [row.type_id, rest.type_id];
+  if ('content' in values) diff.content = [null, null];
+  if (typeof rest.properties === 'string') {
+    const next = JSON.parse(rest.properties) as PropertyValues;
+    for (const key of new Set([...Object.keys(now.properties), ...Object.keys(next)])) if (JSON.stringify(now.properties[key] ?? null) !== JSON.stringify(next[key] ?? null)) diff[`properties.${key}`] = [now.properties[key] ?? null, next[key] ?? null];
+  }
+  if (Object.keys(diff).length > 0) await logActivity(tx, row.id, 'update', diff, at);
+  if (typeof rest.title === 'string') await renameOnGitHub(tx, row, rest.title, at);
 }
 
 /**
@@ -162,9 +277,12 @@ export async function setViewLayouts(
   db: PowerSyncDatabase,
   viewId: Id,
   layouts: ReadonlyArray<{ objectId: Id; layout: unknown }>,
+  /** Placed by the app, not by someone. */
+  { auto = false } = {},
 ): Promise<void> {
   if (layouts.length === 0) return;
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    if (!auto) name(layouts.length === 1 ? `déplacement de ${await titleIn(tx, layouts[0]!.objectId)}` : `déplacement de ${layouts.length} éléments`);
     const view = await tx.getOptional<{ space_id: string | null; owner_id: string | null }>(
       'SELECT space_id, owner_id FROM views WHERE id = ?',
       [viewId],
@@ -186,7 +304,8 @@ export async function setViewLayouts(
 export async function createRelation(db: PowerSyncDatabase, fromId: Id, toId: Id, typeId: Id): Promise<void> {
   if (fromId === toId) return;
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`lien entre ${await titleIn(tx, fromId)} et ${await titleIn(tx, toId)}`);
     const existing = await tx.getOptional(
       'SELECT id FROM relations WHERE from_id = ? AND to_id = ? AND type_id = ?',
       [fromId, toId, typeId],
@@ -203,12 +322,13 @@ export async function createRelation(db: PowerSyncDatabase, fromId: Id, toId: Id
 
 export async function deleteRelation(db: PowerSyncDatabase, relationId: Id): Promise<void> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
     const row = await tx.getOptional<{ from_id: string; to_id: string; type_id: string }>(
       'SELECT from_id, to_id, type_id FROM relations WHERE id = ?',
       [relationId],
     );
     if (!row) return;
+    name(`retrait du lien entre ${await titleIn(tx, row.from_id)} et ${await titleIn(tx, row.to_id)}`);
     await tx.execute('DELETE FROM relations WHERE id = ?', [relationId]);
     // The link to a template lives in the page too: they go together.
     if (row.type_id === FOLLOWS) await stopFollowingIn(tx, row.from_id, at);
@@ -225,12 +345,10 @@ export async function createSpace(db: PowerSyncDatabase, name: string, kind: 'pe
 }
 
 export async function renameSpace(db: PowerSyncDatabase, spaceId: Id, name: string): Promise<void> {
-  await db.execute('UPDATE spaces SET name = ?, icon = ?, updated_at = ? WHERE id = ?', [
-    name.trim(),
-    spaceGlyph(name),
-    new Date().toISOString(),
-    spaceId,
-  ]);
+  await act(db, async (tx, label) => {
+    label(`nom de l’alvéole ${quoted(name)}`);
+    await tx.execute('UPDATE spaces SET name = ?, icon = ?, updated_at = ? WHERE id = ?', [name.trim(), spaceGlyph(name), nowIso(), spaceId]);
+  });
 }
 
 export async function setSpaceKind(db: PowerSyncDatabase, spaceId: Id, kind: 'personal' | 'group'): Promise<void> {
@@ -288,9 +406,15 @@ async function writePage(tx: Transaction, objectId: Id, content: unknown, at: st
   const mentionsType = baseRelationTypeId('mentions');
   const current = await tx.getOptional<{ content: string | null; space_id: string }>('SELECT content, space_id FROM objects WHERE id = ?', [objectId]);
   if (!current) return false;
-  // Written without its state (a template, a conversion): the old one stays beside, and tells what changed.
+  // Written without its state (a template, a way back): the change joins the state there was, at once. Left for
+  // later, going back to an earlier text would look like that earlier state, which who has this page open knows already.
   const old = current.content ? sharedState(JSON.parse(current.content)) : null;
-  const json = JSON.stringify(old && content != null && !sharedState(content) ? pageContent(pageBlocks(content), templateLink(content), old) : content);
+  let whole = content;
+  if (old && content != null && !sharedState(content)) {
+    whole = pageContent(pageBlocks(content), templateLink(content), old);
+    if (JSON.stringify(whole) !== current.content) whole = (await import('../pages/liveDoc')).settled(whole, objectId);
+  }
+  const json = JSON.stringify(whole);
   if (current.content === json) return false;
   await tx.execute('UPDATE objects SET content = ?, updated_at = ? WHERE id = ?', [json, at, objectId]);
 
@@ -353,7 +477,8 @@ const contentOf = async (tx: Transaction, id: Id): Promise<unknown> => {
 /** Makes a page follow a template; what it holds already stays. */
 export async function followPageTemplate(db: PowerSyncDatabase, id: Id, templateId: Id): Promise<void> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`suivi d’un modèle par ${await titleIn(tx, id)}`);
     const links = new Map<Id, TemplateLink | null>();
     for (let at: Id | undefined = templateId; at && !links.has(at); at = links.get(at)?.id) links.set(at, templateLink(await contentOf(tx, at)));
     if (followsInCircle(id, templateId, (x) => links.get(x) ?? null)) throw new Error('Ce modèle suit lui-même cette page.');
@@ -372,7 +497,8 @@ async function stopFollowingIn(tx: Transaction, id: Id, at: string): Promise<voi
 }
 export async function stopFollowing(db: PowerSyncDatabase, id: Id): Promise<void> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`séparation du modèle de ${await titleIn(tx, id)}`);
     await stopFollowingIn(tx, id, at);
     for (const r of await tx.getAll<{ id: string; to_id: string }>('SELECT id, to_id FROM relations WHERE from_id = ? AND type_id = ?', [id, FOLLOWS])) {
       await tx.execute('DELETE FROM relations WHERE id = ?', [r.id]);
@@ -496,7 +622,8 @@ export interface ViewInput {
 /** A new view at the end of the alvéole's views (or of Home's, owned by the current user). */
 export async function createView(db: PowerSyncDatabase, spaceId: Id | null, input: ViewInput): Promise<Id> {
   const id = newId();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`création de la vue ${quoted(input.name)}`);
     const last = await tx.getOptional<{ p: number | null }>(
       spaceId === null ? 'SELECT max(position) AS p FROM views WHERE space_id IS NULL' : 'SELECT max(position) AS p FROM views WHERE space_id = ?',
       spaceId === null ? [] : [spaceId],
@@ -518,6 +645,8 @@ export async function createView(db: PowerSyncDatabase, spaceId: Id | null, inpu
   return id;
 }
 
+const viewIn = async (tx: Transaction, id: Id) => quoted((await tx.getOptional<{ name: string | null }>('SELECT name FROM views WHERE id = ?', [id]))?.name);
+
 export async function updateView(db: PowerSyncDatabase, id: Id, input: Partial<ViewInput>): Promise<void> {
   const sets: string[] = [];
   const values: unknown[] = [];
@@ -526,12 +655,16 @@ export async function updateView(db: PowerSyncDatabase, id: Id, input: Partial<V
   if (input.query !== undefined) sets.push('query = ?') && values.push(JSON.stringify(input.query));
   if (input.config !== undefined) sets.push('config = ?') && values.push(JSON.stringify(input.config));
   if (sets.length === 0) return;
-  await db.execute(`UPDATE views SET ${sets.join(', ')} WHERE id = ?`, [...values, id]);
+  await act(db, async (tx, name) => {
+    name(`réglages de la vue ${await viewIn(tx, id)}`);
+    await tx.execute(`UPDATE views SET ${sets.join(', ')} WHERE id = ?`, [...values, id]);
+  });
 }
 
 /** Removes a view and what only it held (canvas positions). Objects are untouched. */
 export async function deleteView(db: PowerSyncDatabase, id: Id): Promise<void> {
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`suppression de la vue ${await viewIn(tx, id)}`);
     await tx.execute('DELETE FROM view_items WHERE view_id = ?', [id]);
     await tx.execute('DELETE FROM views WHERE id = ?', [id]);
   });
@@ -707,6 +840,7 @@ export async function requestGitHubChange(
         await logActivity(tx, objectId, 'update', diff, at);
       }
       await enqueueGitHub(tx, { ...item, change, before: object.properties[set.field] ?? null }, at);
+      noteFinal(`changement sur GitHub de ${quoted(object.title)}`, 'Ce changement part sur GitHub : change-le de nouveau depuis sa fiche.');
     } else {
       await enqueueGitHub(tx, { ...item, change, before: null }, at);
     }
@@ -820,9 +954,10 @@ export async function logRepositoryAccess(db: PowerSyncDatabase, repositoryId: I
 /** Turns an object into another type: a note into a task. Same object, same links, same place. */
 export async function changeObjectType(db: PowerSyncDatabase, id: Id, to: ObjectType, keepAll = false): Promise<void> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
     const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
     if (!row || row.type_id === to.id) return;
+    name(`type de ${quoted(row.title)}`);
     const { properties, content } = convertObject(toObject(row), to, keepAll);
     await tx.execute('UPDATE objects SET type_id = ?, properties = ?, content = ?, updated_at = ? WHERE id = ?', [
       to.id,
@@ -848,21 +983,27 @@ export interface TypeLook {
 
 export async function createType(db: PowerSyncDatabase, spaceId: Id, look: TypeLook, properties: readonly PropertyDef[]): Promise<Id> {
   const id = newId();
-  await db.execute('INSERT INTO object_types (id, key, name, plural_name, icon, space_id, properties, renderer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
-    id,
-    `own.${id}`,
-    look.name.trim(),
-    look.pluralName.trim() || pluralOf(look.name),
-    formatIcon(look.icon, look.color),
-    spaceId,
-    JSON.stringify(properties),
-    'default',
-  ]);
+  await act(db, async (tx, name) => {
+    name(`création du type ${quoted(look.name)}`);
+    await tx.execute('INSERT INTO object_types (id, key, name, plural_name, icon, space_id, properties, renderer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+      id,
+      `own.${id}`,
+      look.name.trim(),
+      look.pluralName.trim() || pluralOf(look.name),
+      formatIcon(look.icon, look.color),
+      spaceId,
+      JSON.stringify(properties),
+      'default',
+    ]);
+  });
   return id;
 }
 
 export async function updateType(db: PowerSyncDatabase, id: Id, look: TypeLook): Promise<void> {
-  await db.execute('UPDATE object_types SET name = ?, plural_name = ?, icon = ? WHERE id = ? AND space_id IS NOT NULL', [look.name.trim(), look.pluralName.trim() || pluralOf(look.name), formatIcon(look.icon, look.color), id]);
+  await act(db, async (tx, name) => {
+    name(`type ${quoted(look.name)}`);
+    await tx.execute('UPDATE object_types SET name = ?, plural_name = ?, icon = ? WHERE id = ? AND space_id IS NOT NULL', [look.name.trim(), look.pluralName.trim() || pluralOf(look.name), formatIcon(look.icon, look.color), id]);
+  });
 }
 
 /** The properties an alvéole wrote for a type: its own type's, or those it adds to a built-in one. */
@@ -878,7 +1019,10 @@ async function editDefs(tx: Transaction, spaceId: Id, type: Pick<ObjectType, 'id
 }
 
 export async function editTypeProperties(db: PowerSyncDatabase, spaceId: Id, type: ObjectType, edit: (defs: PropertyDef[]) => PropertyDef[]): Promise<void> {
-  await db.writeTransaction((tx) => editDefs(tx, spaceId, type, edit));
+  await act(db, async (tx, name) => {
+    name(`propriétés du type ${quoted(type.name)}`);
+    await editDefs(tx, spaceId, type, edit);
+  });
 }
 
 const objectsOf = async (tx: Pick<Transaction, 'getAll'>, spaceId: Id, typeId: Id) =>
@@ -892,7 +1036,8 @@ export async function previewKind(db: PowerSyncDatabase, spaceId: Id, type: Obje
 /** Gives a property another kind, and its values the shape that goes with it, together. */
 export async function setPropertyKind(db: PowerSyncDatabase, spaceId: Id, type: ObjectType, def: PropertyDef, kind: PropertyKind): Promise<void> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`genre de la propriété ${quoted(def.label)}`);
     const objects = await objectsOf(tx, spaceId, type.id);
     const change = changeKind(def, kind, objects);
     await editDefs(tx, spaceId, type, (defs) => defs.map((d) => (d.key === def.key ? { ...change.def, owner: undefined } : d)));
@@ -913,9 +1058,10 @@ export async function setPropertyKind(db: PowerSyncDatabase, spaceId: Id, type: 
 /** A choice typed on an object that did not exist yet: made for the type, and given to the object. */
 export async function addChoice(db: PowerSyncDatabase, objectId: Id, type: ObjectType, key: string, label: string): Promise<void> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
     const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [objectId]);
     if (!row) return;
+    name(`choix ${quoted(label)} de ${quoted(row.title)}`);
     const object = toObject(row);
     let next: PropertyDef | undefined;
     let value = '';
@@ -943,7 +1089,8 @@ export async function addChoice(db: PowerSyncDatabase, objectId: Id, type: Objec
 export async function deleteType(db: PowerSyncDatabase, type: ObjectType, to: ObjectType | null): Promise<void> {
   if (type.spaceId === null) return;
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`suppression du type ${quoted(type.name)}`);
     const objects = await objectsOf(tx, type.spaceId!, type.id);
     if (objects.length > 0 && !to) throw new Error('Des objets ont encore ce type.');
     for (const object of objects) {
@@ -1054,7 +1201,8 @@ export async function addEntry(db: PowerSyncDatabase, { spaceId, typeId, title, 
   const at = nowIso();
   let id = mediaObjectId(spaceId, String(properties.ref ?? newId()));
   let existed = false;
-  await db.writeTransaction(async (tx) => {
+  await act(db, async (tx, name) => {
+    name(`ajout de ${quoted(title)}`);
     let row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
     // The same work can have come from another catalogue.
     for (const key of Object.values(ACCOUNT_KEYS))
@@ -1067,6 +1215,8 @@ export async function addEntry(db: PowerSyncDatabase, { spaceId, typeId, title, 
       id = row.id;
       existed = !row.deleted_at;
       if (row.deleted_at) {
+        // Erased for good, then wanted again: its line was kept, empty.
+        if (toObject(row).properties.erased) await tx.execute('UPDATE objects SET title = ?, properties = ?, updated_at = ? WHERE id = ?', [title.trim() || 'Sans titre', JSON.stringify(properties), at, id]);
         await tx.execute('UPDATE objects SET deleted_at = NULL, updated_at = ? WHERE id = ?', [at, id]);
         await logActivity(tx, id, 'restore', {}, at);
       }
@@ -1119,4 +1269,49 @@ export async function setReadingPosition(db: PowerSyncDatabase, id: Id, position
 /** Adds the library's views after those an alvéole already has. */
 export async function addLibraryViews(db: PowerSyncDatabase, spaceId: Id): Promise<Id> {
   return db.writeTransaction((tx) => insertLibraryViews(tx, spaceId));
+}
+
+// ---------------------------------------------------------------------------
+// Restoring a backup (decision 0034)
+
+/** Writes a restore plan. Large ones take several transactions, that are undone as one. */
+export async function applyRestore(db: PowerSyncDatabase, plan: RestorePlan, progress: (done: number, of: number) => void): Promise<void> {
+  const at = nowIso();
+  const inserts = inOrder(plan.insert).flatMap(({ table, rows }) => rows.map((row) => ({ table, row })));
+  const updates = (['object_types', 'views', 'view_items', 'objects'] as const).flatMap((table) => plan.update[table].map((row) => ({ table, row })));
+  const total = inserts.length + updates.length;
+  let done = 0;
+  // History apart: if the server refuses a line of it, the rest is not dropped with it.
+  const fresh = new Set((plan.insert.spaces ?? []).map((s) => s.id));
+  const isNew = ({ table, row }: (typeof inserts)[number]) => fresh.has(table === 'spaces' ? row.id : String(row.space_id));
+  const groups = [true, false].flatMap((whole) => [false, true].map((history) => ({ back: !whole, rows: inserts.filter((i) => isNew(i) === whole && (i.table === 'activity') === history) })));
+  await asOne('restauration de la sauvegarde', async () => {
+    for (const { some } of pieces(updates))
+      await act(db, async (tx, name) => {
+        name('restauration');
+        for (const { table, row } of some) {
+          const { id, ...values } = row;
+          if (table === 'objects') {
+            const now = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+            if (now) await revertObject(tx, now, values, at);
+          } else {
+            const columns = Object.keys(values);
+            await tx.execute(`UPDATE ${table} SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...columns.map((c) => values[c]), id]);
+          }
+        }
+        progress((done += some.length), total);
+      });
+    for (const { rows, back } of groups)
+      for (const { some } of pieces(rows))
+        await act(db, async (tx, name) => {
+          // An alvéole that comes back whole is not taken away by Ctrl+Z.
+          if (back) name('restauration');
+          for (const { table, row } of some) await insertRow(tx, table, row);
+          progress((done += some.length), total);
+        });
+  });
+}
+
+function* pieces<T>(all: readonly T[], size = 200): Generator<{ some: T[] }> {
+  for (let i = 0; i < all.length; i += size) yield { some: all.slice(i, i + size) };
 }

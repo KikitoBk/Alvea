@@ -81,6 +81,14 @@ export function writePageOf(doc: Y.Doc, link: TemplateLink | null): unknown {
   return pageContent(blocks, link, stateOf(doc, blocks));
 }
 
+/** The same page, its state saying all that its blocks say. */
+export function settled(content: unknown, pageId: string): unknown {
+  const doc = readPage(content, pageId);
+  const out = writePageOf(doc, templateLink(content));
+  doc.destroy();
+  return out;
+}
+
 /**
  * Brings to a document what someone else wrote. Nothing happens for what it
  * already knows. Two pages begun apart, with no state in common, would show

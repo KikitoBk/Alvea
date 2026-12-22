@@ -4,7 +4,8 @@ import { PanelRight, SquareCheck, Trash } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useDb, useObjectTypes } from '../../data/hooks';
-import { changeObjectType, deleteObject, patchObject } from '../../data/repo';
+import { changeObjectType, eraseObjects, patchObject } from '../../data/repo';
+import { trash } from '../../components/Trash';
 import { useUi } from '../../state/ui';
 
 export const NOTE_WIDTH = 220;
@@ -67,7 +68,7 @@ export function NoteCard({ id, data, selected }: NodeProps<NoteNode>) {
             useNotes.setState((s) => (s.editing === id ? { editing: null } : s));
             const { title, body } = splitNote(next);
             // Nothing written: there was no note.
-            if (!title && !body) void deleteObject(db, id);
+            if (!title && !body) void (saved ? trash(db, { id, title: saved.split('\n')[0] ?? '' }) : eraseObjects(db, [id]));
             else if (joinNote(title, body) !== saved) {
               setWritten(joinNote(title, body));
               void patchObject(db, id, { title, properties: { body } }, type);
@@ -109,7 +110,7 @@ export function NoteCard({ id, data, selected }: NodeProps<NoteNode>) {
           <ToolbarButton label="Ouvrir" onClick={() => select(id)}>
             <PanelRight size={15} />
           </ToolbarButton>
-          <ToolbarButton label="Mettre à la corbeille" onClick={() => void deleteObject(db, id)}>
+          <ToolbarButton label="Mettre à la corbeille" onClick={() => void trash(db, { id, title: shown.title })}>
             <Trash size={15} />
           </ToolbarButton>
         </div>

@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool, Shapes, Workflow } from 'lucide-react';
+import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, Workflow } from 'lucide-react';
 import { useLayoutEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
@@ -178,6 +178,12 @@ export function CommandPalette({
           </Item>
           <Item value="projets github dépôt repository relier ajouter créer connexion issues pull requests" onSelect={() => run(() => setSpaceDialog({ mode: 'github', spaceId: currentSpace ?? undefined }))}>
             <GitBranch size={14} className="text-ink-muted" /> Ajouter ou créer un projet GitHub
+          </Item>
+          <Item value="corbeille supprimés effacés restaurer récupérer éléments" onSelect={() => run(() => useUi.getState().setTrashOpen(true))}>
+            <Trash size={14} className="text-ink-muted" /> Ouvrir la corbeille
+          </Item>
+          <Item value="sauvegarde sauvegarder exporter télécharger zip backup restaurer importer copie" onSelect={() => run(() => useUi.getState().setBackupOpen(true))}>
+            <Archive size={14} className="text-ink-muted" /> Sauvegarder ou restaurer
           </Item>
           {!installed && (
             <Item value="installer application app écran d'accueil hors ligne" onSelect={() => run(() => openInstall(true))}>

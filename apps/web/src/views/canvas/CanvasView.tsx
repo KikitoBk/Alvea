@@ -121,6 +121,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       db,
       view.id,
       [...initial].map(([objectId, layout]) => ({ objectId, layout })),
+      { auto: true },
     );
   }, [layouts, rows, graph.edges, db, view.id]);
   // Framed once the cards are where they were put, however long that takes.

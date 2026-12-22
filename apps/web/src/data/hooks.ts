@@ -79,6 +79,22 @@ export function useObject(id: Id | null): AlvObject | null {
   return useMemo(() => (data[0] ? toObject(data[0]) : null), [data]);
 }
 
+export interface TrashedObject {
+  object: AlvObject;
+  /** Who put it there, when the history knows. */
+  by: string | null;
+}
+
+/** What is in the trash, last one first. */
+export function useTrash(spaceId: Id | null): TrashedObject[] {
+  const { data } = useQuery(
+    `SELECT o.*, (SELECT a.user_id FROM activity a WHERE a.object_id = o.id AND a.action = 'delete' ORDER BY a.at DESC LIMIT 1) AS trashed_by
+     FROM objects o WHERE o.deleted_at IS NOT NULL AND json_extract(o.properties, '$.erased') IS NULL AND (?1 IS NULL OR o.space_id = ?1) ORDER BY o.deleted_at DESC`,
+    [spaceId],
+  );
+  return useMemo(() => data.map((r) => ({ object: toObject(r), by: (r as { trashed_by: string | null }).trashed_by })), [data]);
+}
+
 export function useViews(spaceId: Id | null): ViewDef[] {
   const { data } = useQuery(
     spaceId === null

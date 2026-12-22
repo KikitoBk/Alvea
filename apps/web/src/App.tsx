@@ -28,6 +28,9 @@ import { useNoticeKeeper, useOpenFromNotice } from './data/notices';
 import { useAgendaSender, usePushKeeper } from './data/push';
 import { useReleaseKeeper } from './data/releases';
 import { NoticeBell, NoticeToast } from './components/Notices';
+import { ActToast } from './components/ActToast';
+import { TrashDialog } from './components/Trash';
+import { useUndoKeys } from './data/undo';
 import { useSharedAddress } from './shared';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
@@ -46,6 +49,7 @@ const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ defa
 const AddMedia = lazy(() => import('./components/AddMedia'));
 const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
 const TypesDialog = lazy(() => import('./components/Types'));
+const BackupDialog = lazy(() => import('./components/BackupDialog'));
 const EpubReader = lazy(() => import('./pages/EpubReader'));
 const DesignEditor = lazy(() => import('./pages/DesignEditor'));
 const ViewSettings = lazy(() => import('./views/ViewSettings').then((m) => ({ default: m.ViewSettings })));
@@ -146,6 +150,7 @@ function Workspace() {
   useShareMyGitHub();
   useFileSender(db);
   useDesignKeeper(db);
+  useUndoKeys(db);
   useTemplateKeeper(db);
   const everything = useObjects(null);
   useNoticeKeeper(db, everything, allTypes);
@@ -162,6 +167,7 @@ function Workspace() {
   const typeDialog = useUi((s) => s.typeDialog);
   const accountsOpen = useUi((s) => s.accountsOpen);
   const accountsReturned = useMediaAccounts((s) => s.returned);
+  const backupOpen = useUi((s) => s.backupOpen);
   const readingId = useUi((s) => s.readingId);
   const addFiles = useAddFiles();
   const views = useViews(currentSpaceId);
@@ -348,6 +354,8 @@ function Workspace() {
       <InstallDialog />
       <PwaToasts />
       <NoticeToast />
+      <ActToast />
+      <TrashDialog />
       <SpaceDialog />
       <TemplateDialog types={types} defaultSpaceId={target?.id ?? null} />
       <Suspense fallback={null}>
@@ -355,6 +363,7 @@ function Workspace() {
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
         {(accountsOpen || accountsReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
         <Designs types={types} />
+        {backupOpen && <BackupDialog />}
         {readingId && <EpubReader key={readingId} id={readingId} />}
       </Suspense>
     </div>

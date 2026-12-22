@@ -1,7 +1,11 @@
-import type { Space } from '@alvea/model';
-import { ChevronDown, Cloud, Download, GalleryVerticalEnd, Gamepad2, GitBranch, LogIn, Menu as MenuIcon, Palette, RotateCcw, Search, Settings2, Shapes } from 'lucide-react';
+import { sinceBackup, type Space } from '@alvea/model';
+import { Archive, ChevronDown, Cloud, Download, GalleryVerticalEnd, Gamepad2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
 import { useAccount } from '../data/account';
+import { useActs } from '../data/acts';
+import { lastBackup } from '../data/lastBackup';
+import { useDb, useTrash } from '../data/hooks';
 import { useResetDevice } from '../data/reset';
+import { step } from '../data/undo';
 import { usePwa } from '../pwa';
 import { THEMES, useUi } from '../state/ui';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -15,12 +19,19 @@ export function AppMenu({ space, onAddLibrary }: { space: Space | null; onAddLib
   const installed = usePwa((s) => s.installed);
   const openInstall = usePwa((s) => s.setInstallDialog);
   const reset = useResetDevice();
+  const db = useDb();
+  const last = useActs((s) => s.done.at(-1));
+  const undone = useActs((s) => s.undone.at(-1));
+  const trashed = useTrash(space?.id ?? null).length;
+  const touch = window.matchMedia('(pointer: coarse)').matches;
   const name = space?.name ?? 'Accueil';
   return (
     <Menu
       label="Réglages"
       buttonTitle="Réglages de l’alvéole et de l’app"
       width={300}
+      // It has the same way back in it, and the message would cover it.
+      onOpen={() => useActs.setState({ said: null })}
       buttonClass="flex h-10 shrink-0 items-center gap-1 rounded-full px-3 transition-colors hover:bg-ink/[0.07] max-sm:w-10 max-sm:justify-center max-sm:px-0"
       button={(open) => (
         <>
@@ -55,6 +66,24 @@ export function AppMenu({ space, onAddLibrary }: { space: Space | null; onAddLib
                 )}
               </MenuGroup>
             )}
+            <MenuGroup title="Récupérer">
+              {last && (
+                <MenuItem icon={<Undo2 size={16} />} hint={touch ? undefined : 'Ctrl Z'} onClick={run(() => void step(db, 'undo'))}>
+                  Annuler : {last.label}
+                </MenuItem>
+              )}
+              {undone && (
+                <MenuItem icon={<Redo2 size={16} />} hint={touch ? undefined : 'Ctrl Maj Z'} onClick={run(() => void step(db, 'redo'))}>
+                  Rétablir : {undone.label}
+                </MenuItem>
+              )}
+              <MenuItem icon={<Trash size={16} />} hint={trashed > 0 ? String(trashed) : 'vide'} onClick={run(() => ui.setTrashOpen(true))}>
+                Corbeille
+              </MenuItem>
+              <MenuItem icon={<Archive size={16} />} hint={sinceBackup(lastBackup(), new Date())} onClick={run(() => ui.setBackupOpen(true))}>
+                Sauvegarde
+              </MenuItem>
+            </MenuGroup>
             <MenuGroup title="Apparence">
               {THEMES.map((t) => (
                 <MenuItem key={t.id} icon={<Palette size={16} />} checked={t.id === theme} hint={t.id === theme ? 'actif' : undefined} onClick={run(() => ui.setTheme(t.id))}>
@@ -63,7 +92,7 @@ export function AppMenu({ space, onAddLibrary }: { space: Space | null; onAddLib
               ))}
             </MenuGroup>
             <MenuGroup title="L’app" className="!pb-0">
-              <MenuItem icon={<Search size={16} />} hint={window.matchMedia('(pointer: coarse)').matches ? undefined : 'Ctrl K'} onClick={run(() => ui.setPaletteOpen(true))}>
+              <MenuItem icon={<Search size={16} />} hint={touch ? undefined : 'Ctrl K'} onClick={run(() => ui.setPaletteOpen(true))}>
                 Rechercher
               </MenuItem>
               {!space && (

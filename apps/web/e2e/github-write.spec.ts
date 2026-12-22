@@ -111,6 +111,10 @@ test('closes, comments and renames an issue on GitHub from its panel', async ({ 
   await expect(actions.getByRole('button', { name: 'Rouvrir l’issue' })).toBeVisible();
   await expect.poll(() => github.issues.get(1)!.state).toBe('closed');
   expect(github.writes.at(-1)).toEqual({ method: 'PATCH', path: '/repos/kikitobk/alvea/issues/1', body: { state: 'closed', state_reason: 'completed' } });
+  // Gone to GitHub: Ctrl+Z says so, rather than taking back something else.
+  await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('act-toast')).toContainText('Ce changement part sur GitHub');
+  expect(github.issues.get(1)!.state).toBe('closed');
 
   await actions.getByRole('textbox', { name: 'Commentaire pour GitHub' }).fill('Réglé par la PR #2.');
   await actions.getByRole('button', { name: 'Commenter' }).click();

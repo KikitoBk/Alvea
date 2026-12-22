@@ -3,7 +3,8 @@ import type { Authenticator, MutationUploader, PowerSyncDatabase } from '@powers
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { AppSchema } from './schema';
-import { clearBlobs } from './blobs';
+import { forgetActs } from './acts';
+import { clearBlobs, forgetDeviceNotes } from './blobs';
 import { setGithubToken } from './github';
 import { ensureAccountBasics, refreshBuiltins, seedIfEmpty } from './seed';
 import { LOCAL_USER_ID, setCurrentUserId } from './user';
@@ -300,6 +301,7 @@ export async function hasLocalContent(db: PowerSyncDatabase): Promise<boolean> {
  */
 export async function adoptDevice(db: PowerSyncDatabase, userId: string, keep: boolean): Promise<void> {
   const rows = keep ? await readAll(db) : null;
+  forgetActs();
   // Clearing also drops the upload queue of the signed-out period: rows are
   // written again below, as the account, in one transaction.
   await db.disconnectAndClear();
@@ -326,6 +328,8 @@ export async function signOut(db: PowerSyncDatabase): Promise<void> {
   await Promise.race([import('./push').then((m) => m.forgetDevice()).catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
   setBoundAccount(null);
   setCurrentUserId(LOCAL_USER_ID);
+  forgetActs();
+  forgetDeviceNotes();
   await db.disconnectAndClear();
   await clearBlobs();
   try {
