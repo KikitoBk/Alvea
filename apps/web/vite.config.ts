@@ -40,7 +40,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,webmanifest}'],
         // The encrypted SQLite builds are never used.
         // Penpot (88 MB) has a service worker of its own, that keeps it once opened.
-        globIgnores: ['**/mc-wa-sqlite*', 'penpot/**'],
+        // PlantUML's emoji (2 MB) are kept the first time a diagram uses one.
+        globIgnores: ['**/mc-wa-sqlite*', 'penpot/**', '**/emoji-????????.js'],
         manifestTransforms: [async (entries) => ({ manifest: entries.filter((e) => !FOREIGN_EMOJI_DATA.test(`/${e.url}`)), warnings: [] })],
         // The SQLite engine (WASM) is about 2 MB.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,

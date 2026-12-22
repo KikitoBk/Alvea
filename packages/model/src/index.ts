@@ -19,3 +19,6 @@ export * from './accounts';
 export * from './designs';
 export * from './templates';
 export * from './gdd';
+export * from './own-types';
+export * from './diagrams';
+export * from './png';

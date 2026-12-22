@@ -96,6 +96,12 @@ await expectDenied('B cannot invite C directly', B, `insert into space_members (
 await expectDenied('B cannot write history as A', B, `insert into activity (id, space_id, object_id, user_id, action) values ('a2', 's1', 'o1', '${A}', 'update')`);
 await expectDenied('B cannot rewrite history', B, `update activity set action = 'x' where id = 'a1' returning id`);
 await expectDenied('C sees nothing', C, `select (select count(*) from spaces) + (select count(*) from objects) + (select count(*) from profiles) as n`, (r) => Number(r.rows[0].n) === 0);
+await expectOk('A makes a type of the alvéole’s own', A, `insert into object_types (id, key, name, space_id, properties) values ('t1', 'own.t1', 'Personnage', 's1', '[]') on conflict (id) do update set name = excluded.name`);
+await expectOk('B sees it, and adds a property', B, `update object_types set properties = '[{"key":"p_1"}]' where id = 't1' returning id`, (r) => r.rows.length === 1);
+await expectOk('B adds properties to a built-in type there', B, `insert into object_types (id, key, space_id, renderer) values ('ext.s1.type.task', 'ext.s1.type.task', 's1', 'extends:type.task')`);
+await expectDenied('C sees none of them', C, `select * from object_types where space_id is not null`, (r) => r.rows.length === 0);
+await expectDenied('C cannot make a type there', C, `insert into object_types (id, key, space_id) values ('t2', 'own.t2', 's1')`);
+await expectDenied('C cannot delete it', C, `delete from object_types where id = 't1' returning id`, (r) => r.rows.length === 0);
 const file = `s1/${'a'.repeat(64)}`;
 await expectOk('A adds a file to the alvéole', A, `insert into storage.objects (bucket_id, name) values ('files', '${file}')`);
 await expectOk('B, a member, reads it', B, `select * from storage.objects`, (r) => r.rows.length === 1);

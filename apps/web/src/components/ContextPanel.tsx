@@ -1,16 +1,17 @@
-import { QUIET_TYPE_KEYS, formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
-import { Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { QUIET_TYPE_KEYS, canChangeType, formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
+import { ChevronDown, Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
-import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
+import { addChoice, changeObjectType, createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
 import { AttachedFiles, FilePreview } from './Files';
 import { DesignPreview, ElementPreview } from './Designs';
+import { DiagramPreview } from './Diagrams';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
 import { NewFromTemplate } from './Templates';
-import { Hexagon, SectionTitle, TypeIcon } from './ui';
+import { Hexagon, SectionTitle, TypeIcon, typeColor } from './ui';
 
 const MediaPanel = lazy(() => import('./MediaPanel'));
 const MEDIA = new Set(['media_item', 'video', 'link', 'collection']);
@@ -29,7 +30,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   const spaces = useSpaces();
 
   if (!selectedId || !object || object.deletedAt || drawing) return null;
-  const type = types.byId.get(object.typeId);
+  const type = types.of(object);
   const space = spaces.find((s) => s.id === object.spaceId);
 
   return (
@@ -41,13 +42,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
       aria-label="Contexte de l'objet"
     >
       <header className="flex items-center gap-2 px-5 pt-4 text-[12.5px] text-ink-muted">
-        <span
-          className="inline-flex items-center gap-1.5 rounded-full bg-ink/[0.06] px-2.5 py-1 font-medium ring-1 ring-ink/10 ring-inset"
-          style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}
-        >
-          <TypeIcon name={type?.icon ?? 'box'} size={13} />
-          <span className="text-ink">{type?.name ?? 'Objet'}</span>
-        </span>
+        <TypeChip object={object} type={type} types={types} />
         {space && (
           <span className="inline-flex items-center gap-1.5 text-ink-faint">
             dans <Hexagon size={16}>{space.icon}</Hexagon>
@@ -84,6 +79,70 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   );
 }
 
+/** What the object is; for what one describes oneself, a way to make it something else. */
+function TypeChip({ object, type, types }: { object: AlvObject; type: ObjectType | undefined; types: TypeIndex }) {
+  const db = useDb();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const look = 'inline-flex items-center gap-1.5 rounded-full bg-ink/[0.06] px-2.5 py-1 font-medium ring-1 ring-ink/10 ring-inset';
+  const label = (
+    <>
+      <TypeIcon name={type?.icon ?? 'box'} size={13} />
+      <span className="text-ink">{type?.name ?? 'Objet'}</span>
+    </>
+  );
+  // A type that is gone (deleted elsewhere) can be replaced too.
+  if (type && !canChangeType(type))
+    return (
+      <span className={look} style={{ color: typeColor(type) }}>
+        {label}
+      </span>
+    );
+  return (
+    <span ref={ref} className="relative">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} title="Changer de type" onClick={() => setOpen(!open)} className={`${look} transition-shadow hover:ring-ink/30`} style={{ color: typeColor(type) }}>
+        {label}
+        <ChevronDown size={12} className="text-ink-faint" />
+      </button>
+      {open && (
+        <span role="menu" aria-label="Changer de type" className="menu-solid animate-pop absolute top-9 left-0 z-20 flex max-h-72 w-52 flex-col overflow-y-auto rounded-2xl p-1.5 text-[13.5px]">
+          {types
+            .in(object.spaceId)
+            .list.filter((t) => canChangeType(t) && t.id !== type?.id)
+            .map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  void changeObjectType(db, object.id, t, true);
+                }}
+                className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-ink/[0.07]"
+              >
+                <span style={{ color: typeColor(t) }}>
+                  <TypeIcon name={t.icon} size={15} />
+                </span>
+                <span className="truncate text-ink">{t.name}</span>
+              </button>
+            ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /**
  * Everything about an object, from its title to its history. `beside`: next to
  * a drawing, where what it is linked to matters most; `here`: it is the element
@@ -93,12 +152,13 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
   const db = useDb();
   const pageId = useUi((s) => s.pageId);
   const drawn = useUi((s) => s.design?.id === object.id);
-  const type = types.byId.get(object.typeId);
+  const type = types.of(object);
   return (
     <>
       <TitleEditor key={object.id} object={object} type={type} />
       {pageId !== object.id && <FilePreview object={object} />}
       {type?.key === 'design' && pageId !== object.id && !drawn && <DesignPreview object={object} />}
+      {type?.key === 'diagram' && pageId !== object.id && <DiagramPreview object={object} />}
       {!here && <ElementPreview object={object} />}
 
       {type && MEDIA.has(type.key) && (
@@ -111,20 +171,32 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
         {!type?.properties.some((def) => !def.hidden) && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
         {type?.properties.filter((def) => !def.hidden && !(def.source === 'steam' && object.properties[def.key] == null)).map((def) => (
           <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
-            <span className="text-ink-faint">{def.label}</span>
+            <span className="truncate text-ink-faint" title={def.label}>
+              {def.label}
+            </span>
             <PropertyEditor
               def={def}
               value={object.properties[def.key]}
               onChange={(value) => patchObject(db, object.id, { properties: { [def.key]: value } }, type)}
+              onAddChoice={def.owner ? (label) => void addChoice(db, object.id, type, def.key, label) : undefined}
             />
           </div>
         ))}
+        {type && !QUIET_TYPE_KEYS.has(type.key) && type.key !== 'component' && (
+          <button
+            type="button"
+            onClick={() => useUi.getState().setTypeDialog({ spaceId: object.spaceId, typeId: type.id, add: true })}
+            className="mt-0.5 -ml-1.5 inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13px] text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-amber-strong"
+          >
+            <Plus size={13} /> Propriété
+          </button>
+        )}
       </section>}
 
       {beside && <RelationsSection object={object} types={types} />}
       <GitHubPanel object={object} types={types} />
       <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
-      <PageSection object={object} />
+      {type?.key !== 'diagram' && <PageSection object={object} />}
       {type?.key === 'project' && <NewFromTemplate projectId={object.id} />}
       <AttachedFiles key={`files-${object.id}`} object={object} />
       {!beside && <RelationsSection object={object} types={types} />}
@@ -207,8 +279,8 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
       const label = rt ? (outgoing ? rt.label : rt.inverseLabel) : r.typeId;
       const line = { relation: r, label, other: index.get(outgoing ? r.toId : r.fromId) };
       if (!line.other) continue; // target deleted or not visible
-      if (types.byId.get(line.other.typeId)?.key === 'commit') continue; // commits have their own section
-      if (r.typeId === 'relation.belongs_to' && MEDIA.has(types.byId.get((outgoing ? object : line.other).typeId)?.key ?? '') && (outgoing ? line.other : object).typeId === 'type.collection') continue; // lists have theirs too
+      if (types.of(line.other)?.key === 'commit') continue; // commits have their own section
+      if (r.typeId === 'relation.belongs_to' && MEDIA.has(types.of(outgoing ? object : line.other)?.key ?? '') && (outgoing ? line.other : object).typeId === 'type.collection') continue; // lists have theirs too
       map.set(label, [...(map.get(label) ?? []), line]);
     }
     return [...map.entries()];
@@ -224,8 +296,8 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
           <ul className="flex flex-col gap-0.5">
             {lines.map(({ relation, other }) => (
               <li key={relation.id} className="group flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink/[0.05]">
-                <span className="shrink-0" style={{ color: `var(--color-type-${types.byId.get(other!.typeId)?.key ?? 'file'})` }}>
-                  <TypeIcon name={types.byId.get(other!.typeId)?.icon ?? 'box'} />
+                <span className="shrink-0" style={{ color: typeColor(types.of(other!)) }}>
+                  <TypeIcon name={types.of(other!)?.icon ?? 'box'} />
                 </span>
                 <button type="button" onClick={() => select(other!.id)} className="truncate text-left hover:text-amber-strong">
                   {other!.title || 'Sans titre'}
@@ -283,7 +355,7 @@ export function RelationPicker({
   const [typeId, setTypeId] = useState(relationTypes.find((r) => r.key === 'linked_to')?.id ?? relationTypes[0]?.id ?? '');
   const [search, setSearch] = useState('');
   const needle = search.trim().toLocaleLowerCase('fr');
-  const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.byId.get(o.typeId)?.key ?? '');
+  const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.of(o)?.key ?? '');
   const matches = candidates
     .filter((o) => o.title.toLocaleLowerCase('fr').includes(needle))
     .sort((a, b) => Number(quiet(a)) - Number(quiet(b)))
@@ -322,7 +394,7 @@ export function RelationPicker({
               onClick={() => onPick(typeId, o.id)}
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.07]"
             >
-              <TypeIcon name={types.byId.get(o.typeId)?.icon ?? 'box'} className="shrink-0 text-ink-faint" />
+              <TypeIcon name={types.of(o)?.icon ?? 'box'} className="shrink-0 text-ink-faint" />
               <span className="truncate">{o.title || 'Sans titre'}</span>
             </button>
           </li>
@@ -349,7 +421,7 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
   if (entry.action !== 'update') return ACTION_LABEL[entry.action];
   const parts = Object.entries(entry.diff).map(([field, [before, after]]) => {
     if (field === 'title') return 'Titre modifié';
-    if (field === 'content') return type?.key === 'design' ? 'Dessin modifié' : 'Page modifiée';
+    if (field === 'content') return type?.key === 'design' ? 'Dessin modifié' : type?.key === 'diagram' ? 'Diagramme modifié' : 'Page modifiée';
     if (field === 'file') return 'Fichier remplacé';
     if (field === 'template') return 'Mis à jour depuis son modèle';
     if (field === 'type') return `Devient ${(type?.name ?? 'autre chose').toLocaleLowerCase('fr')}`;
@@ -360,8 +432,9 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
       return `Commenté sur GitHub : « ${text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text} »`;
     }
     const key = field.replace(/^properties\./, '');
-    const def = type?.properties.find((d) => d.key === key);
-    if (!def) return `${key} modifié`;
+    const def = type?.properties.find((d) => d.key === key) ?? type?.archived?.find((d) => d.key === key);
+    // The history of another type it was before.
+    if (!def) return 'Propriété modifiée';
     const from = formatPropertyValue(def, before as never) || '—';
     const to = formatPropertyValue(def, after as never) || '—';
     return `${def.label} : ${from} → ${to}`;

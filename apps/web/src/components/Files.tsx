@@ -1,12 +1,14 @@
 import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, extensionOf, fileOf, formatBytes, thumbKey, thumbPath, upAxisOf, type AlvObject, type GitHubPlace, type Id } from '@alvea/model';
-import { Download, Focus, Grid3x3, LoaderCircle, Maximize2, Paperclip, Share2, Upload, X, BookOpen } from 'lucide-react';
+import { Download, Focus, Grid3x3, LoaderCircle, Maximize2, Paperclip, Share2, Upload, Workflow, X, BookOpen } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import { addFiles, typed, useBlob, useBlobUrl, useFileOnline, useFiles } from '../data/files';
+import { createObject } from '../data/repo';
 import { useDb, useObjectIndex, useObjects, useObjectTypes, useRelationsOf } from '../data/hooks';
 import type { ModelInfo, Viewer } from '../three/viewer';
 import { useUi } from '../state/ui';
 import { useGitHub } from './githubShared';
+import { DiagramFigure, DiagramThumb, diagramText } from './Diagrams';
 import { SectionTitle, TypeIcon } from './ui';
 
 type FileInfo = NonNullable<ReturnType<typeof fileOf>>;
@@ -14,6 +16,11 @@ type FileInfo = NonNullable<ReturnType<typeof fileOf>>;
 /** The picture of a file on a card: the image itself in small, or the 3D model. Nothing until there is one. */
 export function FileThumb({ object, className = '' }: { object: AlvObject; className?: string }) {
   const file = fileOf(object);
+  if (object.typeId === 'type.diagram') return <DiagramThumb source={diagramText(object)} className={className} />;
+  return <StoredThumb object={object} file={file} className={className} />;
+}
+
+function StoredThumb({ object, file, className }: { object: AlvObject; file: FileInfo | null; className: string }) {
   const design = object.typeId === 'type.design' || object.typeId === 'type.component';
   const pictured = file && (design || file.kind === 'image' || file.kind === 'model3d' || file.kind === 'epub');
   const { blob } = useBlob(object.spaceId, pictured ? thumbKey(file.hash) : null, { quiet: true, place: file?.stored ? { ...file.stored, path: thumbPath(file.hash) } : null });
@@ -119,6 +126,7 @@ function Content({ object, blob, file, large }: { object: AlvObject; blob: Blob;
   if (file.kind === 'model3d') return <ModelView object={object} blob={blob} file={file} large={large} />;
   if (file.kind === 'epub') return <BookButton object={object} />;
   if (file.kind === 'text') return <TextView blob={blob} large={large} />;
+  if (file.kind === 'diagram') return <DiagramFile object={object} blob={blob} large={large} />;
   return <MediaView blob={blob} file={file} large={large} />;
 }
 
@@ -143,6 +151,36 @@ function MediaView({ blob, file, large }: { blob: Blob; file: FileInfo; large: b
   if (file.kind === 'video') return <video src={url} controls className="max-h-[70vh] w-full rounded-2xl" />;
   if (file.kind === 'audio') return <audio src={url} controls className="w-full" />;
   return <iframe src={url} title={file.name} className={`w-full rounded-2xl bg-white ${large ? 'h-[75vh]' : 'h-[360px]'}`} />;
+}
+
+/** A .puml file: drawn, and turned into a diagram one can change here. */
+function DiagramFile({ object, blob, large }: { object: AlvObject; blob: Blob; large: boolean }) {
+  const db = useDb();
+  const type = useObjectTypes().byKey.get('diagram');
+  const openPage = useUi((s) => s.openPage);
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void blob.slice(0, TEXT_SHOWN).text().then((t) => alive && setText(t));
+    return () => {
+      alive = false;
+    };
+  }, [blob]);
+  if (text === null) return null;
+  return (
+    <>
+      <DiagramFigure source={text} large={large} />
+      {type && (
+        <button
+          type="button"
+          onClick={() => void createObject(db, { spaceId: object.spaceId, type, title: object.title.replace(/\.\w+$/, ''), properties: { source: text } }).then(openPage)}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-lg text-[13px] text-amber-strong hover:underline"
+        >
+          <Workflow size={14} /> En faire un diagramme modifiable
+        </button>
+      )}
+    </>
+  );
 }
 
 const TEXT_SHOWN = 200_000;

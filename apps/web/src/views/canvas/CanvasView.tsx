@@ -23,8 +23,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import {
-  autoPlace,
+import { cardChoices, autoPlace,
   buildGraph,
   findOption,
   type AlvObject,
@@ -33,12 +32,11 @@ import {
   type ObjectType,
   type PropertyValues,
   type Space,
-  type ViewDef,
-} from '@alvea/model';
-import { CalendarDays, Paperclip, PenTool, SquareCheck, StickyNote } from 'lucide-react';
+  type ViewDef } from '@alvea/model';
+import { CalendarDays, Paperclip, PenTool, Plus, SquareCheck, StickyNote } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FileThumb, pickFiles, useAddFiles } from '../../components/Files';
-import { Badge, TypeIcon } from '../../components/ui';
+import { Badge, TypeIcon, typeColor } from '../../components/ui';
 import { useAllRelations, useDb, useRelationTypes, useViewLayouts, type TypeIndex } from '../../data/hooks';
 import { createRelation, deleteRelation, setViewLayouts } from '../../data/repo';
 import { useUi } from '../../state/ui';
@@ -67,7 +65,7 @@ export interface CanvasViewProps {
   spaces: Map<string, Space>;
   showSpace: boolean;
   /** Creates an object in the current space and returns its id. A note stays closed: it is written in place. */
-  onCreate: (properties?: PropertyValues, typeKey?: 'task' | 'note' | 'design') => Promise<Id | undefined>;
+  onCreate: (properties?: PropertyValues, typeKey?: string) => Promise<Id | undefined>;
   /** Where added files go. */
   spaceId: Id | null;
 }
@@ -149,7 +147,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       const before = new Map(previous.map((n) => [n.id, n]));
       return rows.map((o) => {
         const old = before.get(o.id);
-        const type = types.byId.get(o.typeId);
+        const type = types.of(o);
         const spaceName = showSpace ? (spaces.get(o.spaceId)?.name ?? null) : null;
         if (type?.key === 'note') {
           const at = positions.get(o.id) ?? { x: 0, y: 0 };
@@ -233,9 +231,9 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     const id = await onCreate();
     if (id) await place([{ id, x: at.x - CARD_WIDTH / 2, y: at.y - 30 }]);
   };
-  const createDesignAt = async (clientX: number, clientY: number) => {
+  const createAt = async (typeKey: string, clientX: number, clientY: number) => {
     const at = screenToFlowPosition({ x: clientX, y: clientY });
-    const id = await onCreate({}, 'design');
+    const id = await onCreate({}, typeKey);
     if (id) await place([{ id, x: at.x - CARD_WIDTH / 2, y: at.y - 30 }]);
   };
   const addFilesAt = async (files: File[], clientX: number, clientY: number) => {
@@ -295,7 +293,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
         }
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
-        <MiniMap pannable zoomable nodeColor={(n) => `var(--color-type-${(n.data as CardData).type?.key ?? 'file'})`} nodeBorderRadius={6} />
+        <MiniMap pannable zoomable nodeColor={(n) => typeColor((n.data as CardData).type)} nodeBorderRadius={6} />
         <Controls showInteractive={false} />
         <Panel position="bottom-center">
           <div className="glass-strong canvas-tools select-none flex items-center gap-1 rounded-2xl p-1" role="toolbar" aria-label="Ajouter au canvas">
@@ -305,12 +303,13 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
             <Tool label="Tâche" title="Créer une tâche" onClick={() => void createTaskAt(...middle())}>
               <SquareCheck size={16} />
             </Tool>
-            <Tool label="Design" title="Dessiner une interface dans Penpot" onClick={() => void createDesignAt(...middle())}>
+            <Tool label="Design" title="Dessiner une interface dans Penpot" onClick={() => void createAt('design', ...middle())}>
               <PenTool size={16} />
             </Tool>
             <Tool label="Fichier" title="Ajouter des fichiers, ou les déposer ici" onClick={() => pickFiles((files) => void addFilesAt(files, ...middle()))}>
               <Paperclip size={16} />
             </Tool>
+            <MoreTypes types={types} onPick={(key) => void createAt(key, ...middle())} />
           </div>
         </Panel>
         <Panel position="top-right" style={UNDER_BAR}>
@@ -345,6 +344,53 @@ function Tool({ label, title, onClick, children }: { label: string; title: strin
     <button type="button" title={title} onClick={onClick} className="flex h-10 items-center gap-2 rounded-xl px-3.5 font-medium text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink">
       {children} {label}
     </button>
+  );
+}
+
+/** Everything else one can put on a canvas, types of one's own first. */
+const MORE = ['diagram', 'document', 'feature', 'bug', 'milestone', 'decision', 'project'];
+function MoreTypes({ types, onPick }: { types: TypeIndex; onPick(typeKey: string): void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as globalThis.Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const choices = [...types.list.filter((t) => t.spaceId !== null), ...MORE.map((k) => types.byKey.get(k)).filter((t) => t !== undefined)];
+  return (
+    <div ref={ref} className="relative">
+      <Tool label="Autre" title="Ajouter autre chose" onClick={() => setOpen(!open)}>
+        <Plus size={16} />
+      </Tool>
+      {open && (
+        <div role="menu" aria-label="Ajouter autre chose" className="menu-solid animate-pop absolute right-0 bottom-12 flex max-h-80 w-56 flex-col overflow-y-auto rounded-2xl p-1.5">
+          {choices.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onPick(t.key);
+              }}
+              className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-ink/[0.07]"
+            >
+              <span style={{ color: typeColor(t) }}>
+                <TypeIcon name={t.icon} size={16} />
+              </span>
+              <span className="truncate">{t.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -401,7 +447,8 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
   const priorityDef = type?.properties.find((p) => p.key === 'priority');
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
   const due = typeof object.properties.due === 'string' ? object.properties.due : null;
-  const color = `var(--color-type-${type?.key ?? 'file'})`;
+  const choices = cardChoices(object, type, ['status', 'priority']);
+  const color = typeColor(type);
   const heavy = priority?.value === 'high';
 
   return (
@@ -436,9 +483,14 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
           )}
         </div>
         <p className="leading-snug font-medium text-ink">{object.title || <span className="text-ink-faint">Sans titre</span>}</p>
-        {(priority || due) && (
-          <div className="mt-2 flex items-center gap-2 text-[11.5px] text-ink-muted">
+        {(priority || due || choices.length > 0) && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-ink-muted">
             {priority && <Badge tone={priority.tone}>{priority.label}</Badge>}
+            {choices.map((o) => (
+              <Badge key={o.label} tone={o.tone}>
+                {o.label}
+              </Badge>
+            ))}
             {due && (
               <span className="inline-flex items-center gap-1">
                 <CalendarDays size={12} />

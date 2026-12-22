@@ -87,7 +87,7 @@ export function formatPropertyValue(def: PropertyDef, value: PropertyValue | und
     case 'select':
       return findOption(def, value ?? null)?.label ?? String(value);
     case 'multiSelect':
-      return (value as string[])
+      return (Array.isArray(value) ? value : [String(value)])
         .map((v) => def.options?.find((o) => o.value === v)?.label ?? v)
         .join(', ');
     case 'checkbox':
@@ -95,7 +95,7 @@ export function formatPropertyValue(def: PropertyDef, value: PropertyValue | und
     case 'rating':
       return `${value}/${def.max ?? 5}`;
     case 'number':
-      return def.unit === 'bytes' ? formatBytes(Number(value)) : def.unit === 'minutes' ? formatMinutes(Number(value)) : String(value);
+      return def.unit === 'bytes' ? formatBytes(Number(value)) : def.unit === 'minutes' ? formatMinutes(Number(value)) : `${String(value)}${def.suffix ? `\u00a0${def.suffix}` : ''}`;
     default:
       return String(value);
   }

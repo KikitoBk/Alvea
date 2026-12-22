@@ -1,6 +1,6 @@
 import { findOption, formatPropertyValue, groupBySelect, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { Plus } from 'lucide-react';
-import { Badge, TypeIcon } from '../components/ui';
+import { Badge, TypeIcon, typeColor } from '../components/ui';
 import type { TypeIndex } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { propertyColumns, useViewObjects, viewTypes } from './viewModel';
@@ -75,7 +75,7 @@ function Row({
   space: Space | undefined;
   groupKey: string | undefined;
 }) {
-  const type = types.byId.get(object.typeId);
+  const type = types.of(object);
   const selected = useUi((s) => s.selectedId === object.id);
   const select = useUi((s) => s.select);
   const openPage = useUi((s) => s.openPage);
@@ -91,7 +91,7 @@ function Row({
         onDoubleClick={() => openPage(object.id)}
         className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${selected ? 'ui-active' : 'hover:bg-ink/[0.06]'}`}
       >
-        <span className="shrink-0" style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}>
+        <span className="shrink-0" style={{ color: typeColor(type) }}>
           <TypeIcon name={type?.icon ?? 'box'} size={16} />
         </span>
         <span className="min-w-0 flex-1 truncate font-medium">{object.title || 'Sans titre'}</span>

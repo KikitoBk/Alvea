@@ -5,7 +5,7 @@ import { keepExport, relateElement, type Drawing } from '../data/elements';
 import { useDb, useObject, useObjectIndex, useRelationTypes, type TypeIndex } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { ObjectContext, RelationPicker } from './ContextPanel';
-import { TypeIcon } from './ui';
+import { TypeIcon, typeColor } from './ui';
 
 const FORMATS: ExportFormat[] = ['png', 'svg', 'pdf'];
 
@@ -27,7 +27,7 @@ export function DesignContext({ types, design, selection, drawing, onClose }: { 
   useEffect(() => select(home), [select, home, selection?.page, selection?.shape]);
 
   const away = shown.id !== design.id && shown.id !== element?.id;
-  const type = types.byId.get(shown.typeId);
+  const type = types.of(shown);
   return (
     <aside data-testid="design-context" aria-label="Contexte du design" data-drop-object={shown.id} data-drop-space={shown.spaceId} className="flex h-full w-[348px] shrink-0 flex-col overflow-hidden border-l border-line max-md:absolute max-md:inset-0 max-md:z-10 max-md:w-full max-md:bg-(--panel-bg)">
       <header className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4 text-[12.5px] text-ink-muted">
@@ -37,7 +37,7 @@ export function DesignContext({ types, design, selection, drawing, onClose }: { 
           </button>
         ) : (
           <span className="flex min-w-0 items-center gap-1.5">
-            <span style={{ color: `var(--color-type-${type?.key ?? 'design'})` }}>
+            <span style={{ color: typeColor(type) }}>
               <TypeIcon name={type?.icon ?? 'pen-tool'} size={13} />
             </span>
             {type?.name}

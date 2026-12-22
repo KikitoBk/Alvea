@@ -191,6 +191,16 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              useUi.getState().setTypeDialog({ spaceId: view.spaceId ?? undefined, create: true });
+            }}
+            className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] text-ink-muted hover:text-ink"
+          >
+            <Plus size={13} /> Nouveau type
+          </button>
         </div>
       </Section>
 

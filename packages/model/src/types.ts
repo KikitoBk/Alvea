@@ -77,12 +77,18 @@ export interface PropertyDef {
   multiline?: boolean;
   /** How a number reads: "2,4 Mo", "12 h". */
   unit?: 'bytes' | 'minutes';
+  /** Written after a number: "€", "PV". */
+  suffix?: string;
   /** Kept for the app itself: never a column, a filter or a line in the panel. */
   hidden?: boolean;
+  /** Removed from its type by someone. The objects keep their values, for when it comes back. */
+  archived?: boolean;
+  /** The `object_types` row it is written in, when an alvéole made it. Worked out by `typesIn`, never stored. */
+  owner?: Id;
 }
 
 /** Which specialised editor opens the object. */
-export type ObjectRenderer = 'default' | 'document' | 'design' | 'model3d';
+export type ObjectRenderer = 'default' | 'document' | 'design' | 'model3d' | 'diagram';
 
 export interface ObjectType {
   id: Id;
@@ -96,6 +102,12 @@ export interface ObjectType {
   spaceId: Id | null;
   properties: PropertyDef[];
   renderer: ObjectRenderer;
+  /** Chosen for a type of one's own; the built-in ones have theirs in the themes. */
+  color?: string;
+  /** Set on an extension: the built-in type this row adds properties to (decision 0026). */
+  extends?: Id;
+  /** The properties that were removed, to read the history and bring them back. */
+  archived?: PropertyDef[];
 }
 
 // ---------------------------------------------------------------------------

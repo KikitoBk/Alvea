@@ -122,6 +122,15 @@
   --color-type-note: #ffcf70;
   --color-type-video: #ff8a8a;
   --color-type-link: #8fd8c8;
+  --color-type-diagram: #b9e08c;
+  --type-miel: #ffc65c;
+  --type-corail: #ff8a70;
+  --type-rose: #ff9ccc;
+  --type-violet: #c3a6ff;
+  --type-bleu: #93c3ff;
+  --type-lagon: #7fdcd2;
+  --type-vert: #9fdc7c;
+  --type-pierre: #d0bfa9;
 }
 
 /* ---------------------------------------------------------------------------
@@ -151,6 +160,13 @@
   box-shadow:
     inset 0 1px 0 0 rgb(255 243 224 / 0.22),
     0 24px 70px -20px rgb(0 0 0 / 0.85);
+}
+
+/* A menu over a glass panel, which cannot blur what is behind it a second time. */
+@utility menu-solid {
+  background: var(--menu-bg);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--menu-shadow);
 }
 
 /* Repeated items (cards): the same look without a blur each, which would be costly. */
@@ -611,6 +627,69 @@ html[data-lens] .liquid.liquid-dense {
 .alv-editor [contenteditable]:focus-visible {
   outline: none;
 }
+/* A diagram's text: every character counts, as in code. */
+.diagram-source,
+.alv-editor .puml-code code {
+  font-family: var(--font-mono);
+  /* An arrow stays the characters one typed. */
+  font-variant-ligatures: none;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+/* A diagram with colours of its own was made for a light sheet. */
+.diagram-paper {
+  background: #fffdf8;
+  border-radius: 10px;
+}
+/* Code in a page takes the theme's surfaces, not the editor's black. */
+.alv-editor .bn-block-content[data-content-type='codeBlock'] {
+  color: var(--color-ink);
+  background: var(--color-field);
+  border-radius: 16px;
+}
+.alv-editor .bn-block-content[data-content-type='codeBlock'] code {
+  font-family: var(--font-mono);
+}
+/* PlantUML in a page: the drawing, and its text while one changes it. */
+.puml-code {
+  transition: opacity 120ms;
+}
+.puml-code[data-drawn]:not([data-editing]) {
+  height: 0;
+  min-height: 0;
+  padding: 0 !important;
+  overflow: hidden;
+  opacity: 0;
+}
+.puml-figure {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: 64px;
+  margin-top: 4px;
+  padding: 18px;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--color-well);
+  cursor: pointer;
+  user-select: none;
+}
+.puml-figure:hover {
+  box-shadow: inset 0 0 0 1.5px var(--color-line-strong);
+}
+.puml-figure img {
+  max-width: 100%;
+  height: auto;
+}
+.puml-figure[data-stale] img {
+  opacity: 0.35;
+}
+.puml-figure p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--color-ink-muted);
+}
 .mention-chip {
   padding: 0 0.3em;
   border-radius: 6px;
@@ -761,6 +840,15 @@ html[data-theme="miel"] {
   --color-type-note: #7a5200;
   --color-type-video: #a32020;
   --color-type-link: #0e6353;
+  --color-type-diagram: #3d5f12;
+  --type-miel: #7d4300;
+  --type-corail: #a32c14;
+  --type-rose: #9b2360;
+  --type-violet: #5b2fa6;
+  --type-bleu: #144f99;
+  --type-lagon: #0b625c;
+  --type-vert: #2f6212;
+  --type-pierre: #4f3d2b;
 
   --hex-lit-filter: drop-shadow(0 4px 6px rgb(90 30 0 / 0.35));
   --hex-accent-0: #3a1d07;
@@ -1033,6 +1121,8 @@ html[data-theme="miel"] .alv-slat.is-selected > td {
 /* Ink: what matters most (the open object, urgent cards, the selected row).
    `.on-ink` flips the tokens for its subtree, so components inside need no variant. */
 html[data-theme="miel"] .on-ink {
+  --menu-bg: rgb(45 25 9 / 0.98);
+  --menu-hover: rgb(255 226 186 / 0.08);
   --color-ink: #fff1d6;
   --color-ink-muted: #ecc98c;
   --color-ink-faint: #b48a52;
@@ -1074,6 +1164,15 @@ html[data-theme="miel"] .on-ink {
   --color-type-note: #ffcf70;
   --color-type-video: #ff8a8a;
   --color-type-link: #8fd8c8;
+  --color-type-diagram: #b9e08c;
+  --type-miel: #ffc65c;
+  --type-corail: #ff8a70;
+  --type-rose: #ff9ccc;
+  --type-violet: #c3a6ff;
+  --type-bleu: #93c3ff;
+  --type-lagon: #7fdcd2;
+  --type-vert: #9fdc7c;
+  --type-pierre: #d0bfa9;
   --panel-bg: #1f0f04;
   --card-hover-border: #ffc94a;
   color: var(--color-ink);

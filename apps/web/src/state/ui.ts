@@ -22,6 +22,8 @@ interface UiState {
   accountsOpen: boolean;
   /** Making a document from a template. */
   templateDialog: TemplateRequest | null;
+  /** The types and properties of an alvéole. */
+  typeDialog: TypeRequest | null;
   /** The design open in Penpot, to edit or to present. */
   design: DesignRequest | null;
   /** The book open in the reader (its file's id). */
@@ -39,6 +41,7 @@ interface UiState {
   setAddDialog(request: AddRequest | null): void;
   setAccountsOpen(open: boolean): void;
   setTemplateDialog(request: TemplateRequest | null): void;
+  setTypeDialog(request: TypeRequest | null): void;
   read(fileId: Id | null): void;
   openDesign(design: DesignRequest | null): void;
   setTheme(theme: Theme): void;
@@ -47,6 +50,15 @@ interface UiState {
 export interface TemplateRequest {
   templateId?: Id;
   projectId?: Id;
+}
+
+export interface TypeRequest {
+  spaceId?: Id;
+  typeId?: Id;
+  /** Straight to adding a property. */
+  add?: boolean;
+  /** Straight to making a type. */
+  create?: boolean;
 }
 
 export interface DesignRequest {
@@ -115,6 +127,7 @@ export const useUi = create<UiState>((set) => ({
   addDialog: null,
   accountsOpen: false,
   templateDialog: null,
+  typeDialog: null,
   design: null,
   readingId: null,
   theme: loadTheme(),
@@ -130,6 +143,7 @@ export const useUi = create<UiState>((set) => ({
   setAddDialog: (addDialog) => set({ addDialog }),
   setAccountsOpen: (accountsOpen) => set({ accountsOpen }),
   setTemplateDialog: (templateDialog) => set({ templateDialog }),
+  setTypeDialog: (typeDialog) => set({ typeDialog }),
   read: (readingId) => set({ readingId }),
   openDesign: (design) => set({ design }),
   setTheme: (theme) => {

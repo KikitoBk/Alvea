@@ -26,14 +26,16 @@ export function textToBlocks(text: string): unknown[] {
 /**
  * The same object as another type (a note that becomes a task): what the new
  * type knows is kept, and a note's body becomes the page, unless there is one.
+ * `keepAll`: what it does not know stays too, unseen, for the way back.
  */
-export function convertObject(object: AlvObject, to: ObjectType): { properties: PropertyValues; content: unknown } {
-  const properties: PropertyValues = {};
+export function convertObject(object: AlvObject, to: ObjectType, keepAll = false): { properties: PropertyValues; content: unknown } {
+  const properties: PropertyValues = keepAll ? { ...object.properties } : {};
   for (const def of to.properties) {
     const value = coercePropertyValue(def, object.properties[def.key]);
     if (value !== null) properties[def.key] = value;
   }
   const { body } = object.properties;
   const moves = typeof body === 'string' && body && !to.properties.some((d) => d.key === 'body');
+  if (moves && object.content == null) delete properties.body;
   return { properties, content: object.content ?? (moves ? textToBlocks(body) : null) };
 }

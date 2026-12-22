@@ -1,7 +1,7 @@
 import { summarize, type AlvObject, type Count, type Space, type ViewDef } from '@alvea/model';
 import { AlertTriangle } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
-import { TypeIcon } from '../components/ui';
+import { TypeIcon, typeColor } from '../components/ui';
 import type { TypeIndex } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { useViewObjects, viewTypes } from './viewModel';
@@ -65,7 +65,7 @@ export function DashboardView({ view, objects, types, spaces }: { view: ViewDef;
                 label: c.item.pluralName,
                 count: c.count,
                 icon: (
-                  <span style={{ color: `var(--color-type-${c.item.key})` }}>
+                  <span style={{ color: typeColor(c.item) }}>
                     <TypeIcon name={c.item.icon} size={14} />
                   </span>
                 ),
@@ -160,11 +160,11 @@ function Objects({
   return (
     <ul className="flex flex-col">
       {items.map((o) => {
-        const type = types.byId.get(o.typeId);
+        const type = types.of(o);
         return (
           <li key={o.id}>
             <button type="button" onClick={() => select(o.id)} className="flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-ink/[0.06]">
-              <span className="shrink-0" style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}>
+              <span className="shrink-0" style={{ color: typeColor(type) }}>
                 <TypeIcon name={type?.icon ?? 'box'} size={15} />
               </span>
               <span className="min-w-0 flex-1 truncate">{o.title || 'Sans titre'}</span>

@@ -381,9 +381,16 @@ async function readAll(db: PowerSyncDatabase): Promise<TableRows> {
 async function writeAll(db: PowerSyncDatabase, tables: TableRows): Promise<void> {
   // Order matters on the server: an alvéole and its members before what is in it.
   const order = ['object_types', 'relation_types', 'profiles', 'spaces', 'space_members', 'space_invites', 'views', 'objects', 'relations', 'view_items', 'activity'];
+  // Types of one's own belong to an alvéole: they come after its members, the built-in ones first.
+  const own = (tables.object_types ?? []).filter((t) => t.space_id != null);
+  const steps = order.flatMap((table) =>
+    table === 'object_types'
+      ? [{ table, rows: (tables[table] ?? []).filter((t) => t.space_id == null) }]
+      : [{ table, rows: tables[table] ?? [] }, ...(table === 'space_members' ? [{ table: 'object_types', rows: own }] : [])],
+  );
   await db.writeTransaction(async (tx) => {
-    for (const table of order) {
-      for (const row of tables[table] ?? []) {
+    for (const { table, rows } of steps) {
+      for (const row of rows) {
         const columns = Object.keys(row).filter((c) => row[c] !== undefined);
         await tx.execute(
           `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,

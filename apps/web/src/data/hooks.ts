@@ -1,7 +1,7 @@
 import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
-import type { AlvObject, Id, ObjectType, Relation, RelationType, Space, ViewDef } from '@alvea/model';
+import { typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef } from '@alvea/model';
 import { toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
 /**
@@ -20,14 +20,35 @@ export interface TypeIndex {
   list: ObjectType[];
   byId: Map<Id, ObjectType>;
   byKey: Map<string, ObjectType>;
+  /** The types as an alvéole sees them, with what it added; null: the Home, which sees them all. */
+  in(spaceId: Id | null): TypeIndex;
+  /** An object's type, as its own alvéole sees it: to be preferred to `byId` whenever there is an object. */
+  of(object: Pick<AlvObject, 'typeId' | 'spaceId'>): ObjectType | undefined;
 }
 
+export function indexTypes(rows: readonly ObjectType[]): TypeIndex {
+  const scopes = new Map<Id | null, TypeIndex>();
+  const scope = (spaceId: Id | null): TypeIndex => {
+    const known = scopes.get(spaceId);
+    if (known) return known;
+    const list = typesIn(rows, spaceId);
+    const index: TypeIndex = {
+      list,
+      byId: new Map(list.map((t) => [t.id, t])),
+      byKey: new Map(list.map((t) => [t.key, t])),
+      in: scope,
+      of: (o) => scope(o.spaceId).byId.get(o.typeId),
+    };
+    scopes.set(spaceId, index);
+    return index;
+  };
+  return scope(null);
+}
+
+/** Every type of every alvéole, as the Home sees them: `in` and `of` narrow it. */
 export function useObjectTypes(): TypeIndex {
   const { data } = useQuery('SELECT * FROM object_types ORDER BY name');
-  return useMemo(() => {
-    const list = data.map(toObjectType);
-    return { list, byId: new Map(list.map((t) => [t.id, t])), byKey: new Map(list.map((t) => [t.key, t])) };
-  }, [data]);
+  return useMemo(() => indexTypes(data.map(toObjectType)), [data]);
 }
 
 export function useRelationTypes(): Map<Id, RelationType> {

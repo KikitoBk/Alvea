@@ -262,7 +262,7 @@ function Waiting({ entries, spaceId }: { entries: OutboxEntry[]; spaceId: Id }) 
 
 /** In an object's panel: what can be done on GitHub from here. */
 export function GitHubPanel({ object, types }: { object: AlvObject; types: TypeIndex }) {
-  const key = types.byId.get(object.typeId)?.key;
+  const key = types.of(object)?.key;
   if (key === 'issue' || key === 'pull_request') return <ItemActions key={object.id} object={object} kind={key} />;
   if (key === 'repository' && isLinked(object, types.byKey))
     return (

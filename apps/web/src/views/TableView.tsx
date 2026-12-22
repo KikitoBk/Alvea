@@ -1,9 +1,9 @@
-import type { AlvObject, PropertyValue, Space, ViewDef } from '@alvea/model';
+import { QUIET_TYPE_KEYS, type AlvObject, type PropertyValue, type Space, type ViewDef } from '@alvea/model';
 import { Plus } from 'lucide-react';
 import { PropertyEditor, TextInput } from '../components/PropertyEditor';
-import { TypeIcon } from '../components/ui';
+import { TypeIcon, typeColor } from '../components/ui';
 import { useDb, type TypeIndex } from '../data/hooks';
-import { patchObject } from '../data/repo';
+import { addChoice, patchObject } from '../data/repo';
 import { useUi } from '../state/ui';
 import { propertyColumns, useViewObjects, viewTypes } from './viewModel';
 
@@ -25,12 +25,15 @@ export function TableView({
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
   const columns = propertyColumns(view, types);
-  const showType = viewTypes(view, types).length !== 1;
+  const shown = viewTypes(view, types);
+  const showType = shown.length !== 1;
+  // From the Home, a built-in type has no alvéole to add to.
+  const only = shown.length === 1 && !QUIET_TYPE_KEYS.has(shown[0]!.key) && (view.spaceId ?? shown[0]!.spaceId) !== null ? shown[0] : undefined;
   const selectedId = useUi((s) => s.selectedId);
   const select = useUi((s) => s.select);
 
   const setProperty = (object: AlvObject, key: string, value: PropertyValue) =>
-    patchObject(db, object.id, { properties: { [key]: value } }, types.byId.get(object.typeId));
+    patchObject(db, object.id, { properties: { [key]: value } }, types.of(object));
 
   return (
     <div className="h-full overflow-auto">
@@ -45,11 +48,24 @@ export function TableView({
                 {c.label}
               </th>
             ))}
+            {only && (
+              <th className="w-10 px-1 py-1.5">
+                <button
+                  type="button"
+                  aria-label="Ajouter une propriété"
+                  title="Ajouter une propriété"
+                  onClick={() => useUi.getState().setTypeDialog({ spaceId: only.spaceId ?? view.spaceId ?? undefined, typeId: only.id, add: true })}
+                  className="grid size-7 place-items-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.08] hover:text-ink"
+                >
+                  <Plus size={15} />
+                </button>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {rows.map((o) => {
-            const type = types.byId.get(o.typeId);
+            const type = types.of(o);
             const selected = o.id === selectedId;
             return (
               <tr
@@ -62,7 +78,7 @@ export function TableView({
                   className={`py-1 pr-2 pl-4 `}
                 >
                   <div className="flex items-center gap-2">
-                    <span style={{ color: `var(--color-type-${type?.key ?? 'file'})` }} className="shrink-0 opacity-80">
+                    <span style={{ color: typeColor(type) }} className="shrink-0 opacity-80">
                       <TypeIcon name={type?.icon ?? 'box'} />
                     </span>
                     <TextInput
@@ -81,10 +97,11 @@ export function TableView({
                   const def = type?.properties.find((d) => d.key === c.key);
                   return (
                     <td key={c.key} className="px-2 py-0.5" onClick={(e) => def && e.stopPropagation()}>
-                      {def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} />}
+                      {def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} onAddChoice={def.owner && type ? (label) => void addChoice(db, o.id, type, c.key, label) : undefined} />}
                     </td>
                   );
                 })}
+                {only && <td />}
               </tr>
             );
           })}

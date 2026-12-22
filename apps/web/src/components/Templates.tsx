@@ -70,7 +70,7 @@ function NewDocument({ types, templateId, projectId, defaultSpaceId, onDone }: {
   const openPage = useUi((s) => s.openPage);
   const goToSpace = useUi((s) => s.goToSpace);
   const newGdd = useNewGddTemplate(types);
-  const projects = useMemo(() => [...index.values()].filter((o) => types.byId.get(o.typeId)?.key === 'project').sort((a, b) => a.title.localeCompare(b.title, 'fr')), [index, types]);
+  const projects = useMemo(() => [...index.values()].filter((o) => types.of(o)?.key === 'project').sort((a, b) => a.title.localeCompare(b.title, 'fr')), [index, types]);
   const nameOf = useMemo(() => new Map(spaces.map((s) => [s.id, s.name])), [spaces]);
 
   const [picked, setPicked] = useState(templateId);
@@ -178,7 +178,7 @@ const CHOICE = 'inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink/[0.06] px
 export function TemplateBar({ object, types, settle }: { object: AlvObject; types: TypeIndex; settle(): Promise<void> }) {
   const page = useMemo(() => followingPage(object.content), [object.content]);
   const isTemplate = object.properties.template === true;
-  if (types.byId.get(object.typeId)?.key !== 'document' && !page) return null;
+  if (types.of(object)?.key !== 'document' && !page) return null;
   return (
     <div className="mb-5 px-[54px] text-[13.5px] text-ink-muted max-md:px-4" data-testid="template-bar">
       {page && <Following object={object} settle={settle} />}
@@ -207,7 +207,7 @@ function Neither({ object, types, settle }: { object: AlvObject; types: TypeInde
   };
   return (
     <div className="-ml-2 flex flex-wrap items-center gap-1">
-      <button type="button" onClick={() => void patchObject(db, object.id, { properties: { template: true } }, types.byId.get(object.typeId))} className={LINK}>
+      <button type="button" onClick={() => void patchObject(db, object.id, { properties: { template: true } }, types.of(object))} className={LINK}>
         <LayoutTemplate size={14} /> En faire un modèle
       </button>
       {templates.length > 0 && (
@@ -263,7 +263,7 @@ function Followed({ object, types }: { object: AlvObject; types: TypeIndex }) {
           <FileText size={14} /> Nouveau document depuis ce modèle
         </button>
         {followers.length === 0 && (
-          <button type="button" onClick={() => void patchObject(db, object.id, { properties: { template: null } }, types.byId.get(object.typeId))} className={LINK}>
+          <button type="button" onClick={() => void patchObject(db, object.id, { properties: { template: null } }, types.of(object))} className={LINK}>
             <X size={14} /> Ce n’est plus un modèle
           </button>
         )}

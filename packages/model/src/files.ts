@@ -2,9 +2,10 @@
  * Files (decision 0016): what a file is, from its name and type, and where its
  * bytes go. Pure: reading, keeping and sending them is the app's job.
  */
+import { isPlantUml } from './diagrams';
 import type { Id } from './types';
 
-export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'epub' | 'model3d' | 'other';
+export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'epub' | 'model3d' | 'diagram' | 'other';
 
 /** 3D formats the viewer opens. */
 export const MODEL_FORMATS = ['glb', 'gltf', 'stl', '3mf', 'obj', 'ply', 'fbx', 'dae'] as const;
@@ -25,6 +26,7 @@ export function extensionOf(name: string): string {
 export function fileKind(name: string, mime = ''): FileKind {
   const ext = extensionOf(name);
   if ((MODEL_FORMATS as readonly string[]).includes(ext)) return 'model3d';
+  if (isPlantUml(ext)) return 'diagram';
   if (ext === 'epub' || mime === 'application/epub+zip') return 'epub';
   if (ext === 'pdf' || mime === 'application/pdf') return 'pdf';
   if (IMAGE_FORMATS.has(ext)) return 'image';

@@ -1,5 +1,5 @@
 import { INVITE_PARAM, inviteCodeFrom, inviteLink, type Space } from '@alvea/model';
-import { Check, Copy, LogOut, UserPlus, X } from 'lucide-react';
+import { Check, Copy, LogOut, Shapes, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountsEnabled, joinWithCode, useAccount } from '../data/account';
 import { useDb, useInviteCode, useMembers, useSpaces } from '../data/hooks';
@@ -299,6 +299,17 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
         <Invite space={space} canManage={isOwner} />
 
         <GitHubSection spaceId={space.id} />
+
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            useUi.getState().setTypeDialog({ spaceId: space.id });
+          }}
+          className="flex h-10 items-center gap-2 self-start rounded-xl px-3.5 font-medium text-ink-muted ring-1 ring-line transition-colors ring-inset hover:bg-ink/[0.06] hover:text-ink"
+        >
+          <Shapes size={15} /> Types et propriétés
+        </button>
 
         <button type="button" onClick={leave} className="flex h-10 items-center justify-center gap-2 self-start rounded-xl px-3 text-[13px] text-ink-muted hover:bg-ink/[0.07] hover:text-danger">
           <LogOut size={15} /> Quitter l’alvéole

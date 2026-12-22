@@ -34,7 +34,15 @@ import {
   type GitHubImportPlan,
   type GitHubChange,
   type RepoRef,
+  type KindChange,
+  type PropertyDef,
+  type PropertyKind,
+  changeKind,
   changedField,
+  extensionId,
+  formatIcon,
+  pluralOf,
+  withOption,
   convertObject,
   personObjectId,
   isGitHubCommitId,
@@ -44,7 +52,7 @@ import {
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { currentUserId } from './user';
 import { createSpace as insertSpace, insertLibraryViews } from './seed';
-import { toObject, toObjectType, toOutboxEntry } from './rows';
+import { extendsRenderer, toObject, toObjectType, toOutboxEntry } from './rows';
 import type { ObjectRow, ObjectTypeRow, OutboxRow } from './schema';
 
 /**
@@ -299,6 +307,21 @@ export async function savePage(db: PowerSyncDatabase, objectId: Id, blocks: unkn
   const at = nowIso();
   await db.writeTransaction(async (tx) => {
     if (await writePage(tx, objectId, pageContent(blocks, link), at)) await logContentEdit(tx, objectId, at);
+  });
+}
+
+/** The text of a diagram (decision 0027). Like a page: one line in the history per writing session, not the text itself. */
+export async function saveDiagram(db: PowerSyncDatabase, objectId: Id, source: string): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [objectId]);
+    if (!row) return;
+    const properties = { ...toObject(row).properties };
+    if ((properties.source ?? '') === source) return;
+    if (source) properties.source = source;
+    else delete properties.source;
+    await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(properties), at, objectId]);
+    await logContentEdit(tx, objectId, at);
   });
 }
 
@@ -779,12 +802,12 @@ export async function logRepositoryAccess(db: PowerSyncDatabase, repositoryId: I
 }
 
 /** Turns an object into another type: a note into a task. Same object, same links, same place. */
-export async function changeObjectType(db: PowerSyncDatabase, id: Id, to: ObjectType): Promise<void> {
+export async function changeObjectType(db: PowerSyncDatabase, id: Id, to: ObjectType, keepAll = false): Promise<void> {
   const at = nowIso();
   await db.writeTransaction(async (tx) => {
     const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
     if (!row || row.type_id === to.id) return;
-    const { properties, content } = convertObject(toObject(row), to);
+    const { properties, content } = convertObject(toObject(row), to, keepAll);
     await tx.execute('UPDATE objects SET type_id = ?, properties = ?, content = ?, updated_at = ? WHERE id = ?', [
       to.id,
       JSON.stringify(properties),
@@ -793,6 +816,136 @@ export async function changeObjectType(db: PowerSyncDatabase, id: Id, to: Object
       id,
     ]);
     await logActivity(tx, id, 'update', { type: [row.type_id, to.id] }, at);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Types and properties of one's own (decision 0026). Like alvéoles and views,
+// they are not objects: only what they do to objects joins the history.
+
+export interface TypeLook {
+  name: string;
+  pluralName: string;
+  icon: string;
+  color: string;
+}
+
+export async function createType(db: PowerSyncDatabase, spaceId: Id, look: TypeLook, properties: readonly PropertyDef[]): Promise<Id> {
+  const id = newId();
+  await db.execute('INSERT INTO object_types (id, key, name, plural_name, icon, space_id, properties, renderer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+    id,
+    `own.${id}`,
+    look.name.trim(),
+    look.pluralName.trim() || pluralOf(look.name),
+    formatIcon(look.icon, look.color),
+    spaceId,
+    JSON.stringify(properties),
+    'default',
+  ]);
+  return id;
+}
+
+export async function updateType(db: PowerSyncDatabase, id: Id, look: TypeLook): Promise<void> {
+  await db.execute('UPDATE object_types SET name = ?, plural_name = ?, icon = ? WHERE id = ? AND space_id IS NOT NULL', [look.name.trim(), look.pluralName.trim() || pluralOf(look.name), formatIcon(look.icon, look.color), id]);
+}
+
+/** The properties an alvéole wrote for a type: its own type's, or those it adds to a built-in one. */
+async function editDefs(tx: Transaction, spaceId: Id, type: Pick<ObjectType, 'id' | 'spaceId' | 'name' | 'pluralName' | 'icon'>, edit: (defs: PropertyDef[]) => PropertyDef[]): Promise<void> {
+  const id = type.spaceId === null ? extensionId(spaceId, type.id) : type.id;
+  const row = await tx.getOptional<ObjectTypeRow & { id: string }>('SELECT * FROM object_types WHERE id = ?', [id]);
+  const before = row ? toObjectType(row).properties : [];
+  const after = JSON.stringify(edit(before));
+  if (row) {
+    if (after !== row.properties) await tx.execute('UPDATE object_types SET properties = ? WHERE id = ?', [after, id]);
+  } else if (type.spaceId === null)
+    await tx.execute('INSERT INTO object_types (id, key, name, plural_name, icon, space_id, properties, renderer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [id, id, type.name, type.pluralName, type.icon, spaceId, after, extendsRenderer(type.id)]);
+}
+
+export async function editTypeProperties(db: PowerSyncDatabase, spaceId: Id, type: ObjectType, edit: (defs: PropertyDef[]) => PropertyDef[]): Promise<void> {
+  await db.writeTransaction((tx) => editDefs(tx, spaceId, type, edit));
+}
+
+const objectsOf = async (tx: Pick<Transaction, 'getAll'>, spaceId: Id, typeId: Id) =>
+  (await tx.getAll<ObjectRow & { id: string }>('SELECT * FROM objects WHERE space_id = ? AND type_id = ?', [spaceId, typeId])).map(toObject);
+
+/** What another kind would do to the values there are, before doing it. */
+export async function previewKind(db: PowerSyncDatabase, spaceId: Id, type: ObjectType, def: PropertyDef, kind: PropertyKind): Promise<KindChange> {
+  return changeKind(def, kind, await objectsOf(db, spaceId, type.id));
+}
+
+/** Gives a property another kind, and its values the shape that goes with it, together. */
+export async function setPropertyKind(db: PowerSyncDatabase, spaceId: Id, type: ObjectType, def: PropertyDef, kind: PropertyKind): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const objects = await objectsOf(tx, spaceId, type.id);
+    const change = changeKind(def, kind, objects);
+    await editDefs(tx, spaceId, type, (defs) => defs.map((d) => (d.key === def.key ? { ...change.def, owner: undefined } : d)));
+    for (const object of objects) {
+      if (!change.values.has(object.id)) continue;
+      const before = object.properties[def.key] ?? null;
+      const after = change.values.get(object.id) ?? null;
+      if (JSON.stringify(before) === JSON.stringify(after)) continue;
+      const properties = { ...object.properties };
+      if (after === null) delete properties[def.key];
+      else properties[def.key] = after;
+      await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(properties), at, object.id]);
+      await logActivity(tx, object.id, 'update', { [`properties.${def.key}`]: [before, after] }, at);
+    }
+  });
+}
+
+/** A choice typed on an object that did not exist yet: made for the type, and given to the object. */
+export async function addChoice(db: PowerSyncDatabase, objectId: Id, type: ObjectType, key: string, label: string): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [objectId]);
+    if (!row) return;
+    const object = toObject(row);
+    let next: PropertyDef | undefined;
+    let value = '';
+    await editDefs(tx, object.spaceId, type, (defs) =>
+      defs.map((d) => {
+        if (d.key !== key) return d;
+        const { options, option } = withOption(d.options ?? [], label);
+        value = option.value;
+        next = { ...d, options };
+        return next;
+      }),
+    );
+    if (!next) return;
+    const held = object.properties[key];
+    const patched = applyPatch(object, { properties: { [key]: next.kind === 'multiSelect' ? [...(Array.isArray(held) ? held : []), value] : value } }, { ...type, properties: [next] }, at);
+    await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(patched.object.properties), at, objectId]);
+    if (Object.keys(patched.diff).length > 0) await logActivity(tx, objectId, 'update', patched.diff, at);
+  });
+}
+
+/**
+ * Removes a type of one's own. Its objects become `to`, with everything they
+ * hold; the views about it follow, or go when nothing is left for them to show.
+ */
+export async function deleteType(db: PowerSyncDatabase, type: ObjectType, to: ObjectType | null): Promise<void> {
+  if (type.spaceId === null) return;
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const objects = await objectsOf(tx, type.spaceId!, type.id);
+    if (objects.length > 0 && !to) throw new Error('Des objets ont encore ce type.');
+    for (const object of objects) {
+      const { properties, content } = convertObject(object, to!, true);
+      await tx.execute('UPDATE objects SET type_id = ?, properties = ?, content = ?, updated_at = ? WHERE id = ?', [to!.id, JSON.stringify(properties), content == null ? null : JSON.stringify(content), at, object.id]);
+      await logActivity(tx, object.id, 'update', { type: [type.id, to!.id] }, at);
+    }
+    for (const view of await tx.getAll<{ id: string; query: string | null }>('SELECT id, query FROM views WHERE query LIKE ?', [`%${type.key}%`])) {
+      const query = JSON.parse(view.query ?? '{}') as ViewQuery;
+      if (!query.typeKeys?.includes(type.key)) continue;
+      const typeKeys = [...new Set(query.typeKeys.flatMap((k) => (k !== type.key ? [k] : to ? [to.key] : [])))];
+      if (typeKeys.length > 0) await tx.execute('UPDATE views SET query = ? WHERE id = ?', [JSON.stringify({ ...query, typeKeys }), view.id]);
+      else {
+        await tx.execute('DELETE FROM view_items WHERE view_id = ?', [view.id]);
+        await tx.execute('DELETE FROM views WHERE id = ?', [view.id]);
+      }
+    }
+    await tx.execute('DELETE FROM object_types WHERE id = ?', [type.id]);
   });
 }
 

@@ -1,8 +1,74 @@
-import { Box, Bug, CircleDot, Clapperboard, Component, File, FileText, Flag, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Image, Library, Link, PenTool, Play, Scale, Sparkles, SquareCheck, StickyNote, UserRound, type LucideIcon } from 'lucide-react';
+import { Book, Bookmark, Box, Bug, Calendar, Camera, Car, Castle, CircleDot, Clapperboard, Clock, Code, Coins, Component, Cpu, Crown, Database, Dices, DoorOpen, Dumbbell, File, FileText, Flag, Flame, FlaskConical, FolderKanban, Gamepad2, Gem, Ghost, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Hammer, Heart, House, Image, KeyRound, Layers, Leaf, Library, Lightbulb, Link, Mail, Map as MapIcon, MapPin, MessageCircle, Mic, Moon, Mountain, Music, Orbit, Package, PawPrint, PenTool, Plane, Play, Puzzle, Rocket, Satellite, Scale, Shield, ShoppingCart, Skull, Sparkles, SquareCheck, Star, StickyNote, Swords, Tag, Target, Trees, Trophy, User, UserRound, Users, Utensils, Wallet, WandSparkles, Workflow, Wrench, Zap, type LucideIcon } from 'lucide-react';
 import type { OptionTone } from '@alvea/model';
 import { useId, type ReactNode } from 'react';
 
+/** Icons to choose from for a type of one's own. */
+const OWN_ICONS: Record<string, LucideIcon> = {
+  user: User,
+  users: Users,
+  ghost: Ghost,
+  skull: Skull,
+  crown: Crown,
+  swords: Swords,
+  shield: Shield,
+  wand: WandSparkles,
+  heart: Heart,
+  star: Star,
+  trophy: Trophy,
+  gem: Gem,
+  coins: Coins,
+  key: KeyRound,
+  puzzle: Puzzle,
+  dices: Dices,
+  gamepad: Gamepad2,
+  target: Target,
+  map: MapIcon,
+  'map-pin': MapPin,
+  mountain: Mountain,
+  trees: Trees,
+  castle: Castle,
+  house: House,
+  door: DoorOpen,
+  globe: Globe,
+  rocket: Rocket,
+  orbit: Orbit,
+  satellite: Satellite,
+  moon: Moon,
+  flame: Flame,
+  zap: Zap,
+  music: Music,
+  mic: Mic,
+  camera: Camera,
+  book: Book,
+  bookmark: Bookmark,
+  lightbulb: Lightbulb,
+  calendar: Calendar,
+  clock: Clock,
+  cart: ShoppingCart,
+  wallet: Wallet,
+  utensils: Utensils,
+  car: Car,
+  plane: Plane,
+  dumbbell: Dumbbell,
+  paw: PawPrint,
+  leaf: Leaf,
+  wrench: Wrench,
+  hammer: Hammer,
+  cpu: Cpu,
+  code: Code,
+  database: Database,
+  flask: FlaskConical,
+  message: MessageCircle,
+  mail: Mail,
+  tag: Tag,
+  package: Package,
+  layers: Layers,
+  box: Box,
+};
+export const ICON_CHOICES = Object.keys(OWN_ICONS);
+
 const TYPE_ICONS: Record<string, LucideIcon> = {
+  ...OWN_ICONS,
   box: Box,
   bug: Bug,
   clapperboard: Clapperboard,
@@ -25,7 +91,11 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   'square-check': SquareCheck,
   'sticky-note': StickyNote,
   user: UserRound,
+  workflow: Workflow,
 };
+
+/** The colour of a type: the one chosen for it, or the theme's for a built-in one. */
+export const typeColor = (type: { key: string; color?: string } | undefined): string => (type?.color ? `var(--type-${type.color})` : `var(--color-type-${type?.key ?? 'file'})`);
 
 export function TypeIcon({ name, size = 14, className }: { name: string; size?: number; className?: string }) {
   const Icon = TYPE_ICONS[name] ?? Box;
@@ -49,6 +119,10 @@ const DOTS: Record<OptionTone, string> = {
   warning: 'bg-warning',
   danger: 'bg-danger',
 };
+
+/** The colours a choice can take, in words: the themes give them their shade. */
+export const TONE_LABELS: Record<OptionTone, string> = { accent: 'Ambre', info: 'Bleu', success: 'Vert', warning: 'Orange', danger: 'Rouge', neutral: 'Neutre' };
+export const ToneDot = ({ tone = 'neutral' }: { tone?: OptionTone }) => <span className={`size-3 rounded-full ${DOTS[tone]}`} aria-hidden />;
 
 /** A tinted glass chip for select values. */
 export function Badge({ tone = 'neutral', children }: { tone?: OptionTone; children: ReactNode }) {

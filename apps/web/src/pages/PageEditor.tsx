@@ -1,10 +1,12 @@
-import { BlockNoteSchema, defaultInlineContentSpecs, filterSuggestionItems } from '@blocknote/core';
+import { BlockNoteSchema, defaultInlineContentSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core';
 import { fr } from '@blocknote/core/locales';
 import { BlockNoteView, type Theme } from '@blocknote/mantine';
 import '@blocknote/mantine/style.css';
-import { createReactInlineContentSpec, SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem } from '@blocknote/react';
-import { MENTION } from '@alvea/model';
+import { createReactInlineContentSpec, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem } from '@blocknote/react';
+import { DIAGRAM_STARTERS, MENTION } from '@alvea/model';
+import { Workflow } from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef } from 'react';
+import { diagramBlocksExtension } from './diagramBlocks';
 import { MentionContext, type MentionTarget } from './mentions';
 
 /**
@@ -87,6 +89,7 @@ export interface PageEditorProps {
 export default function PageEditor({ initialContent, targets, onChange, onCreateTarget }: PageEditorProps) {
   const editor = useCreateBlockNote({
     schema,
+    extensions: [diagramBlocksExtension()],
     dictionary: { ...fr, placeholders: { ...fr.placeholders, default: 'Écris, « / » pour un bloc, « @ » pour citer un objet' } },
     initialContent: Array.isArray(initialContent) && initialContent.length > 0 ? (initialContent as never) : undefined,
   });
@@ -123,6 +126,25 @@ export default function PageEditor({ initialContent, targets, onChange, onCreate
     [editor],
   );
 
+  const getSlashItems = useMemo(
+    () => async (query: string) => {
+      const items = getDefaultReactSlashMenuItems(editor);
+      const code = items.findIndex((i) => 'key' in i && i.key === 'code_block');
+      items.splice(code < 0 ? items.length : code + 1, 0, {
+        title: 'Diagramme PlantUML',
+        subtext: 'Dessiné à partir d’un texte',
+        aliases: ['plantuml', 'uml', 'schéma', 'diagramme', 'séquence', 'classes', 'états'],
+        group: items[code]?.group ?? 'Avancé',
+        icon: <Workflow size={18} />,
+        onItemClick: () => {
+          insertOrUpdateBlockForSlashMenu(editor, { type: 'codeBlock', props: { language: 'plantuml' }, content: DIAGRAM_STARTERS[0]!.source });
+        },
+      });
+      return filterSuggestionItems(items, query);
+    },
+    [editor],
+  );
+
   // Ready to write, unless one is already writing elsewhere: the title, while this was loading.
   useEffect(() => {
     if (!document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) editor.focus();
@@ -133,9 +155,11 @@ export default function PageEditor({ initialContent, targets, onChange, onCreate
       editor={editor}
       theme={theme}
       onChange={() => latest.current.onChange(editor.document)}
+      slashMenu={false}
       className="alv-editor"
       data-testid="page-editor"
     >
+      <SuggestionMenuController triggerCharacter="/" getItems={getSlashItems} />
       <SuggestionMenuController triggerCharacter="@" getItems={getMentionItems} />
     </BlockNoteView>
   );

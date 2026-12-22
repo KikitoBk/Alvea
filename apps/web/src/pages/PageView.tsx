@@ -5,13 +5,14 @@ import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
 import { InheritedMarks, TemplateBar } from '../components/Templates';
 import { TypeIcon } from '../components/ui';
-import { useDb, useObject, useObjectIndex, useObjectTypes, useRelationsOf, useSpaces } from '../data/hooks';
+import { useDb, useObject, useObjectIndex, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { createObject, patchObject, savePage } from '../data/repo';
 import { useUi } from '../state/ui';
 import { MentionContext, type MentionTarget } from './mentions';
 
 // The editor and its styles weigh more than the rest of the app: loaded on first page.
 const PageEditor = lazy(() => import('./PageEditor'));
+const DiagramPage = lazy(() => import('./DiagramPage'));
 
 const ListItems = lazy(() => import('../components/MediaPanel').then((m) => ({ default: m.ListItems })));
 
@@ -20,11 +21,11 @@ const SAVE_DELAY_MS = 600;
 /**
  * An object's page, full screen over the current view: title, body, and the
  * pages that mention it. Any object can have one; documents live in theirs.
+ * `types`: those already read, or it would first show as a page what is a diagram.
  */
-export function PageView({ id }: { id: Id }) {
+export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   const db = useDb();
   const object = useObject(id);
-  const types = useObjectTypes();
   const spaces = useSpaces();
   const index = useObjectIndex();
   const relations = useRelationsOf(id);
@@ -87,9 +88,9 @@ export function PageView({ id }: { id: Id }) {
   const targets: MentionTarget[] = useMemo(
     () =>
       [...index.values()]
-        .filter((o) => o.id !== id && types.byId.get(o.typeId)?.key !== 'commit')
+        .filter((o) => o.id !== id && types.of(o)?.key !== 'commit')
         .map((o) => {
-          const type = types.byId.get(o.typeId);
+          const type = types.of(o);
           const typeName = type?.name ?? 'Objet';
           return { id: o.id, title: o.title, typeName, context: `${typeName}, ${spaceName.get(o.spaceId) ?? 'autre alvéole'}` };
         }),
@@ -120,7 +121,13 @@ export function PageView({ id }: { id: Id }) {
     .filter((o) => o !== undefined);
 
   if (!object) return <p className="p-6 text-ink-faint">Cette page n'existe plus.</p>;
-  const type = types.byId.get(object.typeId);
+  const type = types.of(object);
+  if (type?.key === 'diagram')
+    return (
+      <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture du diagramme…</p>}>
+        <DiagramPage key={object.id} object={object} type={type} spaceName={spaceName.get(object.spaceId) ?? ''} />
+      </Suspense>
+    );
 
   return (
     <article
@@ -175,7 +182,7 @@ export function PageView({ id }: { id: Id }) {
                   onClick={() => openPage(o.id)}
                   className="glass-lite flex items-center gap-2 rounded-xl px-3 py-1.5 transition-colors hover:!border-(--card-hover-border)"
                 >
-                  <TypeIcon name={types.byId.get(o.typeId)?.icon ?? ""} size={14} />
+                  <TypeIcon name={types.of(o)?.icon ?? ""} size={14} />
                   {o.title || 'Sans titre'}
                 </button>
               </li>

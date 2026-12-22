@@ -10,16 +10,16 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { findOption, groupBySelect, nextState, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
+import { cardChoices, findOption, groupBySelect, nextState, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { CalendarDays, Plus } from 'lucide-react';
 import { githubToken } from '../data/github';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Badge, TypeIcon } from '../components/ui';
+import { Badge, TypeIcon, typeColor } from '../components/ui';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { patchObject, requestGitHubChange } from '../data/repo';
 import { useUi } from '../state/ui';
-import { defaultTypeFor, useViewObjects } from './viewModel';
+import { defaultTypeFor, useViewObjects, viewTypes } from './viewModel';
 
 const NONE = '__none__';
 
@@ -51,7 +51,8 @@ export function KanbanView({
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
   const groupKey = view.config.groupBy ?? 'status';
-  const groupDef = defaultTypeFor(view, types)?.properties.find((p) => p.key === groupKey && p.kind === 'select');
+  const main = defaultTypeFor(view, types);
+  const groupDef = [main, ...viewTypes(view, types)].flatMap((t) => t?.properties ?? []).find((p) => p.key === groupKey && p.kind === 'select');
   const [dragged, setDragged] = useState<AlvObject | null>(null);
 
   const sensors = useSensors(
@@ -61,7 +62,19 @@ export function KanbanView({
   );
 
   if (!groupDef) {
-    return <p className="p-6 text-ink-faint">Cette vue Kanban n'a pas de propriété de regroupement valide.</p>;
+    return (
+      <div className="grid h-[70%] place-items-center p-6 text-center">
+        <div className="max-w-[40ch]">
+          <p className="font-display text-[24px] font-bold">Pas encore de colonnes</p>
+          <p className="mt-1.5 text-ink-muted">Un Kanban range par une propriété de sorte « Choix ». Choisis-la dans les réglages de la vue{main && (view.spaceId ?? main.spaceId) !== null ? ', ou ajoutes-en une.' : '.'}</p>
+          {main && (view.spaceId ?? main.spaceId) !== null && (
+            <button type="button" onClick={() => useUi.getState().setTypeDialog({ spaceId: main.spaceId ?? view.spaceId ?? undefined, typeId: main.id, add: true })} className="btn-amber mt-4 inline-flex h-10 items-center gap-2 rounded-2xl px-4 font-semibold">
+              <Plus size={16} /> Ajouter une propriété
+            </button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   const groups = groupBySelect(rows, groupDef);
@@ -79,7 +92,7 @@ export function KanbanView({
         void requestGitHubChange(db, object.id, { kind: 'state', state: target });
       return;
     }
-    void patchObject(db, object.id, { properties: { [groupKey]: target } }, types.byId.get(object.typeId));
+    void patchObject(db, object.id, { properties: { [groupKey]: target } }, types.of(object));
   };
 
   return (
@@ -101,7 +114,7 @@ export function KanbanView({
           otherwise become the containing block of this fixed overlay and offset it. */}
       {createPortal(
         <DragOverlay dropAnimation={{ duration: 140 }}>
-          {dragged && <Card object={dragged} types={types} spaces={spaces} showSpace={showSpace} overlay />}
+          {dragged && <Card object={dragged} types={types} spaces={spaces} showSpace={showSpace} groupKey={groupKey} overlay />}
         </DragOverlay>,
         document.body,
       )}
@@ -145,7 +158,7 @@ function Column({
       <span className={`kanban-stroke mx-3 -mt-2 mb-4 h-[5px] w-14 rounded-full ${dotFor(group.option?.tone)}`} aria-hidden />
       <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pb-2.5">
         {group.objects.map((o) => (
-          <DraggableCard key={o.id} object={o} types={types} spaces={spaces} showSpace={showSpace} />
+          <DraggableCard key={o.id} object={o} types={types} spaces={spaces} showSpace={showSpace} groupKey={def.key} />
         ))}
         <button
           type="button"
@@ -159,7 +172,7 @@ function Column({
   );
 }
 
-function DraggableCard(props: { object: AlvObject; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean }) {
+function DraggableCard(props: { object: AlvObject; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean; groupKey: string }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: props.object.id });
   return (
     <div ref={setNodeRef} {...attributes} {...listeners} className={isDragging ? 'opacity-30' : ''}>
@@ -173,22 +186,26 @@ function Card({
   types,
   spaces,
   showSpace,
+  groupKey,
   overlay = false,
 }: {
   object: AlvObject;
   types: TypeIndex;
   spaces: Map<string, Space>;
   showSpace: boolean;
+  /** The column already says it. */
+  groupKey: string;
   overlay?: boolean;
 }) {
   const select = useUi((s) => s.select);
   const selected = useUi((s) => s.selectedId === object.id);
-  const type = types.byId.get(object.typeId);
+  const type = types.of(object);
   const priorityDef = type?.properties.find((p) => p.key === 'priority');
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
   // Themes may set high-priority cards apart (Miel brut pours them in ink).
   const heavy = priority?.value === 'high';
   const due = typeof object.properties.due === 'string' ? object.properties.due : null;
+  const choices = cardChoices(object, type, ['status', 'priority', groupKey]);
 
   return (
     <article
@@ -200,14 +217,19 @@ function Card({
       } ${overlay ? 'rotate-2 shadow-2xl' : ''}`}
     >
       <div className="flex items-start gap-2">
-        <span className="mt-0.5 shrink-0" style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}>
+        <span className="mt-0.5 shrink-0" style={{ color: typeColor(type) }}>
           <TypeIcon name={type?.icon ?? 'box'} />
         </span>
         <p className="leading-snug font-medium">{object.title || <span className="text-ink-faint">Sans titre</span>}</p>
       </div>
-      {(priority || due || showSpace) && (
+      {(priority || due || showSpace || choices.length > 0) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-5.5 text-[12px] text-ink-muted">
           {priority && <Badge tone={priority.tone}>{priority.label}</Badge>}
+          {choices.map((o) => (
+            <Badge key={o.label} tone={o.tone}>
+              {o.label}
+            </Badge>
+          ))}
           {due && (
             <span className="inline-flex items-center gap-1">
               <CalendarDays size={12} /> {new Date(`${due}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}

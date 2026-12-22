@@ -2,7 +2,7 @@ import { coverOf, type AlvObject, type ObjectType } from '@alvea/model';
 import { useState } from 'react';
 import { useObjectIndex, useMembersOf } from '../data/hooks';
 import { FileThumb } from './Files';
-import { TypeIcon } from './ui';
+import { TypeIcon, typeColor } from './ui';
 
 /** The picture of an object: its cover, its thumbnail, or its name on its colour. */
 export function Cover({ object, type, className = '' }: { object: AlvObject; type: ObjectType | undefined; className?: string }) {
@@ -10,7 +10,7 @@ export function Cover({ object, type, className = '' }: { object: AlvObject; typ
   const [broken, setBroken] = useState<string | null>(null);
   const shown = url && broken !== url;
   return (
-    <span className={`cover relative block overflow-hidden ${className}`} style={{ '--cover-tone': `var(--color-type-${type?.key ?? 'file'})` } as React.CSSProperties}>
+    <span className={`cover relative block overflow-hidden ${className}`} style={{ '--cover-tone': typeColor(type) } as React.CSSProperties}>
       {!shown && (
         <span className="absolute inset-0 flex flex-col justify-between p-2.5" aria-hidden>
           <TypeIcon name={type?.icon ?? 'box'} size={18} />

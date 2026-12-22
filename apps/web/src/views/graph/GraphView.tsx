@@ -21,7 +21,7 @@ import { buildGraph, findOption, type AlvObject, type Id, type OptionTone, type 
 import { Crosshair } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Simulation } from 'd3-force';
-import { TypeIcon } from '../../components/ui';
+import { TypeIcon, typeColor } from '../../components/ui';
 import { useAllRelations, useRelationTypes, type TypeIndex } from '../../data/hooks';
 import { useUi } from '../../state/ui';
 import { useViewObjects } from '../viewModel';
@@ -50,8 +50,6 @@ type RelationEdge = Edge<{ label: string }, 'relation'>;
 
 /** What is in focus (hovered, else selected) and who its neighbours are. */
 const Focus = createContext<{ focusId: Id | null; neighbors: Map<Id, Set<Id>> }>({ focusId: null, neighbors: new Map() });
-
-const typeColor = (key: string | undefined) => `var(--color-type-${key ?? 'file'})`;
 
 /** Pointy-top hexagon points for a box of the given size. */
 function hexPoints(size: number, inset = 1) {
@@ -103,7 +101,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
   const fitPending = useRef(true);
 
   const groupOf = useCallback(
-    (o: AlvObject, by: GroupBy) => (by === 'space' ? o.spaceId : by === 'type' ? (types.byId.get(o.typeId)?.key ?? '?') : 'all'),
+    (o: AlvObject, by: GroupBy) => (by === 'space' ? o.spaceId : by === 'type' ? (types.of(o)?.key ?? '?') : 'all'),
     [types],
   );
 
@@ -111,7 +109,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
   const render = useCallback(() => {
     const { graph, types, spaces, groupBy } = latest.current;
     const objectNodes: ObjectNode[] = graph.nodes.map((o) => {
-      const type = types.byId.get(o.typeId);
+      const type = types.of(o);
       const statusDef = type?.properties.find((p) => p.key === 'status');
       const status = statusDef ? findOption(statusDef, o.properties.status ?? null) : undefined;
       const p = positions.current.get(o.id) ?? { x: 0, y: 0 };
@@ -122,7 +120,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
         data: {
           object: o,
           icon: type?.icon ?? 'box',
-          color: typeColor(type?.key),
+          color: typeColor(type),
           radius: radiusFor(graph.degree.get(o.id) ?? 0),
           tone: status?.tone ?? null,
         },
@@ -153,7 +151,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
           data: {
             label: space?.name ?? type?.pluralName ?? key,
             glyph: space?.icon ?? null,
-            color: groupBy === 'type' ? typeColor(type?.key) : 'var(--color-amber)',
+            color: groupBy === 'type' ? typeColor(type) : 'var(--color-amber)',
             size,
           },
         });
@@ -316,7 +314,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
               {legend.map(({ type, count }) => (
                 <li key={type?.id ?? '?'} className="flex items-center gap-1.5 text-[12px] text-ink-muted">
                   <svg viewBox="0 0 12 12" className="size-2.5" aria-hidden>
-                    <polygon points={hexPoints(12, 0.5)} fill={typeColor(type?.key)} />
+                    <polygon points={hexPoints(12, 0.5)} fill={typeColor(type)} />
                   </svg>
                   {type?.pluralName ?? '?'} <span className="text-ink-faint tabular-nums">{count}</span>
                 </li>

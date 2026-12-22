@@ -23,6 +23,11 @@ import type {
   SpaceRow,
   ViewRow,
 } from './schema';
+import { parseIcon } from '@alvea/model';
+
+const EXTENDS = 'extends:';
+/** What `renderer` holds for a row that adds properties to a built-in type. */
+export const extendsRenderer = (typeId: string) => `${EXTENDS}${typeId}`;
 
 /** Row ↔ model conversion. The only place that knows about JSON columns. */
 
@@ -47,16 +52,24 @@ export const toSpace = (r: WithId<SpaceRow>): Space => ({
   updatedAt: r.updated_at ?? '',
 });
 
-export const toObjectType = (r: WithId<ObjectTypeRow>): ObjectType => ({
-  id: r.id,
-  key: r.key ?? '',
-  name: r.name ?? '',
-  pluralName: r.plural_name ?? r.name ?? '',
-  icon: r.icon ?? 'box',
-  spaceId: r.space_id,
-  properties: parseJson(r.properties, []),
-  renderer: (r.renderer as ObjectRenderer) ?? 'default',
-});
+/**
+ * A row as it is. An extension (decision 0026) has its built-in type in
+ * `renderer`, as "extends:type.task": the columns already on the server are enough.
+ */
+export const toObjectType = (r: WithId<ObjectTypeRow>): ObjectType => {
+  const extended = r.renderer?.startsWith(EXTENDS) ? r.renderer.slice(EXTENDS.length) : null;
+  return {
+    id: r.id,
+    key: r.key ?? '',
+    name: r.name ?? '',
+    pluralName: r.plural_name ?? r.name ?? '',
+    ...parseIcon(r.icon),
+    spaceId: r.space_id,
+    properties: parseJson(r.properties, []),
+    renderer: extended ? 'default' : ((r.renderer as ObjectRenderer) ?? 'default'),
+    ...(extended ? { extends: extended } : {}),
+  };
+};
 
 export const toObject = (r: WithId<ObjectRow>): AlvObject => ({
   id: r.id,

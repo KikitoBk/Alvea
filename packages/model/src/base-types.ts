@@ -147,6 +147,15 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'stored', label: 'Rangé dans', kind: 'text', source: 'file', hidden: true },
     ],
   }),
+  // PlantUML (decision 0027): the text is the diagram, drawn anew by each device.
+  define({
+    key: 'diagram',
+    name: 'Diagramme',
+    pluralName: 'Diagrammes',
+    icon: 'workflow',
+    renderer: 'diagram',
+    properties: [{ key: 'source', label: 'Texte du diagramme', kind: 'text', multiline: true, hidden: true }, tags],
+  }),
   // An element of a design one works on (decision 0024): the drawing stays in the design.
   define({
     key: 'component',

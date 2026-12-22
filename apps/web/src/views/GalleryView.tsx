@@ -102,7 +102,7 @@ export function PosterGrid({ objects, types, large = false }: { objects: AlvObje
   return (
     <ul className={`grid grid-flow-dense items-end gap-x-3.5 gap-y-5 ${large ? 'grid-cols-[repeat(auto-fill,minmax(132px,1fr))] md:grid-cols-[repeat(auto-fill,minmax(168px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(100px,1fr))] md:grid-cols-[repeat(auto-fill,minmax(124px,1fr))]'}`}>
       {objects.map((o) => (
-        <Poster key={o.id} object={o} type={types.byId.get(o.typeId)} />
+        <Poster key={o.id} object={o} type={types.of(o)} />
       ))}
     </ul>
   );

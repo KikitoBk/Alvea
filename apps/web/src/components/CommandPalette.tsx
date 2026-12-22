@@ -1,14 +1,14 @@
 import { Command } from 'cmdk';
-import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool } from 'lucide-react';
+import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool, Shapes, Workflow } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useLayoutEffect } from 'react';
-import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
+import { QUIET_TYPE_KEYS, type AlvObject, type ObjectType, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { THEMES, useUi } from '../state/ui';
 import { usePwa } from '../pwa';
 import { useAccount } from '../data/account';
 import { clearBlobs } from '../data/blobs';
-import { Hexagon, Kbd, TypeIcon } from './ui';
+import { Hexagon, Kbd, TypeIcon, typeColor } from './ui';
 
 /** Lowercase and strip accents: "reinit" finds "Réinitialiser". */
 const normalize = (text: string) =>
@@ -40,7 +40,9 @@ export function CommandPalette({
   onAddFiles,
   onAddLibrary,
   onCreateDesign,
+  onCreateDiagram,
   onCreateGddTemplate,
+  onCreateOwn,
 }: {
   spaces: Space[];
   types: TypeIndex;
@@ -48,7 +50,9 @@ export function CommandPalette({
   onCreateDocument: () => void;
   onAddFiles: () => void;
   onCreateDesign: () => void;
+  onCreateDiagram: () => void;
   onCreateGddTemplate: () => void;
+  onCreateOwn: (type: ObjectType) => Promise<void>;
   /** Adds the library's views to the open alvéole, when it has none. */
   onAddLibrary?: () => Promise<void>;
 }) {
@@ -66,12 +70,13 @@ export function CommandPalette({
   const setSpaceDialog = useUi((s) => s.setSpaceDialog);
   const setTemplateDialog = useUi((s) => s.setTemplateDialog);
   const setAddDialog = useUi((s) => s.setAddDialog);
+  const setTypeDialog = useUi((s) => s.setTypeDialog);
   const setAccountsOpen = useUi((s) => s.setAccountsOpen);
   const currentSpace = useUi((s) => s.spaceId);
   const objects = useObjectIndex();
   const db = usePowerSync();
   // Commits are many: they come after everything else.
-  const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.byId.get(o.typeId)?.key ?? '');
+  const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.of(o)?.key ?? '');
   const found = [...objects.values()].sort((a, b) => Number(quiet(a)) - Number(quiet(b)));
   const spaceById = new Map(spaces.map((s) => [s.id, s]));
 
@@ -116,6 +121,16 @@ export function CommandPalette({
           <Item value="action nouvelle tâche créer" onSelect={() => run(onCreateTask)}>
             <Plus size={14} className="text-amber" /> Nouvelle tâche
           </Item>
+          {types.list
+            .filter((t) => t.spaceId !== null)
+            .map((t) => (
+              <Item key={t.id} value={`action nouveau nouvelle créer ajouter ${t.name} ${t.id}`} onSelect={() => run(() => onCreateOwn(t))}>
+                <span style={{ color: typeColor(t) }}>
+                  <TypeIcon name={t.icon} />
+                </span>
+                Créer : {t.name}
+              </Item>
+            ))}
           <Item value="action nouveau document page créer écrire" onSelect={() => run(onCreateDocument)}>
             <FileText size={14} className="text-ink-muted" /> Nouveau document
           </Item>
@@ -127,6 +142,9 @@ export function CommandPalette({
           </Item>
           <Item value="action nouveau design créer dessiner maquette interface penpot" onSelect={() => run(onCreateDesign)}>
             <PenTool size={14} className="text-ink-muted" /> Nouveau design
+          </Item>
+          <Item value="action nouveau diagramme créer plantuml uml schéma classes séquence états carte mentale planning gantt" onSelect={() => run(onCreateDiagram)}>
+            <Workflow size={14} className="text-ink-muted" /> Nouveau diagramme
           </Item>
           <Item value="action ajouter fichiers importer image pdf modèle 3d stl glb" onSelect={() => run(onAddFiles)}>
             <Paperclip size={14} className="text-ink-muted" /> Ajouter des fichiers
@@ -153,6 +171,12 @@ export function CommandPalette({
               <Settings2 size={14} className="text-ink-muted" /> Réglages et membres de l’alvéole
             </Item>
           )}
+          <Item value="types propriétés d'objets personnalisés champs base de données régler" onSelect={() => run(() => setTypeDialog({ spaceId: currentSpace ?? undefined }))}>
+            <Shapes size={14} className="text-ink-muted" /> Types et propriétés
+          </Item>
+          <Item value="action nouveau type d'objet créer personnalisé" onSelect={() => run(() => setTypeDialog({ spaceId: currentSpace ?? undefined, create: true }))}>
+            <Shapes size={14} className="text-ink-muted" /> Nouveau type d’objet
+          </Item>
           <Item value="projets github dépôt repository relier ajouter créer connexion issues pull requests" onSelect={() => run(() => setSpaceDialog({ mode: 'github', spaceId: currentSpace ?? undefined }))}>
             <GitBranch size={14} className="text-ink-muted" /> Ajouter ou créer un projet GitHub
           </Item>
@@ -211,22 +235,22 @@ export function CommandPalette({
 
         <Command.Group heading="Objets">
           {found.map((o) => {
-            const type = types.byId.get(o.typeId);
+            const type = types.of(o);
             const space = spaceById.get(o.spaceId);
             return (
               <Item
                 key={o.id}
-                value={`${o.title} ${type?.name ?? ''} ${space?.name ?? ''} ${o.id}`}
+                value={`${o.title || 'Sans titre'} ${type?.name ?? ''} ${space?.name ?? ''} ${o.id}`}
                 onSelect={() =>
                   run(() => {
                     goToSpace(o.spaceId);
                     // Writing goes straight to the page; anything else opens beside the view.
-                    if (type?.key === 'document' || type?.key === 'decision' || o.content != null) openPage(o.id);
+                    if (type?.key === 'document' || type?.key === 'decision' || type?.key === 'diagram' || o.content != null) openPage(o.id);
                     else select(o.id);
                   })
                 }
               >
-                <span className="shrink-0" style={{ color: `var(--color-type-${type?.key ?? 'file'})` }}>
+                <span className="shrink-0" style={{ color: typeColor(type) }}>
                   <TypeIcon name={type?.icon ?? 'box'} />
                 </span>
                 <span className="truncate">{o.title || 'Sans titre'}</span>

@@ -23,6 +23,9 @@ describe('notes', () => {
         { type: 'bulletListItem', content: [{ type: 'text', text: 'ceci', styles: {} }] },
       ],
     });
+    // Going back and forth between types loses nothing, except the text that moved to the page.
+    const quest = { ...note, properties: { body: 'Voir', reward: 12, status: 'todo' } } as unknown as AlvObject;
+    expect(convertObject(quest, task, true).properties).toEqual({ reward: 12, status: 'todo' });
     // A page already written is never replaced.
     expect(convertObject({ ...note, content: ['déjà'] }, task).content).toEqual(['déjà']);
   });

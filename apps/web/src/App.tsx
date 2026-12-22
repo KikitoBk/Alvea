@@ -38,6 +38,7 @@ const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ 
 const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
 const AddMedia = lazy(() => import('./components/AddMedia'));
 const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
+const TypesDialog = lazy(() => import('./components/Types'));
 const EpubReader = lazy(() => import('./pages/EpubReader'));
 const DesignEditor = lazy(() => import('./pages/DesignEditor'));
 const ViewSettings = lazy(() => import('./views/ViewSettings').then((m) => ({ default: m.ViewSettings })));
@@ -111,7 +112,7 @@ function Splash({ children }: { children: React.ReactNode }) {
 function Workspace() {
   const db = useDb();
   const spaces = useSpaces();
-  const types = useObjectTypes();
+  const allTypes = useObjectTypes();
   const spaceId = useUi((s) => s.spaceId);
   const viewBySpace = useUi((s) => s.viewBySpace);
   const openView = useUi((s) => s.openView);
@@ -130,6 +131,8 @@ function Workspace() {
   // A remembered space may no longer exist (other device, reset): fall back to Home.
   const space = spaces.find((s) => s.id === spaceId) ?? null;
   const currentSpaceId = space?.id ?? null;
+  // What the open alvéole added to the types is seen from it alone; the Home sees everyone's.
+  const types = useMemo(() => allTypes.in(currentSpaceId), [allTypes, currentSpaceId]);
 
   useGitHubAutoRefresh(currentSpaceId);
   useGitHubSender();
@@ -144,6 +147,7 @@ function Workspace() {
   useSharedAddress();
   const addDialog = useUi((s) => s.addDialog);
   const setAddDialog = useUi((s) => s.setAddDialog);
+  const typeDialog = useUi((s) => s.typeDialog);
   const accountsOpen = useUi((s) => s.accountsOpen);
   const accountsReturned = useMediaAccounts((s) => s.returned);
   const readingId = useUi((s) => s.readingId);
@@ -161,6 +165,8 @@ function Workspace() {
   const within = view?.query.within;
   /** What this view would add to the library, when it is about it. */
   const adds: AddKind | null | undefined = viewType === 'video' || viewType === 'link' ? viewType : viewType === 'media_item' ? firstKind(view!) : null;
+  const makes = view && defaultTypeFor(view, types);
+  const createLabel = adds !== null ? 'Ajouter à la médiathèque' : !makes || makes.key === 'task' ? 'Nouvelle tâche' : `Créer : ${makes.name}`;
   const create = async (properties: PropertyValues = {}, typeKey?: string) => {
     // Looked for in a catalogue, or pasted, rather than typed.
     if (!typeKey && adds !== null) {
@@ -168,9 +174,10 @@ function Workspace() {
       return undefined;
     }
     // Views over every type (canvas, graph) create tasks; typed views create their type.
-    const type = typeKey ? types.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
+    const type = typeKey ? allTypes.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
     if (!target || !type) return undefined;
-    const id = await createObject(db, { spaceId: target.id, type, title: '', properties });
+    // A type of one's own lives in its alvéole, wherever it is used from.
+    const id = await createObject(db, { spaceId: type.spaceId ?? target.id, type, title: '', properties });
     // Made from a view of a list: it goes in it, or it would vanish.
     if (!typeKey && within) await createRelation(db, id, within, 'relation.belongs_to');
     // A note is written where it is, a design where one draws.
@@ -208,7 +215,7 @@ function Workspace() {
         <h1 className="sr-only">{space ? space.name : 'Accueil'}</h1>
         <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture de la vue…</p>}>
           {pageId ? (
-            <PageView key={pageId} id={pageId} />
+            <PageView key={pageId} id={pageId} types={types} />
           ) : viewProps ? (
             view.renderer === 'kanban' ? (
               <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
@@ -269,8 +276,8 @@ function Workspace() {
         <button
           type="button"
           onClick={() => create()}
-          aria-label={adds === null ? 'Nouvelle tâche' : 'Ajouter à la médiathèque'}
-          title={adds === null ? 'Nouvelle tâche' : 'Ajouter à la médiathèque'}
+          aria-label={createLabel}
+          title={createLabel}
           className="btn-amber grid size-10 shrink-0 place-items-center rounded-full"
         >
           <Plus size={19} strokeWidth={2.5} />
@@ -287,9 +294,17 @@ function Workspace() {
           if (id) openPage(id);
         }}
         onCreateDesign={() => void create({}, 'design')}
+        onCreateDiagram={async () => {
+          const id = await create({}, 'diagram');
+          if (id) openPage(id);
+        }}
         onCreateGddTemplate={async () => {
           const id = target && (await newGddTemplate(target.id));
           if (id) openPage(id);
+        }}
+        onCreateOwn={async (type) => {
+          const id = await create({}, type.key);
+          if (id && type.spaceId !== currentSpaceId && currentSpaceId !== null) useUi.getState().goToSpace(type.spaceId);
         }}
         onAddLibrary={
           space && !views.some((v) => v.renderer === 'gallery')
@@ -317,6 +332,7 @@ function Workspace() {
       <SpaceDialog />
       <TemplateDialog types={types} defaultSpaceId={target?.id ?? null} />
       <Suspense fallback={null}>
+        {typeDialog && <TypesDialog types={allTypes} defaultSpaceId={target?.id ?? null} />}
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
         {(accountsOpen || accountsReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
         <Designs types={types} />
