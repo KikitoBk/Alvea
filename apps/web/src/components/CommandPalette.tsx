@@ -17,10 +17,15 @@ const normalize = (text: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
+const SMALL = new Set(['un', 'une', 'des', 'de', 'du', 'd', 'le', 'la', 'les', 'l', 'a', 'au', 'aux', 'ou', 'et', 'en', 'dans']);
+
 /** Every word typed must appear somewhere; words found at the start of the title rank higher. */
 function filter(value: string, search: string): number {
   const haystack = normalize(value);
-  const words = normalize(search).split(/\s+/).filter(Boolean);
+  // "ajouter des fichiers", "relier steam ou tmdb": the small words find nothing by themselves.
+  const all = normalize(search).split(/[\s,'’]+/).filter(Boolean);
+  const telling = all.filter((w) => !SMALL.has(w));
+  const words = telling.length > 0 ? telling : all;
   if (words.length === 0) return 1;
   if (!words.every((w) => haystack.includes(w))) return 0;
   return haystack.startsWith(words[0]!) ? 1 : 0.5;

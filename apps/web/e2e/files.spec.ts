@@ -205,7 +205,7 @@ const EPUB = zip({
 
 test('an EPUB is read here, and opens again where it was left', async ({ page }) => {
   await openAlveole(page);
-  await pick(page, [{ name: 'Le long voyage.epub', mimeType: 'application/epub+zip', buffer: EPUB }], () => palette(page, 'ajouter fichiers', /Ajouter des fichiers/));
+  await pick(page, [{ name: 'Le long voyage.epub', mimeType: 'application/epub+zip', buffer: EPUB }], () => palette(page, 'ajouter des fichiers', /Ajouter des fichiers/));
   await page.getByRole('button', { name: 'Lire', exact: true }).click();
   const reader = page.getByTestId('epub-reader');
   const text = reader.frameLocator('iframe');
