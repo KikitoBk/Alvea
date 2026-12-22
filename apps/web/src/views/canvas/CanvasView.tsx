@@ -35,6 +35,7 @@ import { cardChoices, autoPlace,
   type ViewDef } from '@alvea/model';
 import { CalendarDays, Paperclip, PenTool, Plus, SquareCheck, StickyNote } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { MAKE } from '../../components/CreateMenu';
 import { FileThumb, pickFiles, useAddFiles } from '../../components/Files';
 import { Badge, TypeIcon, typeColor } from '../../components/ui';
 import { useAllRelations, useDb, useRelationTypes, useViewLayouts, type TypeIndex } from '../../data/hooks';
@@ -348,7 +349,7 @@ function Tool({ label, title, onClick, children }: { label: string; title: strin
 }
 
 /** Everything else one can put on a canvas, types of one's own first. */
-const MORE = ['diagram', 'document', 'feature', 'bug', 'milestone', 'decision', 'project'];
+const MORE = [...MAKE.write, ...MAKE.work].filter((k) => !['task', 'note', 'design'].includes(k)); // those have their button
 function MoreTypes({ types, onPick }: { types: TypeIndex; onPick(typeKey: string): void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);

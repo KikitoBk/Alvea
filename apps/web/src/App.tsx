@@ -1,9 +1,11 @@
 import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
-import type { PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
-import { LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
+import type { Id, PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
+import { LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
+import { AppMenu } from './components/AppMenu';
+import { CreateMenu } from './components/CreateMenu';
 import { CommandPalette } from './components/CommandPalette';
 import { SpaceDialog, useInviteFromLink } from './components/Spaces';
 import { useGitHubAutoRefresh, useGitHubSender } from './components/GitHub';
@@ -21,7 +23,7 @@ import { TemplateDialog, useNewGddTemplate } from './components/Templates';
 import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
-import { addLibraryViews, createObject, createRelation } from './data/repo';
+import { addLibraryViews, createObject, createRelation, createView } from './data/repo';
 import { useSharedAddress } from './shared';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
@@ -119,7 +121,6 @@ function Workspace() {
   const select = useUi((s) => s.select);
   const pageId = useUi((s) => s.pageId);
   const openPage = useUi((s) => s.openPage);
-  const setSpaceDialog = useUi((s) => s.setSpaceDialog);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // When a view was last asked for: a missing one is "on its way" only for a moment (then it was deleted elsewhere).
   const lastViewRequest = useRef(0);
@@ -159,14 +160,14 @@ function Workspace() {
   const viewPending = Boolean(requestedView) && view?.id !== requestedView && views.length > 0 && Date.now() - lastViewRequest.current < 3000;
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
 
-  /** New objects go to the current space; from Home, to the first group space. */
-  const target = space ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
+  /** New objects go to the current space; from Home, to the one chosen when creating, else the first group space. */
+  const [homeTarget, setHomeTarget] = useState<Id | null>(null);
+  const target = space ?? spaces.find((s) => s.id === homeTarget) ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
   const viewType = view && defaultTypeFor(view, types)?.key;
   const within = view?.query.within;
   /** What this view would add to the library, when it is about it. */
   const adds: AddKind | null | undefined = viewType === 'video' || viewType === 'link' ? viewType : viewType === 'media_item' ? firstKind(view!) : null;
   const makes = view && defaultTypeFor(view, types);
-  const createLabel = adds !== null ? 'Ajouter à la médiathèque' : !makes || makes.key === 'task' ? 'Nouvelle tâche' : `Créer : ${makes.name}`;
   const create = async (properties: PropertyValues = {}, typeKey?: string) => {
     // Looked for in a catalogue, or pasted, rather than typed.
     if (!typeKey && adds !== null) {
@@ -185,6 +186,33 @@ function Workspace() {
     if (type.key === 'design') openDesign({ id, mode: 'edit' });
     return id;
   };
+
+  /** Makes one from a menu, and opens it where it is worked on. */
+  const make = async (typeKey: string) => {
+    const id = await create({}, typeKey);
+    if (!id) return;
+    if (typeKey === 'document' || typeKey === 'diagram') openPage(id);
+    // On a canvas a note is written in place; from a menu, in its panel.
+    else if (typeKey === 'note') select(id);
+  };
+  const createFromView = async () => {
+    const id = await create();
+    if (id && (makes?.key === 'document' || makes?.key === 'diagram')) openPage(id);
+  };
+  const onGddTemplate = async () => {
+    const id = target && (await newGddTemplate(target.id));
+    if (id) openPage(id);
+  };
+  const onAddFiles = () =>
+    pickFiles((files) => {
+      if (target) void addFiles(files, { spaceId: target.id }).then((ids) => ids.length === 1 && select(ids[0]!));
+    });
+  const onAddLibrary =
+    space && !views.some((v) => v.renderer === 'gallery')
+      ? async () => {
+          openView(space.id, await addLibraryViews(db, space.id));
+        }
+      : undefined;
 
   const viewProps = view && {
     view,
@@ -241,20 +269,9 @@ function Workspace() {
       <CombDock spaces={spaces} />
 
       {/* Lens bar: one floating capsule for views, count and the main action. */}
-      <header className="liquid fixed top-4 left-1/2 z-20 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full p-1.5 pl-5">
-        {space ? (
-          <button
-            type="button"
-            title="Réglages et membres de l’alvéole"
-            onClick={() => setSpaceDialog({ mode: 'settings', spaceId: space.id })}
-            className="lens-title font-display -ml-2 shrink-0 rounded-full px-2 py-1 text-[15px] transition-colors hover:bg-ink/[0.07] max-sm:hidden"
-          >
-            {space.name}
-          </button>
-        ) : (
-          <span className="lens-title font-display shrink-0 text-[15px] max-sm:hidden">Accueil</span>
-        )}
-        <span className="mx-1 h-5 w-px shrink-0 bg-ink/15 max-sm:hidden" aria-hidden />
+      <header className="liquid fixed top-4 left-1/2 z-20 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full p-1.5 max-sm:gap-1">
+        <AppMenu space={space} onAddLibrary={onAddLibrary} />
+        <span className="mr-1 h-5 w-px shrink-0 bg-ink/15 max-sm:hidden" aria-hidden />
         <ViewSwitcher views={views} activeId={view?.id} onOpen={(id) => openView(currentSpaceId, id)} />
         {view && (
           <button
@@ -273,51 +290,31 @@ function Workspace() {
           {objects.length} objet{objects.length > 1 ? 's' : ''}
         </span>
         <SyncBadge />
-        <button
-          type="button"
-          onClick={() => create()}
-          aria-label={createLabel}
-          title={createLabel}
-          className="btn-amber grid size-10 shrink-0 place-items-center rounded-full"
-        >
-          <Plus size={19} strokeWidth={2.5} />
-        </button>
+        <CreateMenu
+          types={allTypes.in(target?.id ?? null)}
+          spaces={spaces}
+          target={target}
+          onTarget={space ? undefined : setHomeTarget}
+          main={adds !== null ? null : (makes ?? types.byKey.get('task') ?? null)}
+          onMain={() => void createFromView()}
+          onCreate={(key) => void make(key)}
+          onFiles={onAddFiles}
+          onGddTemplate={() => void onGddTemplate()}
+          onView={async () => {
+            openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: {} }));
+            setSettingsOpen(true);
+          }}
+        />
       </header>
 
       <ContextPanel types={types} />
       <CommandPalette
         spaces={spaces}
         types={types}
-        onCreateTask={() => create({}, 'task')}
-        onCreateDocument={async () => {
-          const id = await create({}, 'document');
-          if (id) openPage(id);
-        }}
-        onCreateDesign={() => void create({}, 'design')}
-        onCreateDiagram={async () => {
-          const id = await create({}, 'diagram');
-          if (id) openPage(id);
-        }}
-        onCreateGddTemplate={async () => {
-          const id = target && (await newGddTemplate(target.id));
-          if (id) openPage(id);
-        }}
-        onCreateOwn={async (type) => {
-          const id = await create({}, type.key);
-          if (id && type.spaceId !== currentSpaceId && currentSpaceId !== null) useUi.getState().goToSpace(type.spaceId);
-        }}
-        onAddLibrary={
-          space && !views.some((v) => v.renderer === 'gallery')
-            ? async () => {
-                openView(space.id, await addLibraryViews(db, space.id));
-              }
-            : undefined
-        }
-        onAddFiles={() =>
-          pickFiles((files) => {
-            if (target) void addFiles(files, { spaceId: target.id }).then((ids) => ids.length === 1 && select(ids[0]!));
-          })
-        }
+        onCreate={(key) => void make(key)}
+        onCreateGddTemplate={() => void onGddTemplate()}
+        onAddLibrary={onAddLibrary}
+        onAddFiles={onAddFiles}
       />
       {/* A view just created is opened before it is read back: wait for it, so settings never edit the previous one. */}
       {settingsOpen && view && !viewPending && (

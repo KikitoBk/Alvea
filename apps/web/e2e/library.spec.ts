@@ -29,7 +29,10 @@ async function makeLibrary(page: Page) {
   await expect(page.getByTestId('gallery-view')).toBeVisible();
 }
 const view = (page: Page, name: string) => page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name, exact: true }).click();
-const plus = (page: Page) => page.getByRole('banner').getByRole('button', { name: 'Ajouter à la médiathèque' }).click();
+const plus = async (page: Page) => {
+  await page.getByRole('button', { name: 'Créer', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Ajouter à la médiathèque' }).click();
+};
 
 test('a game and an anime are found, put in lists, and followed', async ({ page }) => {
   await catalogues(page);

@@ -84,7 +84,8 @@ async function setup(page: Page, { token = true } = {}) {
   await page.goto('/');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const section = page.getByTestId('github-section');
   await section.getByRole('textbox', { name: 'Dépôt GitHub à relier' }).fill('KikitoBk/Alvea');
   await section.getByRole('button', { name: 'Relier' }).click();
@@ -123,7 +124,8 @@ test('closes, comments and renames an issue on GitHub from its panel', async ({ 
   await expect.poll(() => github.issues.get(1)!.title).toBe('Le graphe saute au premier chargement');
 
   // A refresh brings nothing back: GitHub now says what Alvéa says.
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   await page.getByTestId('github-section').getByRole('button', { name: 'Mettre à jour' }).click();
   await expect(page.getByTestId('github-section')).toContainText(/Déjà à jour|0 ajouté/);
 });
@@ -187,7 +189,8 @@ test('without a token, the panel says what is missing', async ({ page }) => {
 test('a refresh already reading GitHub does not undo a change sent meanwhile', async ({ page }) => {
   const github = await setup(page);
   github.state.slowRead = 6000;
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   await page.getByTestId('github-section').getByRole('button', { name: 'Mettre à jour' }).click();
   await page.keyboard.press('Escape');
   await open(page, 'Le graphe saute au chargement');
@@ -223,7 +226,8 @@ test('sets labels and people from the repository’s own lists, and shows a pull
   await expect(page.getByTestId('activity')).toContainText('Assignée à : — → camille');
 
   // GitHub now agrees: a refresh changes nothing back.
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   await page.getByTestId('github-section').getByRole('button', { name: 'Mettre à jour' }).click();
   await expect(page.getByTestId('github-section')).toContainText(/Déjà à jour|1 mis à jour/);
   await page.keyboard.press('Escape');

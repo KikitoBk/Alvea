@@ -1,13 +1,12 @@
 import { Command } from 'cmdk';
 import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool, Shapes, Workflow } from 'lucide-react';
-import { usePowerSync } from '@powersync/react';
 import { useLayoutEffect } from 'react';
-import { QUIET_TYPE_KEYS, type AlvObject, type ObjectType, type Space } from '@alvea/model';
+import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { THEMES, useUi } from '../state/ui';
 import { usePwa } from '../pwa';
 import { useAccount } from '../data/account';
-import { clearBlobs } from '../data/blobs';
+import { useResetDevice } from '../data/reset';
 import { Hexagon, Kbd, TypeIcon, typeColor } from './ui';
 
 /** Lowercase and strip accents: "reinit" finds "Réinitialiser". */
@@ -31,28 +30,23 @@ function filter(value: string, search: string): number {
   return haystack.startsWith(words[0]!) ? 1 : 0.5;
 }
 
+/** The built-in types that have no line of their own below. */
+const OTHERS: string[] = ['project', 'feature', 'bug', 'milestone', 'decision', 'note', 'collection', 'asset'];
+
 /** Ctrl+K / ⌘K: go anywhere, find any object, run an action. */
 export function CommandPalette({
   spaces,
   types,
-  onCreateTask,
-  onCreateDocument,
+  onCreate,
   onAddFiles,
   onAddLibrary,
-  onCreateDesign,
-  onCreateDiagram,
   onCreateGddTemplate,
-  onCreateOwn,
 }: {
   spaces: Space[];
   types: TypeIndex;
-  onCreateTask: () => void;
-  onCreateDocument: () => void;
+  onCreate: (typeKey: string) => void;
   onAddFiles: () => void;
-  onCreateDesign: () => void;
-  onCreateDiagram: () => void;
   onCreateGddTemplate: () => void;
-  onCreateOwn: (type: ObjectType) => Promise<void>;
   /** Adds the library's views to the open alvéole, when it has none. */
   onAddLibrary?: () => Promise<void>;
 }) {
@@ -74,7 +68,7 @@ export function CommandPalette({
   const setAccountsOpen = useUi((s) => s.setAccountsOpen);
   const currentSpace = useUi((s) => s.spaceId);
   const objects = useObjectIndex();
-  const db = usePowerSync();
+  const reset = useResetDevice();
   // Commits are many: they come after everything else.
   const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.of(o)?.key ?? '');
   const found = [...objects.values()].sort((a, b) => Number(quiet(a)) - Number(quiet(b)));
@@ -118,20 +112,20 @@ export function CommandPalette({
         <Command.Empty className="px-3 py-6 text-center text-ink-faint">Aucun résultat.</Command.Empty>
 
         <Command.Group heading="Actions">
-          <Item value="action nouvelle tâche créer" onSelect={() => run(onCreateTask)}>
+          <Item value="action nouvelle tâche créer" onSelect={() => run(() => onCreate('task'))}>
             <Plus size={14} className="text-amber" /> Nouvelle tâche
           </Item>
           {types.list
-            .filter((t) => t.spaceId !== null)
+            .filter((t) => t.spaceId !== null || OTHERS.includes(t.key))
             .map((t) => (
-              <Item key={t.id} value={`action nouveau nouvelle créer ajouter ${t.name} ${t.id}`} onSelect={() => run(() => onCreateOwn(t))}>
+              <Item key={t.id} value={`action nouveau nouvelle créer ajouter ${t.name} ${t.id}`} onSelect={() => run(() => onCreate(t.key))}>
                 <span style={{ color: typeColor(t) }}>
                   <TypeIcon name={t.icon} />
                 </span>
                 Créer : {t.name}
               </Item>
             ))}
-          <Item value="action nouveau document page créer écrire" onSelect={() => run(onCreateDocument)}>
+          <Item value="action nouveau document page créer écrire" onSelect={() => run(() => onCreate('document'))}>
             <FileText size={14} className="text-ink-muted" /> Nouveau document
           </Item>
           <Item value="action nouveau document depuis un modèle template gdd game design document projet" onSelect={() => run(() => setTemplateDialog({}))}>
@@ -140,10 +134,10 @@ export function CommandPalette({
           <Item value="action créer un modèle de gdd template game design document" onSelect={() => run(onCreateGddTemplate)}>
             <LayoutTemplate size={14} className="text-ink-muted" /> Créer un modèle de GDD
           </Item>
-          <Item value="action nouveau design créer dessiner maquette interface penpot" onSelect={() => run(onCreateDesign)}>
+          <Item value="action nouveau design créer dessiner maquette interface penpot" onSelect={() => run(() => onCreate('design'))}>
             <PenTool size={14} className="text-ink-muted" /> Nouveau design
           </Item>
-          <Item value="action nouveau diagramme créer plantuml uml schéma classes séquence états carte mentale planning gantt" onSelect={() => run(onCreateDiagram)}>
+          <Item value="action nouveau diagramme créer plantuml uml schéma classes séquence états carte mentale planning gantt" onSelect={() => run(() => onCreate('diagram'))}>
             <Workflow size={14} className="text-ink-muted" /> Nouveau diagramme
           </Item>
           <Item value="action ajouter fichiers importer image pdf modèle 3d stl glb" onSelect={() => run(onAddFiles)}>
@@ -198,19 +192,7 @@ export function CommandPalette({
           )}
           <Item
             value="action réinitialiser données démo effacer"
-            onSelect={() =>
-              run(async () => {
-                const question =
-                  accountMode === 'account' || accountMode === 'expired'
-                    ? "Effacer les données de cet appareil et les retélécharger depuis le compte ? Les modifications pas encore envoyées seront perdues."
-                    : 'Effacer toutes les données de cet appareil et recréer les données de démonstration ?';
-                if (!window.confirm(question)) return;
-                await db.disconnectAndClear();
-                await clearBlobs();
-                localStorage.removeItem('alvea.ui');
-                window.location.reload();
-              })
-            }
+            onSelect={() => run(reset)}
           >
             <RotateCcw size={14} className="text-ink-muted" /> Réinitialiser les données de cet appareil
           </Item>

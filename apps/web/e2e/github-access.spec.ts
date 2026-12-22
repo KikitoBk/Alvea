@@ -62,7 +62,8 @@ async function addMembers(page: Page, members: Array<{ id: string; name: string;
 
 async function openAccess(page: Page, repo: string) {
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const section = page.getByTestId('github-section');
   await section.getByRole('textbox', { name: 'Dépôt GitHub à relier' }).fill(repo);
   await section.getByRole('button', { name: 'Relier' }).click();

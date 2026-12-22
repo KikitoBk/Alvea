@@ -82,7 +82,8 @@ async function setup(page: Page, prepare?: (repo: ReturnType<typeof makeRepo>) =
   await page.goto('/');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const section = page.getByTestId('github-section');
   await section.getByRole('textbox', { name: 'Dépôt GitHub à relier' }).fill('KikitoBk/Alvea');
   await section.getByRole('button', { name: 'Relier' }).click();
@@ -91,7 +92,8 @@ async function setup(page: Page, prepare?: (repo: ReturnType<typeof makeRepo>) =
 }
 
 async function refresh(page: Page, expected: string | RegExp) {
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const section = page.getByTestId('github-section');
   await section.getByRole('button', { name: 'Mettre à jour' }).click();
   await expect(section).toContainText(expected);

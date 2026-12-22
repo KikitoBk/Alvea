@@ -43,7 +43,8 @@ test('a GitHub repository brings its issues and pull requests in, linked', async
   await page.goto('/');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
 
   const section = page.getByTestId('github-section');
   await section.getByRole('textbox', { name: 'Dépôt GitHub à relier' }).fill('https://github.com/KikitoBk/Alvea');
@@ -66,7 +67,8 @@ test('a GitHub repository brings its issues and pull requests in, linked', async
 
   // Closed on GitHub: the next import says so, and only that changes.
   firstIssueState = 'closed';
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   await section.getByRole('button', { name: 'Mettre à jour' }).click();
   await expect(section).toContainText('0 ajouté, 1 mis à jour.');
   expect(calls.filter((c) => c.startsWith('/repos/KikitoBk/Alvea/issues')).at(-1)).toContain('since=');
@@ -80,7 +82,8 @@ test('an unknown or private repository is explained', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const section = page.getByTestId('github-section');
   await section.getByRole('textbox', { name: 'Dépôt GitHub à relier' }).fill('KikitoBk/Secret');
   await section.getByRole('button', { name: 'Relier' }).click();

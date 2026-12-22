@@ -15,7 +15,8 @@ test('creating and renaming an alvéole', async ({ page }) => {
   await expect(cell).toContainText('A');
   await expect(page.getByRole('button', { name: 'Tâches', exact: true })).toBeVisible();
 
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const name = page.getByLabel('Nom de l’alvéole');
   await name.fill('Menuiserie');
   await name.press('Enter');
@@ -39,7 +40,8 @@ test('inviting with a link, and joining with a code', async ({ page }) => {
 
   // Invite to "Alvéa": a link, uploaded as an invitation, and the alvéole becomes a group.
   await page.getByRole('button', { name: 'Alvéa', exact: true }).click();
-  await page.getByTitle('Réglages et membres de l’alvéole').click();
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   await page.getByRole('button', { name: /Créer un lien d’invitation/ }).click();
   const link = await page.getByLabel('Lien d’invitation').inputValue();
   expect(link).toMatch(/\?rejoindre=[\w-]{20,}$/);
