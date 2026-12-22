@@ -1,4 +1,5 @@
 import {
+  dateFields,
   groupableFields,
   operatorLabel,
   operatorsFor,
@@ -22,7 +23,7 @@ import { createView, deleteView, updateView } from '../data/repo';
 import { useUi } from '../state/ui';
 import { propertyColumns, viewTypes } from './viewModel';
 
-const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'canvas', 'gallery', 'graph', 'dashboard'];
+const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'canvas', 'gallery', 'graph', 'dashboard'];
 
 const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
 
@@ -118,7 +119,9 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
     onClose();
   };
 
-  const allColumns = propertyColumns({ ...view, config: { ...view.config, columns: undefined } }, types);
+  const dates = [...new Map(shown.flatMap((t) => dateFields(t)).map((d) => [d.key, d])).values()];
+  // Every one there is, those a table does not show by itself included.
+  const allColumns = [...new Map(shown.flatMap((t) => t.properties).filter((d) => !d.hidden).map((d) => [d.key, d])).values()];
   const visible = new Set(propertyColumns(view, types).map((c) => c.key));
   const toggleColumn = (key: string) => {
     const next = allColumns.map((c) => c.key).filter((k) => (k === key ? !visible.has(k) : visible.has(k)));
@@ -155,7 +158,7 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
       </div>
 
       <Section title="Affichage">
-        <div role="radiogroup" aria-label="Affichage" className="grid grid-cols-3 gap-1 rounded-2xl bg-well p-1 sm:grid-cols-7">
+        <div role="radiogroup" aria-label="Affichage" className="grid grid-cols-4 gap-1 rounded-2xl bg-well p-1 sm:grid-cols-8">
           {RENDERERS.map((r) => {
             const Icon = RENDERER_ICONS[r];
             const active = view.renderer === r;
@@ -298,6 +301,22 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
                 {c.label}
               </button>
             ))}
+          </div>
+        </Section>
+      )}
+
+      {view.renderer === 'calendar' && dates.length > 1 && (
+        <Section title="Dates montrées">
+          <div role="group" aria-label="Dates montrées" className="flex flex-wrap gap-1.5">
+            {dates.map((d) => {
+              const on = view.config.dates?.includes(d.key) ?? true;
+              const next = dates.map((x) => x.key).filter((k) => (k === d.key ? !on : (view.config.dates?.includes(k) ?? true)));
+              return (
+                <button key={d.key} type="button" aria-pressed={on} onClick={() => save({ config: { ...view.config, dates: next.length === dates.length ? undefined : next } })} className={`rounded-full px-3 py-1.5 text-[13px] ring-1 ring-inset transition-colors ${on ? 'ui-active ring-transparent' : 'text-ink-muted ring-line hover:text-ink'}`}>
+                  {d.label}
+                </button>
+              );
+            })}
           </div>
         </Section>
       )}

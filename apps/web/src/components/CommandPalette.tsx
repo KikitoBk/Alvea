@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool, Shapes, Workflow } from 'lucide-react';
+import { CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool, Shapes, Workflow } from 'lucide-react';
 import { useLayoutEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
@@ -31,7 +31,7 @@ function filter(value: string, search: string): number {
 }
 
 /** The built-in types that have no line of their own below. */
-const OTHERS: string[] = ['project', 'feature', 'bug', 'milestone', 'decision', 'note', 'collection', 'asset'];
+const OTHERS: string[] = ['event', 'project', 'feature', 'bug', 'milestone', 'decision', 'note', 'collection', 'asset'];
 
 /** Ctrl+K / ⌘K: go anywhere, find any object, run an action. */
 export function CommandPalette({
@@ -41,12 +41,14 @@ export function CommandPalette({
   onAddFiles,
   onAddLibrary,
   onCreateGddTemplate,
+  onCalendar,
 }: {
   spaces: Space[];
   types: TypeIndex;
   onCreate: (typeKey: string) => void;
   onAddFiles: () => void;
   onCreateGddTemplate: () => void;
+  onCalendar: () => void;
   /** Adds the library's views to the open alvéole, when it has none. */
   onAddLibrary?: () => Promise<void>;
 }) {
@@ -153,6 +155,9 @@ export function CommandPalette({
           )}
           <Item value="comptes reliés relier steam myanimelist mal tmdb connecter médiathèque" onSelect={() => run(() => setAccountsOpen(true))}>
             <Gamepad2 size={14} className="text-ink-muted" /> Relier Steam, MyAnimeList ou TMDB
+          </Item>
+          <Item value="calendrier agenda dates planning ouvrir vue" onSelect={() => run(onCalendar)}>
+            <CalendarDays size={14} className="text-ink-muted" /> Ouvrir le calendrier
           </Item>
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil

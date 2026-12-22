@@ -97,7 +97,7 @@ export function TableView({
                   const def = type?.properties.find((d) => d.key === c.key);
                   return (
                     <td key={c.key} className="px-2 py-0.5" onClick={(e) => def && e.stopPropagation()}>
-                      {def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} onAddChoice={def.owner && type ? (label) => void addChoice(db, o.id, type, c.key, label) : undefined} />}
+                      {def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} properties={o.properties} onPatch={(properties) => void patchObject(db, o.id, { properties }, type)} onAddChoice={def.owner && type ? (label) => void addChoice(db, o.id, type, c.key, label) : undefined} />}
                     </td>
                   );
                 })}

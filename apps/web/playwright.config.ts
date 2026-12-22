@@ -7,7 +7,9 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e',
-  timeout: 60_000,
+  timeout: 90_000,
+  // Two browsers with a database each, on a small machine: slow is not broken.
+  expect: { timeout: 15_000 },
   use: {
     baseURL: 'http://localhost:4173',
     ...devices['Desktop Chrome'],

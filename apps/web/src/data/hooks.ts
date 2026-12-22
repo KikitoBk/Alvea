@@ -45,10 +45,17 @@ export function indexTypes(rows: readonly ObjectType[]): TypeIndex {
   return scope(null);
 }
 
+/**
+ * What was last read of the types. A panel that just opened has not read them
+ * yet: without this, what one does in its first moment fails (« type introuvable »).
+ */
+let lastTypes: TypeIndex = indexTypes([]);
+
 /** Every type of every alvéole, as the Home sees them: `in` and `of` narrow it. */
 export function useObjectTypes(): TypeIndex {
   const { data } = useQuery('SELECT * FROM object_types ORDER BY name');
-  return useMemo(() => indexTypes(data.map(toObjectType)), [data]);
+  // There are always some once the app has started: none means « not read yet ».
+  return useMemo(() => (data.length > 0 ? (lastTypes = indexTypes(data.map(toObjectType))) : lastTypes), [data]);
 }
 
 export function useRelationTypes(): Map<Id, RelationType> {
@@ -127,6 +134,21 @@ export function useObjectIndex(): Map<Id, AlvObject> {
 export function useActivity(objectId: Id | null, limit = 12) {
   const { data } = useQuery('SELECT * FROM activity WHERE object_id = ? ORDER BY at DESC LIMIT ?', [objectId ?? '', limit]);
   return useMemo(() => data.map(toActivity), [data]);
+}
+
+export interface NoticeLine {
+  id: string;
+  objectId: Id;
+  kind: string;
+  title: string;
+  body: string;
+  at: string;
+  read: boolean;
+}
+/** What this device has told, newest first. */
+export function useNotices(limit = 40): NoticeLine[] {
+  const { data } = useQuery<{ id: string; object_id: string; kind: string; title: string; body: string; at: string; read_at: string | null }>('SELECT * FROM notices ORDER BY at DESC LIMIT ?', [limit]);
+  return useMemo(() => data.map((r) => ({ id: r.id, objectId: r.object_id, kind: r.kind, title: r.title, body: r.body, at: r.at, read: r.read_at !== null })), [data]);
 }
 
 export interface Member {

@@ -10,7 +10,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { cardChoices, findOption, groupBySelect, nextState, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
+import { cardChoices, formatWhen, mainDateKey, findOption, groupBySelect, nextState, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { CalendarDays, Plus } from 'lucide-react';
 import { githubToken } from '../data/github';
 import { useState } from 'react';
@@ -204,7 +204,7 @@ function Card({
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
   // Themes may set high-priority cards apart (Miel brut pours them in ink).
   const heavy = priority?.value === 'high';
-  const due = typeof object.properties.due === 'string' ? object.properties.due : null;
+  const due = object.properties[mainDateKey(type)] ?? null;
   const choices = cardChoices(object, type, ['status', 'priority', groupKey]);
 
   return (
@@ -232,7 +232,7 @@ function Card({
           ))}
           {due && (
             <span className="inline-flex items-center gap-1">
-              <CalendarDays size={12} /> {new Date(`${due}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+              <CalendarDays size={12} /> {formatWhen(due)}
             </span>
           )}
           {showSpace && <span className="text-ink-faint">{spaces.get(object.spaceId)?.name}</span>}

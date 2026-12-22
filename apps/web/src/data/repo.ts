@@ -34,7 +34,10 @@ import {
   type GitHubImportPlan,
   type GitHubChange,
   type RepoRef,
+  type Found,
   type KindChange,
+  type Notice,
+  releasePatch,
   type PropertyDef,
   type PropertyKind,
   changeKind,
@@ -947,6 +950,39 @@ export async function deleteType(db: PowerSyncDatabase, type: ObjectType, to: Ob
     }
     await tx.execute('DELETE FROM object_types WHERE id = ?', [type.id]);
   });
+}
+
+/** Copies what the catalogues announce (decision 0031). Nobody did anything: no history, and no "modified" date. */
+export async function applyReleases(db: PowerSyncDatabase, found: ReadonlyMap<Id, Found>, now: Date): Promise<void> {
+  if (found.size === 0) return;
+  await db.writeTransaction(async (tx) => {
+    for (const [id, answer] of found) {
+      const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ? AND deleted_at IS NULL', [id]);
+      if (!row) continue;
+      const { properties } = toObject(row);
+      const patch = releasePatch(properties, answer, now);
+      if (!patch) continue;
+      const next = Object.fromEntries(Object.entries({ ...properties, ...patch }).filter(([, v]) => v !== null));
+      await tx.execute('UPDATE objects SET properties = ? WHERE id = ?', [JSON.stringify(next), id]);
+    }
+  });
+}
+
+/** Writes down what is to be told, and returns what this device had not told yet. Of several tabs, one gets it. */
+export async function addNotices(db: PowerSyncDatabase, notices: readonly Notice[]): Promise<Notice[]> {
+  if (notices.length === 0) return [];
+  return db.writeTransaction(async (tx) => {
+    const fresh: Notice[] = [];
+    for (const n of notices) {
+      if (await tx.getOptional('SELECT id FROM notices WHERE id = ?', [n.id])) continue;
+      await tx.execute('INSERT INTO notices (id, object_id, kind, title, body, at, read_at) VALUES (?, ?, ?, ?, ?, ?, NULL)', [n.id, n.objectId, n.kind, n.title, n.body, n.at.toISOString()]);
+      fresh.push(n);
+    }
+    return fresh;
+  });
+}
+export async function readNotices(db: PowerSyncDatabase): Promise<void> {
+  await db.execute('UPDATE notices SET read_at = ? WHERE read_at IS NULL', [nowIso()]);
 }
 
 /** Notes where a file's bytes went. The file itself did not change: no history. */

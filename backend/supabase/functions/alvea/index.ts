@@ -73,6 +73,11 @@ async function igdb(id: string, secret: string, body: string, get: Fetch): Promi
 async function steam(ask: Ask, key: string | undefined, get: Fetch): Promise<Response> {
   const q = ask.query ?? {};
   if (ask.path === 'search') return pass(await get(`https://store.steampowered.com/api/storesearch/?${params({ term: String(q.term ?? '').slice(0, 100), l: 'french', cc: 'FR' })}`));
+  if (ask.path === 'release') {
+    const appid = Number(q.appid);
+    if (!Number.isInteger(appid) || appid <= 0) return no('Jeu inconnu', 400);
+    return pass(await get(`https://store.steampowered.com/api/appdetails?${params({ appids: appid, filters: 'release_date', l: 'english' })}`));
+  }
   if (!key) return no('Steam n’est pas activé', 501);
   const api = (path: string, values: Record<string, unknown>) => get(`https://api.steampowered.com/${path}/?${params({ ...values, key, format: 'json' })}`);
   if (ask.path === 'resolve') return pass(await api('ISteamUser/ResolveVanityURL/v1', { vanityurl: String(q.vanity ?? '') }));

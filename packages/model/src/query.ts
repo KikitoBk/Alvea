@@ -1,5 +1,6 @@
 import { QUIET_TYPE_KEYS } from './base-types';
 import { coercePropertyValue, isEmptyValue } from './properties';
+import { daysOf, parseWhen } from './when';
 import type {
   AlvObject,
   Filter,
@@ -28,8 +29,17 @@ function compare(a: PropertyValue, b: PropertyValue): number {
   return String(a).localeCompare(String(b), 'fr', { sensitivity: 'base', numeric: true });
 }
 
+/** A date with a time or an end, looked at by the day the filter asks about. */
+function onDay(value: PropertyValue, { op, value: day }: Filter): PropertyValue {
+  if (typeof value !== 'string' || typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || value.length <= 10) return value;
+  const when = parseWhen(value);
+  if (!when) return value;
+  const { first, last } = daysOf(when);
+  return (op === 'eq' || op === 'neq') && first <= day && day <= last ? day : first;
+}
+
 export function matchesFilter(object: AlvObject, filter: Filter): boolean {
-  const value = fieldValue(object, filter.field);
+  const value = onDay(fieldValue(object, filter.field), filter);
   switch (filter.op) {
     case 'isEmpty':
       return isEmptyValue(value);

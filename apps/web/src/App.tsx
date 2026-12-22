@@ -24,6 +24,9 @@ import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
 import { addLibraryViews, createObject, createRelation, createView } from './data/repo';
+import { useNoticeKeeper, useOpenFromNotice } from './data/notices';
+import { useReleaseKeeper } from './data/releases';
+import { NoticeBell, NoticeToast } from './components/Notices';
 import { useSharedAddress } from './shared';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
@@ -37,6 +40,7 @@ const CanvasView = lazy(() => import('./views/canvas/CanvasView').then((m) => ({
 const KanbanView = lazy(() => import('./views/KanbanView').then((m) => ({ default: m.KanbanView })));
 const ListView = lazy(() => import('./views/ListView').then((m) => ({ default: m.ListView })));
 const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })));
+const CalendarView = lazy(() => import('./views/CalendarView').then((m) => ({ default: m.CalendarView })));
 const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
 const AddMedia = lazy(() => import('./components/AddMedia'));
 const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
@@ -142,6 +146,10 @@ function Workspace() {
   useFileSender(db);
   useDesignKeeper(db);
   useTemplateKeeper(db);
+  const everything = useObjects(null);
+  useNoticeKeeper(db, everything, allTypes);
+  useReleaseKeeper(db, everything);
+  useOpenFromNotice();
   const openDesign = useUi((s) => s.openDesign);
   const newGddTemplate = useNewGddTemplate(types);
   useMediaAccountSync();
@@ -203,6 +211,11 @@ function Workspace() {
     const id = target && (await newGddTemplate(target.id));
     if (id) openPage(id);
   };
+  /** The calendar of where one is: the one there is, or a new one. */
+  const onCalendar = async () => {
+    const known = views.find((v) => v.renderer === 'calendar');
+    openView(currentSpaceId, known?.id ?? (await createView(db, currentSpaceId, { name: space ? 'Calendrier' : 'Calendrier global', renderer: 'calendar', query: {}, config: {} })));
+  };
   const onAddFiles = () =>
     pickFiles((files) => {
       if (target) void addFiles(files, { spaceId: target.id }).then((ids) => ids.length === 1 && select(ids[0]!));
@@ -253,6 +266,8 @@ function Workspace() {
               <GraphView key={view.id} {...viewProps} />
             ) : view.renderer === 'list' ? (
               <ListView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
+            ) : view.renderer === 'calendar' ? (
+              <CalendarView key={view.id} {...viewProps} onCreate={(props, typeKey) => void create(props, typeKey)} />
             ) : view.renderer === 'gallery' ? (
               <GalleryView key={view.id} {...viewProps} onCreate={() => void create()} />
             ) : view.renderer === 'dashboard' ? (
@@ -290,6 +305,7 @@ function Workspace() {
           {objects.length} objet{objects.length > 1 ? 's' : ''}
         </span>
         <SyncBadge />
+        <NoticeBell objects={everything} types={allTypes} />
         <CreateMenu
           types={allTypes.in(target?.id ?? null)}
           spaces={spaces}
@@ -300,6 +316,7 @@ function Workspace() {
           onCreate={(key) => void make(key)}
           onFiles={onAddFiles}
           onGddTemplate={() => void onGddTemplate()}
+          onCalendar={() => void onCalendar()}
           onView={async () => {
             openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: {} }));
             setSettingsOpen(true);
@@ -313,6 +330,7 @@ function Workspace() {
         types={types}
         onCreate={(key) => void make(key)}
         onCreateGddTemplate={() => void onGddTemplate()}
+        onCalendar={() => void onCalendar()}
         onAddLibrary={onAddLibrary}
         onAddFiles={onAddFiles}
       />
@@ -326,6 +344,7 @@ function Workspace() {
       <FileDrop spaceId={target?.id ?? null} />
       <InstallDialog />
       <PwaToasts />
+      <NoticeToast />
       <SpaceDialog />
       <TemplateDialog types={types} defaultSpaceId={target?.id ?? null} />
       <Suspense fallback={null}>

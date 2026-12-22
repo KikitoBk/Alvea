@@ -4,6 +4,7 @@
  */
 import type { AlvObject, ObjectType, PropertyValues } from './types';
 import { coercePropertyValue } from './properties';
+import { REMINDERS_KEY, remindersOf } from './reminders';
 
 export function splitNote(text: string): { title: string; body: string | null } {
   const [first = '', ...rest] = text.replace(/\r\n?/g, '\n').trim().split('\n');
@@ -34,6 +35,15 @@ export function convertObject(object: AlvObject, to: ObjectType, keepAll = false
     const value = coercePropertyValue(def, object.properties[def.key]);
     if (value !== null) properties[def.key] = value;
   }
+  // The date of one is the due date of the other, and its reminders follow.
+  const [from, into] = to.properties.some((d) => d.key === 'date') ? ['due', 'date'] : ['date', 'due'];
+  const moved = object.properties[from] ?? null;
+  if (moved !== null && !to.properties.some((d) => d.key === from) && to.properties.some((d) => d.key === into) && !properties[into]) {
+    properties[into] = moved;
+    delete properties[from];
+  }
+  const reminders = remindersOf(object.properties).map((r) => `${r.field === from && properties[into] === moved ? into : r.field}@${r.minutes}`);
+  if (reminders.length > 0) properties[REMINDERS_KEY] = [...new Set(reminders)];
   const { body } = object.properties;
   const moves = typeof body === 'string' && body && !to.properties.some((d) => d.key === 'body');
   if (moves && object.content == null) delete properties.body;

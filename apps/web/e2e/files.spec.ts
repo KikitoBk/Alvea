@@ -224,6 +224,8 @@ test('an EPUB is read here, and opens again where it was left', async ({ page })
 });
 
 test('files are kept in a GitHub repository, and come from one', async ({ page }) => {
+  // Without a graphics card, drawing a model freezes the page for a while.
+  test.setTimeout(180_000);
   const stored = new Map<string, Buffer>();
   const messages: string[] = [];
   const repo = { full_name: 'kilian/alvea-fichiers', name: 'alvea-fichiers', private: true, default_branch: 'main', html_url: 'https://github.com/kilian/alvea-fichiers', pushed_at: '2026-12-21T10:00:00Z' };
@@ -253,7 +255,7 @@ test('files are kept in a GitHub repository, and come from one', async ({ page }
 
   const cube = cubeStl();
   await pick(page, [{ name: 'Pièce n°1.stl', mimeType: '', buffer: cube }], () => palette(page, 'ajouter fichiers', /Ajouter des fichiers/));
-  await expect(page.getByTestId('file-preview')).toContainText('Rangé dans kilian/alvea-fichiers', { timeout: 20_000 });
+  await expect(page.getByTestId('file-preview')).toContainText('Rangé dans kilian/alvea-fichiers', { timeout: 45_000 });
   const path = [...stored.keys()].find((k) => k.endsWith('.stl'))!;
   expect(path).toMatch(/^fichiers\/Piece-n-1-[0-9a-f]{8}\.stl$/);
   expect(stored.get(path)!.equals(cube)).toBe(true);
@@ -264,7 +266,7 @@ test('files are kept in a GitHub repository, and come from one', async ({ page }
   await palette(page, 'alvea-fichiers', /alvea-fichiers/);
   await page.getByRole('button', { name: 'Parcourir ses modèles 3D et fichiers' }).click();
   await page.getByRole('button', { name: 'Ajouter pieces/roue.stl' }).click();
-  await expect(page.getByTestId('context-panel').getByLabel('Titre')).toHaveValue(/roue/);
+  await expect(page.getByTestId('context-panel').getByLabel('Titre')).toHaveValue(/roue/, { timeout: 45_000 });
   await expect(page.getByTestId('file-preview')).toContainText('Rangé dans');
   await expect(page.getByTestId('file-preview').locator('canvas')).toBeVisible();
 });

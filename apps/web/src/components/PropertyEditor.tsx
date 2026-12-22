@@ -1,7 +1,8 @@
-import { findOption, formatPropertyValue, type PropertyDef, type PropertyValue } from '@alvea/model';
+import { findOption, formatPropertyValue, type CalendarItem, type PropertyValues, type PropertyDef, type PropertyValue } from '@alvea/model';
 import { Check, Plus, Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from './ui';
+import { WhenField } from './WhenField';
 
 /**
  * One editor per property kind, shared by every view (table cell, context
@@ -12,12 +13,19 @@ export function PropertyEditor({
   value,
   onChange,
   onAddChoice,
+  properties,
+  onPatch,
+  item,
 }: {
   def: PropertyDef;
   value: PropertyValue | undefined;
   onChange: (value: PropertyValue) => void;
   /** For a property of one's own: makes a choice that is not there yet, and gives it to the object. */
   onAddChoice?: (label: string) => void;
+  /** For a date: the others of the object, reminders among them, and how to write several at once. */
+  properties?: PropertyValues;
+  onPatch?: (patch: PropertyValues) => void;
+  item?: CalendarItem;
 }) {
   if (def.source) return <SourcedValue def={def} value={value ?? null} />;
   switch (def.kind) {
@@ -36,17 +44,7 @@ export function PropertyEditor({
         />
       );
     case 'date':
-      return (
-        <input
-          type="date"
-          aria-label={def.label}
-          // An empty date shows nothing until hovered or focused, instead of "mm/dd/yyyy" on every row.
-          data-empty={typeof value !== 'string' || value === ''}
-          className="h-7 w-full min-w-0 rounded-lg bg-transparent px-1.5 text-ink-muted transition-colors hover:bg-ink/[0.06] focus:bg-ink/[0.08] focus:outline-none data-[empty=true]:text-transparent data-[empty=true]:hover:text-ink-faint data-[empty=true]:focus:text-ink-muted"
-          value={typeof value === 'string' ? value : ''}
-          onChange={(e) => onChange(e.target.value || null)}
-        />
-      );
+      return <WhenField def={def} value={value} properties={onPatch && properties} item={item} onChange={(patch) => (onPatch ? onPatch(patch) : onChange(patch[def.key] ?? null))} />;
     case 'multiSelect':
       // Free tags are typed; choices are picked.
       if (def.options?.length || (def.owner && def.key !== 'tags')) return <SelectMenu def={def} value={Array.isArray(value) ? value : []} onChange={onChange} onAddChoice={onAddChoice} />;
@@ -321,7 +319,7 @@ function SourcedValue({ def, value }: { def: PropertyDef; value: PropertyValue }
       </a>
     );
   }
-  const text = def.kind === 'date' && typeof value === 'string' && value.length > 10 ? new Date(value).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : formatPropertyValue(def, value);
+  const text = formatPropertyValue(def, value);
   return (
     <span title={title} className="block truncate px-1.5 text-ink-muted tabular-nums">
       {def.key === 'number' && text ? `#${text}` : text}

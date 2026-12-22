@@ -37,6 +37,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Notifications (decision 0030).
+        importScripts: ['notices-sw.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,webmanifest}'],
         // The encrypted SQLite builds are never used.
         // Penpot (88 MB) has a service worker of its own, that keeps it once opened.

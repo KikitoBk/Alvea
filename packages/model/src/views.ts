@@ -4,6 +4,7 @@
  */
 import { isEmptyValue } from './properties';
 import { fieldValue } from './query';
+import { addDays, lastDay } from './when';
 import type { AlvObject, FilterOperator, ObjectType, PropertyDef, PropertyKind, SelectOption, ViewRenderer } from './types';
 
 export const RENDERER_LABELS: Record<ViewRenderer, string> = {
@@ -14,6 +15,7 @@ export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   graph: 'Graphe',
   dashboard: 'Tableau de bord',
   gallery: 'Galerie',
+  calendar: 'Calendrier',
 };
 
 /** A field a view can filter or sort on: the title, or a property of its types. */
@@ -135,10 +137,7 @@ export function summarize(
     return def?.options?.find((opt) => opt.value === value);
   };
   const isDone = (o: AlvObject) => optionOf(o, 'status')?.tone === 'success';
-  const dueOf = (o: AlvObject) => {
-    const v = fieldValue(o, 'due');
-    return typeof v === 'string' && v ? v.slice(0, 10) : null;
-  };
+  const dueOf = (o: AlvObject) => lastDay(fieldValue(o, 'due'));
   const soon = addDays(today, soonDays);
 
   const open = objects.filter((o) => !isDone(o));
@@ -168,10 +167,4 @@ export function summarize(
   const recent = [...objects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8);
 
   return { total: objects.length, done: objects.length - open.length, overdue, upcoming, byType, byGroup, recent };
-}
-
-function addDays(day: string, days: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }

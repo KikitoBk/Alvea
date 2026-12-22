@@ -1,0 +1,232 @@
+import {
+  dayOf,
+  DAY_REMINDERS,
+  daysOf,
+  fitReminders,
+  formatWhen,
+  momentOf,
+  parseWhen,
+  reminderLabel,
+  remindersOf,
+  spanOf,
+  TIMED_REMINDERS,
+  toIcs,
+  withReminders,
+  writeWhen,
+  type CalendarItem,
+  type PropertyDef,
+  type PropertyValue,
+  type PropertyValues,
+} from '@alvea/model';
+import { BellRing, Bell, CalendarPlus, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { allowNotifications, useNotifier } from '../data/notices';
+import { Popover } from './Menu';
+
+const FIELD = 'h-10 min-w-0 rounded-xl bg-field px-3 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
+const pad = (n: number) => String(n).padStart(2, '0');
+const timeOf = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const at = (day: string, time: string) => new Date(`${day}T${time}`);
+
+/**
+ * A date (decision 0029): a day, a time, from when to when, and the reminders
+ * before it. Everything applies as it is changed.
+ */
+export function WhenField({ def, value, properties, onChange, item }: { def: PropertyDef; value: PropertyValue | undefined; properties?: PropertyValues; onChange(patch: PropertyValues): void; item?: CalendarItem }) {
+  const when = parseWhen(value);
+  const reminders = properties ? remindersOf(properties).filter((r) => r.field === def.key).map((r) => r.minutes) : [];
+  return (
+    <Popover
+      label={def.label}
+      width={318}
+      buttonClass="flex h-7 w-full items-center gap-1.5 rounded-lg px-1.5 text-left whitespace-nowrap transition-colors hover:bg-ink/[0.06]"
+      button={
+        when ? (
+          <>
+            <span className="tabular-nums">{formatWhen(value)}</span>
+            {reminders.length > 0 && <Bell size={12} className="shrink-0 text-amber" aria-label="avec rappel" />}
+          </>
+        ) : (
+          <span className="text-ink-faint">—</span>
+        )
+      }
+    >
+      {(close) => <WhenEditor def={def} value={typeof value === 'string' ? value : null} reminders={properties ? reminders : null} properties={properties ?? {}} onChange={onChange} close={close} item={item} />}
+    </Popover>
+  );
+}
+
+/** A day, typed or picked: written once it is a whole one, not at each digit of the year. */
+function DayInput({ value, onChange, ...rest }: { value: string; onChange(day: string): void } & Omit<React.ComponentProps<'input'>, 'value' | 'onChange'>) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+  return (
+    <input
+      type="date"
+      {...rest}
+      value={draft}
+      onChange={(e) => {
+        const day = e.target.value;
+        setDraft(day);
+        if (day >= '1000-01-01') onChange(day);
+      }}
+      onBlur={() => setDraft(value)}
+    />
+  );
+}
+
+/** What was just chosen, ahead of its way through the database and back. */
+function useAhead(value: string | null): [string | null, (next: string) => void] {
+  const [shown, setShown] = useState(value);
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    if (sent.current !== null && sent.current !== value) return; // an earlier one, on its way
+    sent.current = null;
+    setShown(value);
+  }, [value]);
+  return [
+    shown,
+    (next) => {
+      if (next === value) return;
+      sent.current = next;
+      setShown(next);
+    },
+  ];
+}
+
+function WhenEditor({ def, value: saved, reminders, properties, onChange, close, item }: { def: PropertyDef; value: string | null; reminders: number[] | null; properties: PropertyValues; onChange(patch: PropertyValues): void; close(): void; item?: CalendarItem }) {
+  const [value, setAhead] = useAhead(saved);
+  const when = parseWhen(value);
+  const permission = useNotifier((s) => s.permission);
+  const span = when && spanOf(when);
+  const days = when && daysOf(when);
+  const allDay = when?.allDay ?? true;
+  const start = days?.first ?? '';
+  // A moment that ends at midnight ends that day, not the one before.
+  const end = when?.end ? (allDay ? when.end : dayOf(span!.end)) : null;
+  const from = span && !allDay ? timeOf(span.start) : '09:00';
+  const to = span && !allDay && when?.end ? timeOf(span.end) : null;
+
+  const write = (next: { start: string; end: string | null; allDay: boolean; from: string; to: string | null }) => {
+    if (!next.start) return;
+    let text: string;
+    if (next.allDay) text = writeWhen({ allDay: true, start: next.start, end: next.end });
+    else {
+      const a = at(next.start, next.from);
+      let b = next.end || next.to ? at(next.end ?? next.start, next.to ?? next.from) : null;
+      // An hour, rather than an end before the start.
+      if (b && b <= a) b = new Date(a.getTime() + 3_600_000);
+      text = writeWhen({ allDay: false, start: momentOf(a), end: b && momentOf(b) });
+    }
+    const patch: PropertyValues = { [def.key]: text };
+    if (reminders?.length && next.allDay !== allDay) patch.reminders = withReminders(properties, def.key, fitReminders(reminders, next.allDay));
+    setAhead(text);
+    onChange(patch);
+  };
+  const now = { start: start || dayOf(new Date()), end, allDay, from, to };
+  const setReminders = (minutes: number[]) => onChange({ reminders: withReminders(properties, def.key, minutes) });
+  const offers = (allDay ? DAY_REMINDERS : TIMED_REMINDERS).filter((m) => !reminders?.includes(m));
+
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <DayInput aria-label="Début" autoFocus className={FIELD} value={start} onChange={(day) => write({ ...now, start: day, end: end && day > end ? null : end })} />
+        {!allDay && <input type="time" aria-label="Heure de début" className={`${FIELD} w-[104px]`} value={from} onChange={(e) => e.target.value && write({ ...now, from: e.target.value })} />}
+        {end && (
+          <>
+            <DayInput aria-label="Fin" className={FIELD} min={start} value={end} onChange={(day) => day >= start && write({ ...now, end: day })} />
+            {!allDay && <input type="time" aria-label="Heure de fin" className={`${FIELD} w-[104px]`} value={to ?? from} onChange={(e) => e.target.value && write({ ...now, to: e.target.value })} />}
+          </>
+        )}
+      </div>
+      <div className="flex gap-5">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" className="size-4 accent-amber" checked={!allDay} onChange={(e) => write({ ...now, allDay: !e.target.checked, to: end ? '10:00' : null })} /> Heure
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4 accent-amber"
+            checked={end !== null}
+            onChange={(e) => {
+              if (!e.target.checked) return write({ ...now, end: null, to: null });
+              const next = new Date(allDay ? at(now.start, '00:00') : at(now.start, from));
+              if (allDay) next.setDate(next.getDate() + 1);
+              else next.setHours(next.getHours() + 1);
+              write({ ...now, end: dayOf(next), to: allDay ? null : timeOf(next) });
+            }}
+          />
+          Fin
+        </label>
+      </div>
+
+      {reminders && when && (
+        <div className="border-t border-line pt-3" role="group" aria-label="Rappels">
+          <p className="mb-1.5 text-[13px] font-semibold text-ink-muted">Rappels</p>
+          {reminders.length > 0 && (
+            <ul className="mb-2 flex flex-col gap-1">
+              {reminders.map((m) => (
+                <li key={m} className="flex items-center gap-2 rounded-lg bg-well py-1 pr-1 pl-2.5">
+                  <Bell size={13} className="shrink-0 text-amber" />
+                  <span className="flex-1">{reminderLabel(m, allDay)}</span>
+                  <button type="button" aria-label={`Retirer : ${reminderLabel(m, allDay)}`} onClick={() => setReminders(reminders.filter((x) => x !== m))} className="grid size-7 place-items-center rounded-lg text-ink-faint hover:bg-ink/[0.07] hover:text-danger">
+                    <X size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <select aria-label="Ajouter un rappel" className={`${FIELD} w-full`} value="" onChange={(e) => e.target.value && setReminders([...reminders, Number(e.target.value)])}>
+            <option value="">Ajouter un rappel…</option>
+            {offers.map((m) => (
+              <option key={m} value={m}>
+                {reminderLabel(m, allDay)}
+              </option>
+            ))}
+          </select>
+          {reminders.length > 0 && permission === 'default' && (
+            <button type="button" onClick={() => void allowNotifications()} className="btn-amber mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-xl font-semibold">
+              <BellRing size={15} /> Autoriser les notifications
+            </button>
+          )}
+          {reminders.length > 0 && <p className="mt-2 text-[12.5px] leading-snug text-ink-faint">Il sonne quand Alvéa est ouverte, même en arrière-plan. Pour être prévenu l’app fermée, mets la date dans l’agenda de ton téléphone.</p>}
+        </div>
+      )}
+
+      {when && (
+        <div className="-mx-1 flex items-center justify-between border-t border-line pt-2.5 text-[13px]">
+          {item ? (
+            <button type="button" onClick={() => void saveCalendar([item], item.object.title)} className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
+              <CalendarPlus size={14} /> Agenda du téléphone
+            </button>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onChange({ [def.key]: null, ...(reminders?.length ? { reminders: withReminders(properties, def.key, []) } : {}) });
+              close();
+            }}
+            className="h-8 rounded-lg px-2 text-ink-muted hover:bg-danger/10 hover:text-danger"
+          >
+            Effacer
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A file any calendar opens, with its reminders: a phone hands it to its own. */
+export async function saveCalendar(items: readonly CalendarItem[], title: string): Promise<void> {
+  const name = `${title.trim().replace(/[\\/:*?"<>|]+/g, '-').slice(0, 60) || 'calendrier'}.ics`;
+  const url = URL.createObjectURL(new Blob([toIcs(items, new Date())], { type: 'text/calendar;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

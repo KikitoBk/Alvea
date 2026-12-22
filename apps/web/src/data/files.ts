@@ -76,7 +76,8 @@ export async function addFiles(
       const id = await createObject(db, { spaceId, type, title: made.title, properties: { ...made.properties, ...(stored ? { stored: formatPlace(stored) } : {}), ...extra } });
       if (attachTo) await createRelation(db, id, attachTo, 'relation.belongs_to');
       ids.push(id);
-      void addThumb(file, file.name, hash).then(() => sendFiles(db));
+      // The picture goes along when it is ready soon; a slow one never holds the file back.
+      void Promise.race([addThumb(file, file.name, hash), new Promise((r) => setTimeout(r, 8000))]).then(() => sendFiles(db));
     } catch (e) {
       const full = e instanceof DOMException && e.name === 'QuotaExceededError';
       // A folder dropped as a file cannot be read.

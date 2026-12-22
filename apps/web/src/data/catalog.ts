@@ -8,6 +8,7 @@ import {
   fromTmdb,
   fromTvMaze,
   fromWikidata,
+  gameFromWikidata,
   knownPages,
   watchOffers,
   youtubeId,
@@ -26,7 +27,7 @@ import { relay, services } from './relay';
 type Json = Record<string, unknown>;
 const arr = (v: unknown): Json[] => (Array.isArray(v) ? (v as Json[]) : []);
 
-async function get(url: string, signal?: AbortSignal): Promise<Json> {
+export async function get(url: string, signal?: AbortSignal): Promise<Json> {
   // These free services drop a request now and then: asked once more.
   let res = await fetch(url, { signal }).catch((e: unknown) => {
     if (signal?.aborted) throw e;
@@ -48,7 +49,14 @@ export async function searchCatalog(kind: MediaKind, term: string, signal: Abort
       const on = await services();
       if (on.igdb) return arr(await relay({ service: 'igdb', query: { term } })).map(fromIgdb);
       if (on.steam_search) return arr((await relay<Json>({ service: 'steam', path: 'search', query: { term } })).items).map(fromSteamStore);
-      return arr((await get(`https://www.cheapshark.com/api/1.0/games?title=${q}&limit=20`, signal)).list).map(fromCheapShark);
+      // CheapShark knows what is on sale; Wikidata, what is not out yet.
+      const [sold, known] = await Promise.all([
+        get(`https://www.cheapshark.com/api/1.0/games?title=${q}&limit=20`, signal).then((r) => arr(r.list).map(fromCheapShark)),
+        find(`${term} haswbstatement:P31=Q7889`, 6, signal).then((ids) => entities(ids, signal)).then((all) => all.map(gameFromWikidata)).catch(() => []),
+      ]);
+      const thisYear = new Date().getFullYear();
+      const coming = known.filter((g) => (g.year === undefined || g.year >= thisYear) && !sold.some((s) => s.ref === g.ref));
+      return [...coming, ...sold];
     }
     case 'movie':
     case 'series': {
@@ -78,7 +86,7 @@ export async function sourceOf(kind: MediaKind): Promise<string> {
   return kind === 'book' ? 'Open Library' : 'AniList';
 }
 
-async function aniList(query: string, variables: Json, signal?: AbortSignal): Promise<Json> {
+export async function aniList(query: string, variables: Json, signal?: AbortSignal): Promise<Json> {
   const res = await fetch('https://graphql.anilist.co', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ query, variables }), signal });
   if (!res.ok) throw new Error(res.status === 429 ? 'Trop de recherches d’un coup : réessaie dans une minute.' : `AniList a répondu ${res.status}.`);
   return ((await res.json()) as { data?: Json }).data ?? {};
@@ -89,13 +97,13 @@ async function aniList(query: string, variables: Json, signal?: AbortSignal): Pr
 
 const WIKIDATA = 'https://www.wikidata.org/w/api.php?format=json&origin=*';
 
-async function entities(ids: string[], signal?: AbortSignal): Promise<Json[]> {
+export async function entities(ids: string[], signal?: AbortSignal): Promise<Json[]> {
   if (ids.length === 0) return [];
   const all = ((await get(`${WIKIDATA}&action=wbgetentities&props=labels|claims&languages=fr|en&ids=${ids.join('|')}`, signal)).entities ?? {}) as Record<string, Json>;
   return ids.map((id) => all[id]).filter((e): e is Json => e !== undefined);
 }
 
-async function find(search: string, limit: number, signal?: AbortSignal): Promise<string[]> {
+export async function find(search: string, limit: number, signal?: AbortSignal): Promise<string[]> {
   const found = await get(`${WIKIDATA}&action=query&list=search&srlimit=${limit}&srsearch=${encodeURIComponent(search)}`, signal);
   return arr((found.query as Json | undefined)?.search).map((r) => String(r.title));
 }

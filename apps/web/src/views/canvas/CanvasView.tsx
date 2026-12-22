@@ -23,7 +23,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import { cardChoices, autoPlace,
+import { cardChoices, formatWhen, mainDateKey, autoPlace,
   buildGraph,
   findOption,
   type AlvObject,
@@ -93,11 +93,13 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   const { screenToFlowPosition, fitView, getNodes } = useReactFlow<CanvasNode, RelationEdge>();
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
+  /** This opening is the first one: the cards are being laid out. */
+  const laidOut = useRef(false);
   /** True once every card has a saved position and the view has been fitted. */
   const [ready, setReady] = useState(false);
   const hasLayouts = layouts !== null && layouts.size > 0;
   useEffect(() => {
-    if (!hasLayouts && rows.length > 0) return;
+    if ((!hasLayouts && rows.length > 0) || laidOut.current) return;
     const t = setTimeout(() => setReady(true), 700); // after the fit animation
     return () => clearTimeout(t);
   }, [hasLayouts, rows.length]);
@@ -107,7 +109,6 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
 
   // First opening of an empty canvas: lay cards out by their relations, once,
   // and save it, so the canvas starts readable and then belongs to the user.
-  const laidOut = useRef(false);
   useEffect(() => {
     if (laidOut.current || !layouts || layouts.size > 0 || rows.length === 0) return;
     laidOut.current = true;
@@ -120,8 +121,16 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       db,
       view.id,
       [...initial].map(([objectId, layout]) => ({ objectId, layout })),
-    ).then(() => setTimeout(() => void fitView({ padding: stagePadding(), duration: 500, maxZoom: 1 }), 50));
-  }, [layouts, rows, graph.edges, db, view.id, fitView]);
+    );
+  }, [layouts, rows, graph.edges, db, view.id]);
+  // Framed once the cards are where they were put, however long that takes.
+  const framed = useRef(false);
+  useEffect(() => {
+    if (!laidOut.current || framed.current || !hasLayouts || nodes.length === 0) return;
+    if (!nodes.every((n) => n.position.x === positions.get(n.id)?.x && n.position.y === positions.get(n.id)?.y)) return;
+    framed.current = true;
+    void fitView({ padding: stagePadding(), duration: 500, maxZoom: 1 }).then(() => setReady(true));
+  }, [nodes, positions, hasLayouts, fitView]);
 
   // Read by callbacks that outlive a render.
   const saved = useRef(positions);
@@ -447,7 +456,7 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
   const status = statusDef ? findOption(statusDef, object.properties.status ?? null) : undefined;
   const priorityDef = type?.properties.find((p) => p.key === 'priority');
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
-  const due = typeof object.properties.due === 'string' ? object.properties.due : null;
+  const due = object.properties[mainDateKey(type)] ?? null;
   const choices = cardChoices(object, type, ['status', 'priority']);
   const color = typeColor(type);
   const heavy = priority?.value === 'high';
@@ -495,7 +504,7 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
             {due && (
               <span className="inline-flex items-center gap-1">
                 <CalendarDays size={12} />
-                {new Date(`${due}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
+                {formatWhen(due)}
               </span>
             )}
           </div>

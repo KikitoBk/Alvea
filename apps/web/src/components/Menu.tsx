@@ -95,6 +95,103 @@ export function Menu({
   );
 }
 
+/**
+ * A small panel under its button, for what is more than a list: a date, the
+ * notifications. Above it when there is no room below.
+ */
+export function Popover({
+  label,
+  buttonLabel,
+  buttonTitle,
+  buttonClass,
+  button,
+  width,
+  align = 'left',
+  onOpen,
+  children,
+}: {
+  label: string;
+  buttonLabel?: string;
+  buttonTitle?: string;
+  buttonClass: string;
+  button: ReactNode;
+  width: number;
+  align?: 'left' | 'right';
+  onOpen?: () => void;
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<React.CSSProperties | null>(null);
+  const close = useCallback(() => setOpen(false), []);
+
+  useLayoutEffect(() => {
+    if (!open) return setPlace(null);
+    const put = () => {
+      const r = trigger.current!.getBoundingClientRect();
+      const w = Math.min(width, window.innerWidth - 24);
+      const left = Math.max(12, Math.min(align === 'right' ? r.right - w : r.left, window.innerWidth - w - 12));
+      const below = window.innerHeight - r.bottom;
+      setPlace(below > 400 || below > r.top ? { left, width: w, top: r.bottom + 8, maxHeight: below - 20 } : { left, width: w, bottom: window.innerHeight - r.top + 8, maxHeight: r.top - 20 });
+    };
+    put();
+    window.addEventListener('resize', put);
+    return () => window.removeEventListener('resize', put);
+  }, [open, align, width]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!panel.current?.contains(t) && !trigger.current?.contains(t)) setOpen(false);
+    };
+    // First, and alone: what is behind has its own Escape.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      e.preventDefault();
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        aria-label={buttonLabel ?? label}
+        title={buttonTitle}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
+        className={buttonClass}
+      >
+        {button}
+      </button>
+      {open &&
+        place &&
+        createPortal(
+          <div ref={panel} role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} className="glass-strong animate-pop fixed z-[60] overflow-y-auto overscroll-contain rounded-[22px]" style={place}>
+            {children(close)}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 export function MenuGroup({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
   return (
     <div role="group" aria-label={title} className={`break-inside-avoid pb-2 ${className}`}>

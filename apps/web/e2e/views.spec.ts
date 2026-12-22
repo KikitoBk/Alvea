@@ -4,12 +4,14 @@ test('a view is configured in place: display, types, grouping, filters', async (
   await page.goto('/');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: 'Tâches', exact: true })).toBeVisible();
 
   // A new view, made a list of features, grouped by priority.
   await page.getByRole('button', { name: 'Régler la vue' }).click();
   await page.getByRole('button', { name: 'Nouvelle vue' }).click();
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   const name = settings.getByLabel('Nom de la vue');
+  await expect(name).toHaveValue('Nouvelle vue');
   await name.fill('Fonctionnalités');
   await name.press('Enter');
   await settings.getByRole('radio', { name: 'Liste' }).click();

@@ -122,6 +122,7 @@
   --color-type-note: #ffcf70;
   --color-type-video: #ff8a8a;
   --color-type-link: #8fd8c8;
+  --color-type-event: #ffd27a;
   --color-type-diagram: #b9e08c;
   --type-miel: #ffc65c;
   --type-corail: #ff8a70;
@@ -569,6 +570,35 @@ html[data-lens] .liquid.liquid-dense {
 .kanban-stroke {
   display: none;
 }
+/* What is on a calendar: its type's colour, thin for an hour, full for a day. */
+.calendar-chip {
+  color: var(--color-ink);
+  transition: background 120ms;
+}
+.calendar-chip.is-solid {
+  background: color-mix(in srgb, var(--chip) 24%, var(--chip-ground));
+  box-shadow: inset 3px 0 0 var(--chip);
+}
+.calendar-chip:hover {
+  background: color-mix(in srgb, var(--chip) 38%, var(--chip-ground));
+}
+.calendar-chip.is-selected {
+  box-shadow: inset 0 0 0 1.5px var(--chip);
+}
+.calendar-chip.is-done {
+  opacity: 0.55;
+}
+.calendar-chip.is-done span {
+  text-decoration: line-through;
+}
+.calendar-chip.is-floating {
+  background: color-mix(in srgb, var(--chip) 45%, var(--menu-bg));
+  box-shadow: inset 3px 0 0 var(--chip), var(--menu-shadow);
+}
+/* One line per hour. */
+.calendar-hours {
+  background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--color-line) 0);
+}
 .is-drop {
   background: rgb(255 181 71 / 0.08);
   box-shadow: inset 0 0 0 1.5px rgb(255 181 71 / 0.45);
@@ -609,6 +639,8 @@ html[data-lens] .liquid.liquid-dense {
 
 /* Pages (BlockNote): menus in the app's glass, mentions as chips. */
 :root {
+  --chip-ground: rgb(32 22 13 / 0.85);
+  --badge-ink: #1d0f06;
   --menu-bg: rgb(36 25 16 / 0.97);
   --menu-hover: rgb(255 226 186 / 0.08);
   --menu-shadow: 0 20px 50px -18px rgb(0 0 0 / 0.7);
@@ -840,6 +872,7 @@ html[data-theme="miel"] {
   --color-type-note: #7a5200;
   --color-type-video: #a32020;
   --color-type-link: #0e6353;
+  --color-type-event: #a33f00;
   --color-type-diagram: #3d5f12;
   --type-miel: #7d4300;
   --type-corail: #a32c14;
@@ -1121,6 +1154,7 @@ html[data-theme="miel"] .alv-slat.is-selected > td {
 /* Ink: what matters most (the open object, urgent cards, the selected row).
    `.on-ink` flips the tokens for its subtree, so components inside need no variant. */
 html[data-theme="miel"] .on-ink {
+  --chip-ground: rgb(45 25 9 / 0.85);
   --menu-bg: rgb(45 25 9 / 0.98);
   --menu-hover: rgb(255 226 186 / 0.08);
   --color-ink: #fff1d6;
@@ -1164,6 +1198,7 @@ html[data-theme="miel"] .on-ink {
   --color-type-note: #ffcf70;
   --color-type-video: #ff8a8a;
   --color-type-link: #8fd8c8;
+  --color-type-event: #ffd27a;
   --color-type-diagram: #b9e08c;
   --type-miel: #ffc65c;
   --type-corail: #ff8a70;
@@ -1206,6 +1241,8 @@ html[data-theme="miel"] .on-ink input[type="date"]::-webkit-calendar-picker-indi
 }
 /* The selected graph node turns to ink. */
 html[data-theme="miel"] {
+  --chip-ground: rgb(255 247 230 / 0.85);
+  --badge-ink: #fff7e6;
   --menu-bg: rgb(255 246 230 / 0.97);
   --menu-hover: rgb(40 18 2 / 0.07);
   --menu-shadow: 0 24px 60px -20px rgb(110 40 0 / 0.5);

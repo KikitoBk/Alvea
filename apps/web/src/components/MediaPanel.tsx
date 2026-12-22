@@ -1,5 +1,5 @@
-import { fileOf, formatMinutes, MEDIA_KINDS, oneMore, youtubeId, type AlvObject, type ObjectType, type WatchOffer } from '@alvea/model';
-import { BookOpen, ExternalLink, Gamepad2, ListVideo, Play, Plus, Search, Tv } from 'lucide-react';
+import { fileOf, followedKind, formatMinutes, formatWhen, MEDIA_KINDS, oneMore, youtubeId, type AlvObject, type ObjectType, type WatchOffer } from '@alvea/model';
+import { Bell, BellOff, BookOpen, ExternalLink, Gamepad2, ListVideo, Play, Plus, Search, Tv } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { whereToWatch, type Watch } from '../data/catalog';
 import { useDb, useObjectIndex, useObjectTypes, useRelationsOf } from '../data/hooks';
@@ -46,6 +46,7 @@ function Work({ object, type }: { object: AlvObject; type: ObjectType }) {
           </p>
         )}
         {typeof p.achievements === 'string' && <p className="text-[13.5px] text-ink-muted">{p.achievements} succès</p>}
+        <ComingOut object={object} type={type} />
         {kind?.unit && (
           <div className="mt-auto flex w-full items-center gap-2">
             <span className="min-w-0 flex-1 text-[13.5px] text-ink-muted first-letter:uppercase">
@@ -62,6 +63,56 @@ function Work({ object, type }: { object: AlvObject; type: ObjectType }) {
         <Actions object={object} />
       </div>
     </section>
+  );
+}
+
+/** Who says when: some ask to be named, all deserve it. */
+const SAID_BY: Record<string, [name: string, url: string]> = {
+  anime: ['AniList', 'https://anilist.co'],
+  manga: ['MangaBaka et ses sources', 'https://mangabaka.org'],
+  series: ['TVmaze', 'https://www.tvmaze.com'],
+  movie: ['Wikidata ou TMDB', 'https://www.wikidata.org'],
+  game: ['Steam ou Wikidata', 'https://www.wikidata.org'],
+};
+
+/** What comes out next, or just did, and whether to hear about it (decision 0031). */
+function ComingOut({ object, type }: { object: AlvObject; type: ObjectType }) {
+  const db = useDb();
+  const p = object.properties;
+  const kind = followedKind(object);
+  if (!kind) return null;
+  const source = kind === 'series' && !String(p.ref).startsWith('tvmaze:') ? (['TMDB', 'https://www.themoviedb.org'] as const) : SAID_BY[kind]!;
+  const out = typeof p.released === 'string' ? `${String(p.released_label)}, ${formatWhen(p.released)}` : typeof p.chapters_out === 'number' ? `${p.chapters_out} chapitres sortis` : null;
+  const muted = p.release_mute === true;
+  return (
+    <div className="flex w-full items-start gap-2 text-[13.5px]" data-testid="coming-out">
+      <div className="min-w-0 flex-1">
+        {typeof p.release === 'string' && (
+          <p>
+            <strong className="font-semibold">{String(p.release_label ?? 'Prochaine sortie')}</strong> <span className="text-ink-muted">{formatWhen(p.release)}</span>
+          </p>
+        )}
+        {out && <p className="text-ink-faint">{out}</p>}
+        {(out || typeof p.release === 'string') && (
+          <p className="text-[12.5px] text-ink-faint">
+            d’après{' '}
+            <a href={source[1]} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-2 hover:text-ink">
+              {source[0]}
+            </a>
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        aria-pressed={!muted}
+        aria-label={muted ? 'Me prévenir des sorties' : 'Ne plus me prévenir des sorties'}
+        title={muted ? 'Me prévenir des sorties' : 'Tu seras prévenu des sorties. Clique pour ne plus l’être.'}
+        onClick={() => void patchObject(db, object.id, { properties: { release_mute: muted ? null : true } }, type)}
+        className={`grid size-8 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/[0.07] ${muted ? 'text-ink-faint' : 'text-amber'}`}
+      >
+        {muted ? <BellOff size={15} /> : <Bell size={15} />}
+      </button>
+    </div>
   );
 }
 

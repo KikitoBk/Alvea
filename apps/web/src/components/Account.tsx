@@ -52,7 +52,8 @@ export function SyncBadge() {
       aria-label={state.label}
       data-testid="sync-badge"
       data-mode={mode}
-      className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/[0.07] ${state.tone}`}
+      // On a phone, only when something is wrong: the bell takes its place, the account is in the menu.
+      className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/[0.07] ${mode === 'expired' || rejected ? '' : 'max-sm:hidden'} ${state.tone}`}
     >
       <Icon size={18} className={busy && mode === 'account' ? 'animate-spin [animation-duration:2s]' : ''} />
     </button>

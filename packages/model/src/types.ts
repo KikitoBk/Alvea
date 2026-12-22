@@ -72,7 +72,7 @@ export interface PropertyDef {
    * read-only in the app, rewritten by each import. Kept in properties so
    * views can filter, sort and group on it like on anything else.
    */
-  source?: 'github' | 'file' | 'steam';
+  source?: 'github' | 'file' | 'steam' | 'catalog';
   /** Text on several lines. */
   multiline?: boolean;
   /** How a number reads: "2,4 Mo", "12 h". */
@@ -81,6 +81,8 @@ export interface PropertyDef {
   suffix?: string;
   /** Kept for the app itself: never a column, a filter or a line in the panel. */
   hidden?: boolean;
+  /** The date every type has without asking for it (decision 0029): a column only for those who choose it. */
+  implied?: boolean;
   /** Removed from its type by someone. The objects keep their values, for when it comes back. */
   archived?: boolean;
   /** The `object_types` row it is written in, when an alvéole made it. Worked out by `typesIn`, never stored. */
@@ -158,7 +160,7 @@ export interface Relation {
 // Views — a projection of the data, never a copy
 // ---------------------------------------------------------------------------
 
-export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery';
+export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery' | 'calendar';
 
 export type FilterOperator =
   | 'eq'
@@ -192,6 +194,8 @@ export interface ViewQuery {
 }
 
 export interface ViewConfig {
+  /** Calendar: keys of the dates it shows. Missing = all of them. */
+  dates?: string[];
   /** Kanban: property used for columns. */
   groupBy?: string;
   /** Table: visible property keys, in order. Missing = all properties of the type. */

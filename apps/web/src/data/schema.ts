@@ -153,6 +153,12 @@ const github_outbox = new Table(
  */
 const github_cache = new Table({ body: column.text, at: column.text }, { localOnly: true });
 
+/**
+ * What this device has told its user (decision 0030): reminders that rang and
+ * things that came out. Local only: worked out again from the objects.
+ */
+const notices = new Table({ object_id: column.text, kind: column.text, title: column.text, body: column.text, at: column.text, read_at: column.text }, { localOnly: true, indexes: { at: ['at'] } });
+
 export const AppSchema = new Schema({
   spaces,
   space_members,
@@ -167,6 +173,7 @@ export const AppSchema = new Schema({
   space_invites,
   github_outbox,
   github_cache,
+  notices,
 });
 
 export type Database = (typeof AppSchema)['types'];
@@ -177,4 +184,5 @@ export type RelationTypeRow = Database['relation_types'];
 export type RelationRow = Database['relations'];
 export type ViewRow = Database['views'];
 export type ActivityRow = Database['activity'];
+export type NoticeRow = Database['notices'];
 export type OutboxRow = Database['github_outbox'];

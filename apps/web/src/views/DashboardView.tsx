@@ -1,4 +1,4 @@
-import { summarize, type AlvObject, type Count, type Space, type ViewDef } from '@alvea/model';
+import { formatWhen, summarize, type AlvObject, type Count, type Space, type ViewDef } from '@alvea/model';
 import { AlertTriangle } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { TypeIcon, typeColor } from '../components/ui';
@@ -74,10 +74,10 @@ export function DashboardView({ view, objects, types, spaces }: { view: ViewDef;
           </Card>
         )}
         <Card title="En retard">
-          <Objects items={s.overdue} types={types} spaces={spaces} empty="Rien en retard." date={(o) => formatDay(o.properties.due)} late />
+          <Objects items={s.overdue} types={types} spaces={spaces} empty="Rien en retard." date={(o) => formatWhen(o.properties.due)} late />
         </Card>
         <Card title="À rendre sous 14 jours">
-          <Objects items={s.upcoming} types={types} spaces={spaces} empty="Aucune échéance proche." date={(o) => formatDay(o.properties.due)} />
+          <Objects items={s.upcoming} types={types} spaces={spaces} empty="Aucune échéance proche." date={(o) => formatWhen(o.properties.due)} />
         </Card>
         <Card title="Modifiés récemment" wide>
           <Objects items={s.recent} types={types} spaces={spaces} empty="Rien pour l’instant." date={(o) => formatDay(o.updatedAt)} />

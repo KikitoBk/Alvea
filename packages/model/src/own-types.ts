@@ -6,7 +6,7 @@
  *   row is rewritten at each start and so cannot hold them.
  * Everything else sees ordinary types, put together here. Pure.
  */
-import { baseTypeId } from './base-types';
+import { baseTypeId, QUIET_TYPE_KEYS } from './base-types';
 import { coercePropertyValue } from './properties';
 import type { AlvObject, Id, ObjectType, OptionTone, PropertyDef, PropertyKind, PropertyValue, SelectOption } from './types';
 
@@ -25,6 +25,12 @@ export function parseIcon(value: string | null | undefined): { icon: string; col
 }
 
 /**
+ * Everything can have a date (decision 0029). A task already has its own; the
+ * other types get this one without it being written anywhere.
+ */
+const DATE: PropertyDef = { key: 'date', label: 'Date', kind: 'date', implied: true };
+
+/**
  * The types as an alvéole sees them: the built-in ones with what it adds, and
  * its own. `null` is the Home, which sees every alvéole's.
  */
@@ -37,7 +43,8 @@ export function typesIn(rows: readonly ObjectType[], spaceId: Id | null): Object
     .filter((t) => !t.extends && mine(t))
     .map((t) => {
       const added = extensions.get(t.id) ?? [];
-      if (added.length === 0 && t.spaceId === null) return t;
+      const dated = !QUIET_TYPE_KEYS.has(t.key) && t.key !== 'component' && !t.properties.some((d) => d.key === 'date' || (d.key === 'due' && t.spaceId === null));
+      if (added.length === 0 && t.spaceId === null) return dated ? { ...t, properties: [...t.properties, DATE] } : t;
       const properties: PropertyDef[] = [];
       const archived: PropertyDef[] = [];
       for (const source of [t, ...added])
@@ -52,7 +59,7 @@ export function typesIn(rows: readonly ObjectType[], spaceId: Id | null): Object
           // The Home, where two alvéoles added the same one with choices of their own.
           else if (properties[at]!.owner && def.kind === properties[at]!.kind) properties[at] = { ...properties[at]!, options: mergeOptions(properties[at]!.options, d.options) };
         }
-      return { ...t, properties, archived };
+      return { ...t, properties: dated ? [...properties, DATE] : properties, archived };
     });
 }
 
@@ -258,7 +265,7 @@ export function pluralOf(name: string): string {
 }
 
 /** Types an object can be turned into another of: things one describes oneself, not copies or drawings. */
-const CONVERTIBLE = new Set(['project', 'task', 'feature', 'bug', 'milestone', 'document', 'decision', 'note'].map(baseTypeId));
+const CONVERTIBLE = new Set(['project', 'task', 'event', 'feature', 'bug', 'milestone', 'document', 'decision', 'note'].map(baseTypeId));
 export const canChangeType = (type: ObjectType): boolean => (type.spaceId !== null && !type.extends) || CONVERTIBLE.has(type.id);
 
 /** The choices a card has room to show: those of the properties one added, except what it already says. */

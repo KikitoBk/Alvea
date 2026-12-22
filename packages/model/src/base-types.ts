@@ -109,6 +109,20 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     icon: 'flag',
     properties: [status(), due],
   }),
+  // A meeting, a trip, a party: what is first of all a date.
+  define({
+    key: 'event',
+    name: 'Événement',
+    pluralName: 'Événements',
+    icon: 'calendar',
+    properties: [
+      { key: 'date', label: 'Date', kind: 'date' },
+      { key: 'place', label: 'Lieu', kind: 'text' },
+      { key: 'people', label: 'Avec', kind: 'text' },
+      { key: 'url', label: 'Lien', kind: 'url' },
+      tags,
+    ],
+  }),
   define({
     key: 'document',
     name: 'Document',
@@ -315,6 +329,13 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
         { value: 'done', label: 'Terminé', tone: 'success' },
         { value: 'dropped', label: 'Abandonné', tone: 'danger' },
       ]),
+      { key: 'release', label: 'Prochaine sortie', kind: 'date', source: 'catalog' },
+      // What comes out then, the latest out, and whether to keep quiet about it (decision 0031).
+      { key: 'release_label', label: 'Ce qui sort', kind: 'text', source: 'catalog', hidden: true },
+      { key: 'released', label: 'Dernière sortie', kind: 'date', source: 'catalog', hidden: true },
+      { key: 'released_label', label: 'Ce qui est sorti', kind: 'text', source: 'catalog', hidden: true },
+      { key: 'chapters_out', label: 'Chapitres sortis', kind: 'number', source: 'catalog', hidden: true },
+      { key: 'release_mute', label: 'Sans notification', kind: 'checkbox', hidden: true },
       { key: 'rating', label: 'Note', kind: 'rating', max: 5 },
       { key: 'progress', label: 'Avancement', kind: 'number', min: 0 },
       { key: 'total', label: 'Sur', kind: 'number', min: 0 },

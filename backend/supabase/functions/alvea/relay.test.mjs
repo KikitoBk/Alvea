@@ -69,3 +69,10 @@ test('MyAnimeList: signs in and updates with the person’s token', async () => 
   const u = await ask({ service: 'mal', path: 'anime/1/my_list_status', method: 'PATCH', token: 'moi', body: { status: 'completed' } });
   assert.deepEqual([u.calls[0].method, u.calls[0].body, u.calls[0].headers.Authorization], ['PATCH', 'status=completed', 'Bearer moi']);
 });
+
+test('Steam: a release date needs no key, and only a game number', async () => {
+  const r = await ask({ service: 'steam', path: 'release', query: { appid: 1245620 } }, { keys: { SUPABASE_URL: 'https://sb' } });
+  assert.equal(r.status, 200);
+  assert.equal(new URL(r.calls[0].url).searchParams.get('appids'), '1245620');
+  assert.equal((await ask({ service: 'steam', path: 'release', query: { appid: '1,2' } })).status, 400);
+});

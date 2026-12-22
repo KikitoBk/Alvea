@@ -1,5 +1,5 @@
 import { MEDIA_KINDS, type Id, type ObjectType, type Space } from '@alvea/model';
-import { ChevronDown, Clapperboard, GitBranch, Hexagon as HexIcon, LayoutTemplate, Paperclip, Plus, Shapes, Table2 } from 'lucide-react';
+import { CalendarDays, ChevronDown, Clapperboard, GitBranch, Hexagon as HexIcon, LayoutTemplate, Paperclip, Plus, Shapes, Table2 } from 'lucide-react';
 import type { TypeIndex } from '../data/hooks';
 import { useUi, type AddKind } from '../state/ui';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -7,7 +7,7 @@ import { TypeIcon, typeColor } from './ui';
 
 /** What one makes oneself, by what it is for. The rest comes from a file, a catalogue or GitHub. */
 export const MAKE = {
-  work: ['task', 'project', 'feature', 'bug', 'milestone', 'decision'],
+  work: ['task', 'event', 'project', 'feature', 'bug', 'milestone', 'decision'],
   write: ['document', 'note', 'design', 'diagram', 'collection', 'asset'],
 } as const;
 
@@ -23,6 +23,7 @@ export function CreateMenu({
   onFiles,
   onGddTemplate,
   onView,
+  onCalendar,
 }: {
   /** The types of the alvéole things go to. */
   types: TypeIndex;
@@ -37,6 +38,7 @@ export function CreateMenu({
   onFiles(): void;
   onGddTemplate(): void;
   onView(): void;
+  onCalendar(): void;
 }) {
   const ui = useUi.getState();
   const own = types.list.filter((t) => t.spaceId !== null);
@@ -121,6 +123,9 @@ export function CreateMenu({
                 </MenuItem>
                 <MenuItem icon={<Table2 size={16} />} onClick={run(onView)}>
                   Vue
+                </MenuItem>
+                <MenuItem icon={<CalendarDays size={16} />} onClick={run(onCalendar)}>
+                  Calendrier
                 </MenuItem>
                 <MenuItem icon={<HexIcon size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'create' }))}>
                   Alvéole…

@@ -14,8 +14,8 @@ export function ListChips({ spaceId, chosen, onToggle }: { spaceId: Id; chosen: 
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
 
-  const make = async () => {
-    const title = name.trim();
+  const make = async (typed: string) => {
+    const title = typed.trim();
     const type = types.get('collection');
     setNaming(false);
     setName('');
@@ -42,7 +42,7 @@ export function ListChips({ spaceId, chosen, onToggle }: { spaceId: Id; chosen: 
           placeholder="Nom, puis Entrée"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          onBlur={() => void make()}
+          onBlur={(e) => void make(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();

@@ -1,4 +1,4 @@
-import { QUIET_TYPE_KEYS, canChangeType, formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
+import { QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
 import { ChevronDown, Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
@@ -169,7 +169,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
 
       {(type?.key !== 'component' || type.properties.some((def) => !def.hidden)) && <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
         {!type?.properties.some((def) => !def.hidden) && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
-        {type?.properties.filter((def) => !def.hidden && !(def.source === 'steam' && object.properties[def.key] == null)).map((def) => (
+        {type?.properties.filter((def) => !def.hidden && !((def.source === 'steam' || def.source === 'catalog') && object.properties[def.key] == null) && !(def.implied && type.properties.some((d) => d.key === 'due') && object.properties[def.key] == null)).map((def) => (
           <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
             <span className="truncate text-ink-faint" title={def.label}>
               {def.label}
@@ -178,6 +178,9 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
               def={def}
               value={object.properties[def.key]}
               onChange={(value) => patchObject(db, object.id, { properties: { [def.key]: value } }, type)}
+              properties={object.properties}
+              onPatch={(properties) => void patchObject(db, object.id, { properties }, type)}
+              item={def.kind === 'date' ? calendarItems([object], () => type, [def.key])[0] : undefined}
               onAddChoice={def.owner ? (label) => void addChoice(db, object.id, type, def.key, label) : undefined}
             />
           </div>
@@ -432,6 +435,7 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
       return `Commenté sur GitHub : « ${text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text} »`;
     }
     const key = field.replace(/^properties\./, '');
+    if (key === REMINDERS_KEY) return after ? 'Rappels modifiés' : 'Rappels retirés';
     const def = type?.properties.find((d) => d.key === key) ?? type?.archived?.find((d) => d.key === key);
     // The history of another type it was before.
     if (!def) return 'Propriété modifiée';

@@ -118,6 +118,7 @@ interface ViewSeed {
 const DEFAULT_VIEWS: ViewSeed[] = [
   { name: 'Tâches', renderer: 'table', query: { typeKeys: ['task'] } },
   { name: 'Tableau', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
+  { name: 'Calendrier', renderer: 'calendar', query: {} },
   { name: 'Canvas', renderer: 'canvas', query: {} },
   { name: 'Graphe', renderer: 'graph', query: {} },
   { name: 'Liste', renderer: 'list', query: {}, config: { groupBy: 'status' } },
@@ -130,6 +131,7 @@ const HOME_VIEWS: ViewSeed[] = [
   { name: 'Graphe global', renderer: 'graph', query: {} },
   { name: 'Toutes les tâches', renderer: 'table', query: { typeKeys: ['task'], sort: [{ field: 'status', direction: 'asc' }] } },
   { name: 'Tableau global', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
+  { name: 'Calendrier global', renderer: 'calendar', query: {} },
   { name: 'Canvas global', renderer: 'canvas', query: {} },
   { name: 'Bilan global', renderer: 'dashboard', query: {}, config: { groupBy: 'status' } },
 ];
@@ -144,6 +146,7 @@ const LIBRARY_VIEWS: ViewSeed[] = [
   { name: 'Livres', renderer: 'gallery', query: media(['book']), config: { groupBy: 'status' } },
   { name: 'Vidéos', renderer: 'gallery', query: { typeKeys: ['video'], sort: [{ field: 'createdAt', direction: 'desc' }] }, config: { groupBy: 'status' } },
   { name: 'Liens', renderer: 'list', query: { typeKeys: ['link'], sort: [{ field: 'important', direction: 'desc' }, { field: 'title', direction: 'asc' }] }, config: { columns: ['important', 'site', 'tags'] } },
+  { name: 'Sorties', renderer: 'calendar', query: { typeKeys: ['media_item'] }, config: { dates: ['release'] } },
   { name: 'Listes', renderer: 'gallery', query: { typeKeys: ['collection'], sort: [{ field: 'title', direction: 'asc' }] } },
 ];
 

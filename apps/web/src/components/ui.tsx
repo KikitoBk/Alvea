@@ -1,4 +1,4 @@
-import { Book, Bookmark, Box, Bug, Calendar, Camera, Car, Castle, CircleDot, Clapperboard, Clock, Code, Coins, Component, Cpu, Crown, Database, Dices, DoorOpen, Dumbbell, File, FileText, Flag, Flame, FlaskConical, FolderKanban, Gamepad2, Gem, Ghost, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Hammer, Heart, House, Image, KeyRound, Layers, Leaf, Library, Lightbulb, Link, Mail, Map as MapIcon, MapPin, MessageCircle, Mic, Moon, Mountain, Music, Orbit, Package, PawPrint, PenTool, Plane, Play, Puzzle, Rocket, Satellite, Scale, Shield, ShoppingCart, Skull, Sparkles, SquareCheck, Star, StickyNote, Swords, Tag, Target, Trees, Trophy, User, UserRound, Users, Utensils, Wallet, WandSparkles, Workflow, Wrench, Zap, type LucideIcon } from 'lucide-react';
+import { Book, Bookmark, Box, Bug, CalendarDays, Camera, Car, Castle, CircleDot, Clapperboard, Clock, Code, Coins, Component, Cpu, Crown, Database, Dices, DoorOpen, Dumbbell, File, FileText, Flag, Flame, FlaskConical, FolderKanban, Gamepad2, Gem, Ghost, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Hammer, Heart, House, Image, KeyRound, Layers, Leaf, Library, Lightbulb, Link, Mail, Map as MapIcon, MapPin, MessageCircle, Mic, Moon, Mountain, Music, Orbit, Package, PawPrint, PenTool, Plane, Play, Puzzle, Rocket, Satellite, Scale, Shield, ShoppingCart, Skull, Sparkles, SquareCheck, Star, StickyNote, Swords, Tag, Target, Trees, Trophy, User, UserRound, Users, Utensils, Wallet, WandSparkles, Workflow, Wrench, Zap, type LucideIcon } from 'lucide-react';
 import type { OptionTone } from '@alvea/model';
 import { useId, type ReactNode } from 'react';
 
@@ -42,7 +42,7 @@ const OWN_ICONS: Record<string, LucideIcon> = {
   book: Book,
   bookmark: Bookmark,
   lightbulb: Lightbulb,
-  calendar: Calendar,
+  calendar: CalendarDays,
   clock: Clock,
   cart: ShoppingCart,
   wallet: Wallet,

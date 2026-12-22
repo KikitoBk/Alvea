@@ -193,6 +193,21 @@ export function fromWikidata(entity: Json): CatalogItem {
   });
 }
 
+/** Games not on sale yet, which the shops do not list. */
+export function gameFromWikidata(entity: Json): CatalogItem {
+  const labels = (entity.labels ?? {}) as Record<string, Json>;
+  const steamId = Number(claims(entity, 'P1733')[0]) || undefined;
+  return clean({
+    ref: steamId ? `steam:${steamId}` : `wikidata:${String(entity.id)}`,
+    kind: 'game' as const,
+    title: text(labels.fr?.value) ?? text(labels.en?.value) ?? String(entity.id),
+    year: claims(entity, 'P577').map(yearOf).filter((y) => y !== undefined).sort()[0],
+    cover: steamId ? steamCover(steamId) : undefined,
+    url: steamId ? `https://store.steampowered.com/app/${steamId}` : `https://www.wikidata.org/wiki/${String(entity.id)}`,
+    steamId,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Where to watch
 

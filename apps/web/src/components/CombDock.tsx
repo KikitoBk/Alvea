@@ -1,7 +1,8 @@
 import type { Space } from '@alvea/model';
 import { House, Plus, Search } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useUi } from '../state/ui';
+import { useNarrow } from './narrow';
 
 /** Cell geometry: pointy-top hexagon, circumradius R. */
 const R = 31;
@@ -12,20 +13,8 @@ const STEP = 1.5 * R + 3; // vertical distance between rows, with a hairline gap
  * Navigation as an actual piece of comb: cells zig-zag down the left edge,
  * each one a hexagon of liquid glass. The open alvéole is filled with molten amber.
  */
-/** Narrow screens: the comb lies along the bottom edge instead of the left one. */
-function useNarrow() {
-  const query = '(max-width: 767px)';
-  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const m = window.matchMedia(query);
-    const on = () => setNarrow(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
-  return narrow;
-}
-
 export function CombDock({ spaces }: { spaces: Space[] }) {
+  // Narrow screens: the comb lies along the bottom edge instead of the left one.
   const narrow = useNarrow();
   const spaceId = useUi((s) => s.spaceId);
   const goToSpace = useUi((s) => s.goToSpace);

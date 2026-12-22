@@ -182,7 +182,8 @@ function NewType({ spaceId, count }: { spaceId: Id; count: number }) {
     setBusy(true);
     const id = await createType(db, spaceId, { ...look, pluralName }, COMMON_PROPERTIES.filter((d) => starts.includes(d.key)));
     if (withView) openView(spaceId, await createView(db, spaceId, { name: pluralName, renderer: 'table', query: { typeKeys: [`own.${id}`] }, config: {} }));
-    set({ spaceId, typeId: id, add: true });
+    // Closed in the meantime: it stays closed.
+    if (useUi.getState().typeDialog) set({ spaceId, typeId: id, add: true });
   };
 
   return (

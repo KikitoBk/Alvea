@@ -1,3 +1,4 @@
+import { formatWhen, parseWhen, writeWhen } from './when';
 import type { PropertyDef, PropertyValue, SelectOption } from './types';
 
 /**
@@ -29,9 +30,8 @@ export function coercePropertyValue(def: PropertyDef, raw: unknown): PropertyVal
       return null;
 
     case 'date': {
-      // Keep calendar dates as YYYY-MM-DD: no time zone surprises.
-      const s = String(raw);
-      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+      const when = parseWhen(String(raw));
+      return when && writeWhen(when);
     }
 
     case 'select': {
@@ -90,6 +90,8 @@ export function formatPropertyValue(def: PropertyDef, value: PropertyValue | und
       return (Array.isArray(value) ? value : [String(value)])
         .map((v) => def.options?.find((o) => o.value === v)?.label ?? v)
         .join(', ');
+    case 'date':
+      return formatWhen(value);
     case 'checkbox':
       return value ? 'Oui' : 'Non';
     case 'rating':
