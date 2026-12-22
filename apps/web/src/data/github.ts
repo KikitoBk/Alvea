@@ -35,9 +35,9 @@ import {
   type RepoRef,
 } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { toObject, toOutboxEntry, type OutboxEntry } from './rows';
+import { toObject, toObjectType, toOutboxEntry, type OutboxEntry } from './rows';
 import { applyGitHubImport, completeGitHubChange, createObject, failGitHubChange, setGitHubFields } from './repo';
-import type { ObjectRow, OutboxRow } from './schema';
+import type { ObjectRow, ObjectTypeRow, OutboxRow } from './schema';
 
 /**
  * GitHub adapter: reads a repository's issues and pull requests from GitHub's
@@ -438,8 +438,10 @@ export async function linkRepository(
   db: PowerSyncDatabase,
   spaceId: Id,
   input: string,
-  types: ReadonlyMap<string, ObjectType>,
+  known: ReadonlyMap<string, ObjectType>,
 ): Promise<{ repositoryId: Id } & ImportResult> {
+  // A click right after the dialog opened: its types may not be read yet.
+  const types = known.size > 0 ? known : new Map((await db.getAll<ObjectTypeRow & { id: string }>('SELECT * FROM object_types')).map((r) => [r.key ?? '', toObjectType(r)]));
   const ref = parseRepo(input);
   if (!ref) throw new Error('Indique le dépôt sous la forme « propriétaire/nom », ou colle son adresse GitHub.');
   const info = await fetchRepo(ref);

@@ -45,7 +45,7 @@ export function FileStorage({ spaceId }: { spaceId: Id }) {
         <select
           aria-label="Où ranger les fichiers"
           value={chosen?.id ?? ''}
-          disabled={busy || types.size === 0}
+          disabled={busy}
           onChange={(e) => (e.target.value === 'new' ? void make() : void setFileRepository(db, spaceId, e.target.value || null))}
           className="h-9 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-line ring-inset"
         >
