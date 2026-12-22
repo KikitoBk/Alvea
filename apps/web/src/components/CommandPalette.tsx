@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool } from 'lucide-react';
+import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useLayoutEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
@@ -40,6 +40,7 @@ export function CommandPalette({
   onAddFiles,
   onAddLibrary,
   onCreateDesign,
+  onCreateGddTemplate,
 }: {
   spaces: Space[];
   types: TypeIndex;
@@ -47,6 +48,7 @@ export function CommandPalette({
   onCreateDocument: () => void;
   onAddFiles: () => void;
   onCreateDesign: () => void;
+  onCreateGddTemplate: () => void;
   /** Adds the library's views to the open alvéole, when it has none. */
   onAddLibrary?: () => Promise<void>;
 }) {
@@ -62,6 +64,7 @@ export function CommandPalette({
   const openInstall = usePwa((s) => s.setInstallDialog);
   const openAccount = useAccount((s) => s.setDialogOpen);
   const setSpaceDialog = useUi((s) => s.setSpaceDialog);
+  const setTemplateDialog = useUi((s) => s.setTemplateDialog);
   const setAddDialog = useUi((s) => s.setAddDialog);
   const setAccountsOpen = useUi((s) => s.setAccountsOpen);
   const currentSpace = useUi((s) => s.spaceId);
@@ -115,6 +118,12 @@ export function CommandPalette({
           </Item>
           <Item value="action nouveau document page créer écrire" onSelect={() => run(onCreateDocument)}>
             <FileText size={14} className="text-ink-muted" /> Nouveau document
+          </Item>
+          <Item value="action nouveau document depuis un modèle template gdd game design document projet" onSelect={() => run(() => setTemplateDialog({}))}>
+            <LayoutTemplate size={14} className="text-ink-muted" /> Nouveau document depuis un modèle…
+          </Item>
+          <Item value="action créer un modèle de gdd template game design document" onSelect={() => run(onCreateGddTemplate)}>
+            <LayoutTemplate size={14} className="text-ink-muted" /> Créer un modèle de GDD
           </Item>
           <Item value="action nouveau design créer dessiner maquette interface penpot" onSelect={() => run(onCreateDesign)}>
             <PenTool size={14} className="text-ink-muted" /> Nouveau design

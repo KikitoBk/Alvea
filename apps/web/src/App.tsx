@@ -16,6 +16,8 @@ import { LiquidLens } from './components/LiquidLens';
 import { Hexagon } from './components/ui';
 import { openDatabase } from './data/db';
 import { useDesignKeeper } from './data/designs';
+import { useTemplateKeeper } from './data/templates';
+import { TemplateDialog, useNewGddTemplate } from './components/Templates';
 import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
@@ -135,7 +137,9 @@ function Workspace() {
   useShareMyGitHub();
   useFileSender(db);
   useDesignKeeper(db);
+  useTemplateKeeper(db);
   const openDesign = useUi((s) => s.openDesign);
+  const newGddTemplate = useNewGddTemplate(types);
   useMediaAccountSync();
   useSharedAddress();
   const addDialog = useUi((s) => s.addDialog);
@@ -283,6 +287,10 @@ function Workspace() {
           if (id) openPage(id);
         }}
         onCreateDesign={() => void create({}, 'design')}
+        onCreateGddTemplate={async () => {
+          const id = target && (await newGddTemplate(target.id));
+          if (id) openPage(id);
+        }}
         onAddLibrary={
           space && !views.some((v) => v.renderer === 'gallery')
             ? async () => {
@@ -307,6 +315,7 @@ function Workspace() {
       <InstallDialog />
       <PwaToasts />
       <SpaceDialog />
+      <TemplateDialog types={types} defaultSpaceId={target?.id ?? null} />
       <Suspense fallback={null}>
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
         {(accountsOpen || accountsReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}

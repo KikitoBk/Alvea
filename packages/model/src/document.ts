@@ -4,6 +4,8 @@
  * the objects a page mentions, and a short plain-text excerpt.
  */
 
+import { pageBlocks } from './templates';
+
 /** Inline node the editor writes for an @mention. */
 export const MENTION = 'mention';
 
@@ -72,7 +74,7 @@ export function pageExcerpt(content: unknown, titleOf: (id: string) => string | 
       visitBlocks(block.children);
     }
   };
-  visitBlocks(content);
+  visitBlocks(pageBlocks(content));
   const text = parts.join('').replace(/\s+/g, ' ').trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
@@ -143,6 +145,6 @@ export function pageMarkdown(content: unknown, titleOf: (id: string) => string |
       blocks(block.children, `${indent}  `);
     }
   };
-  blocks(content, '');
+  blocks(pageBlocks(content), '');
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }

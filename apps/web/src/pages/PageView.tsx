@@ -1,8 +1,9 @@
-import { baseRelationTypeId, type Id } from '@alvea/model';
+import { baseRelationTypeId, pageBlocks, pageContent, templateLink, type Id } from '@alvea/model';
 import { ArrowLeft } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
+import { InheritedMarks, TemplateBar } from '../components/Templates';
 import { TypeIcon } from '../components/ui';
 import { useDb, useObject, useObjectIndex, useObjectTypes, useRelationsOf, useSpaces } from '../data/hooks';
 import { createObject, patchObject, savePage } from '../data/repo';
@@ -33,28 +34,54 @@ export function PageView({ id }: { id: Id }) {
   // Saving: the latest blocks wait a moment, and are flushed when the page closes.
   const pending = useRef<unknown>(undefined);
   const timer = useRef<number | undefined>(undefined);
-  const flush = useCallback(() => {
+  /** The template it followed when the editor read it: what is written goes with that. */
+  const link = useRef(templateLink(object?.content));
+  /** The content the editor holds, as saved, and older ones still coming back from the database. */
+  const held = useRef<{ now: string; before: Set<string> } | null>(null);
+  const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
     if (pending.current === undefined) return;
     const blocks = pending.current;
     pending.current = undefined;
-    void savePage(db, id, blocks);
+    if (held.current) held.current = { now: JSON.stringify(pageContent(blocks, link.current)), before: held.current.before.add(held.current.now) };
+    await savePage(db, id, blocks, link.current);
   }, [db, id]);
   useEffect(() => {
-    window.addEventListener('pagehide', flush);
+    const save = () => void flush();
+    window.addEventListener('pagehide', save);
     return () => {
-      window.removeEventListener('pagehide', flush);
-      flush();
+      window.removeEventListener('pagehide', save);
+      save();
     };
   }, [flush]);
   const onChange = useCallback(
     (blocks: unknown) => {
       pending.current = blocks;
       window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(flush, SAVE_DELAY_MS);
+      timer.current = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
     },
     [flush],
   );
+
+  // A page that follows a template can change under the editor: it is read again,
+  // unless something is being written, which is saved first and brought up to date after.
+  const [version, setVersion] = useState(0);
+  const content = useMemo(() => (object ? JSON.stringify(object.content ?? null) : null), [object]);
+  useEffect(() => {
+    if (content === null) return;
+    if (!held.current) {
+      held.current = { now: content, before: new Set() };
+      link.current = templateLink(JSON.parse(content));
+      return;
+    }
+    if (content === held.current.now) return held.current.before.clear();
+    if (held.current.before.has(content) || pending.current !== undefined) return;
+    const next = templateLink(JSON.parse(content));
+    if (!next && !link.current) return;
+    held.current = { now: content, before: new Set() };
+    link.current = next;
+    setVersion((v) => v + 1);
+  }, [content]);
 
   const spaceName = useMemo(() => new Map(spaces.map((s) => [s.id, s.name])), [spaces]);
   const targets: MentionTarget[] = useMemo(
@@ -120,6 +147,9 @@ export function PageView({ id }: { id: Id }) {
         onSave={(title) => void patchObject(db, object.id, { title }, type)}
       />
 
+      <TemplateBar object={object} types={types} settle={flush} />
+      <InheritedMarks object={object} />
+
       <FilePreview object={object} large />
       {type?.key === 'design' && <DesignPreview object={object} large />}
       {type?.key === 'collection' && (
@@ -130,7 +160,7 @@ export function PageView({ id }: { id: Id }) {
 
       <MentionContext.Provider value={mentionContext}>
         <Suspense fallback={<p className="px-[54px] py-4 text-ink-faint">Ouverture de l'éditeur…</p>}>
-          <PageEditor key={object.id} initialContent={object.content} targets={targets} onChange={onChange} onCreateTarget={createTarget} />
+          <PageEditor key={`${object.id}/${version}`} initialContent={pageBlocks(object.content)} targets={targets} onChange={onChange} onCreateTarget={createTarget} />
         </Suspense>
       </MentionContext.Provider>
 

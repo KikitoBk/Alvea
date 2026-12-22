@@ -115,7 +115,8 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     pluralName: 'Documents',
     icon: 'file-text',
     renderer: 'document',
-    properties: [tags],
+    // `template`: other documents can follow this one (decision 0025).
+    properties: [tags, { key: 'template', label: 'Modèle', kind: 'checkbox', hidden: true }],
   }),
   define({
     key: 'decision',
@@ -395,6 +396,8 @@ export const BASE_RELATION_TYPES: readonly RelationType[] = [
   { key: 'linked_to', label: 'lié à', inverseLabel: 'lié à' },
   // An object sent to GitHub as an issue: the issue carries the work from there.
   { key: 'tracked_in', label: 'suivi dans', inverseLabel: 'suit' },
+  // A page that follows a template: goes with the link kept in its content, not made by hand.
+  { key: 'follows', label: 'suit le modèle', inverseLabel: 'modèle de' },
   // Kept in step with the @mentions of a page: written by the editor, not by hand.
   { key: 'mentions', label: 'mentionne', inverseLabel: 'mentionné dans' },
 ].map((r) => ({ id: baseRelationTypeId(r.key), ...r }));

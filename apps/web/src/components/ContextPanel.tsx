@@ -1,6 +1,6 @@
 import { QUIET_TYPE_KEYS, formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
 import { Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
@@ -9,6 +9,7 @@ import { AttachedFiles, FilePreview } from './Files';
 import { DesignPreview, ElementPreview } from './Designs';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
+import { NewFromTemplate } from './Templates';
 import { Hexagon, SectionTitle, TypeIcon } from './ui';
 
 const MediaPanel = lazy(() => import('./MediaPanel'));
@@ -124,6 +125,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
       <GitHubPanel object={object} types={types} />
       <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
       <PageSection object={object} />
+      {type?.key === 'project' && <NewFromTemplate projectId={object.id} />}
       <AttachedFiles key={`files-${object.id}`} object={object} />
       {!beside && <RelationsSection object={object} types={types} />}
       <ActivitySection objectId={object.id} type={type} />
@@ -134,6 +136,8 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
 function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | undefined }) {
   const db = useDb();
   const [draft, setDraft] = useState(object.title);
+  // Renamed elsewhere (its page, another device): an old draft must not win on the way out.
+  useEffect(() => setDraft(object.title), [object.title]);
   return (
     <textarea
       aria-label="Titre"
@@ -241,7 +245,7 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
       ))}
       {adding ? (
         <RelationPicker
-          relationTypes={[...relationTypes.values()]}
+          relationTypes={[...relationTypes.values()].filter((r) => r.key !== 'follows')}
           candidates={[...index.values()].filter((o) => o.id !== object.id)}
           types={types}
           onPick={(typeId, toId) => {
@@ -347,6 +351,7 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
     if (field === 'title') return 'Titre modifié';
     if (field === 'content') return type?.key === 'design' ? 'Dessin modifié' : 'Page modifiée';
     if (field === 'file') return 'Fichier remplacé';
+    if (field === 'template') return 'Mis à jour depuis son modèle';
     if (field === 'type') return `Devient ${(type?.name ?? 'autre chose').toLocaleLowerCase('fr')}`;
     if (field === 'github.invited') return `${String(after)} invité(e) sur GitHub`;
     if (field === 'github.removed') return `${String(before)} retiré(e) du dépôt GitHub`;

@@ -138,7 +138,7 @@ function Selected({ design, selection, element, drawing, types }: { design: AlvO
       )}
       {doing === 'link' && (
         <RelationPicker
-          relationTypes={[...relationTypes.values()]}
+          relationTypes={[...relationTypes.values()].filter((r) => r.key !== 'follows')}
           candidates={[...index.values()].filter((o) => o.id !== element?.id && o.id !== design.id)}
           types={types}
           onPick={(relation, object) => void relate({ object, relation })}

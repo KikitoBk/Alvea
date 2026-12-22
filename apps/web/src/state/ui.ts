@@ -20,6 +20,8 @@ interface UiState {
   addDialog: AddRequest | null;
   /** Steam, MyAnimeList and TMDB. */
   accountsOpen: boolean;
+  /** Making a document from a template. */
+  templateDialog: TemplateRequest | null;
   /** The design open in Penpot, to edit or to present. */
   design: DesignRequest | null;
   /** The book open in the reader (its file's id). */
@@ -36,9 +38,15 @@ interface UiState {
   setSpaceDialog(dialog: SpaceDialog | null): void;
   setAddDialog(request: AddRequest | null): void;
   setAccountsOpen(open: boolean): void;
+  setTemplateDialog(request: TemplateRequest | null): void;
   read(fileId: Id | null): void;
   openDesign(design: DesignRequest | null): void;
   setTheme(theme: Theme): void;
+}
+
+export interface TemplateRequest {
+  templateId?: Id;
+  projectId?: Id;
 }
 
 export interface DesignRequest {
@@ -106,6 +114,7 @@ export const useUi = create<UiState>((set) => ({
   spaceDialog: null,
   addDialog: null,
   accountsOpen: false,
+  templateDialog: null,
   design: null,
   readingId: null,
   theme: loadTheme(),
@@ -120,6 +129,7 @@ export const useUi = create<UiState>((set) => ({
   setSpaceDialog: (spaceDialog) => set({ spaceDialog }),
   setAddDialog: (addDialog) => set({ addDialog }),
   setAccountsOpen: (accountsOpen) => set({ accountsOpen }),
+  setTemplateDialog: (templateDialog) => set({ templateDialog }),
   read: (readingId) => set({ readingId }),
   openDesign: (design) => set({ design }),
   setTheme: (theme) => {

@@ -123,7 +123,10 @@ export default function PageEditor({ initialContent, targets, onChange, onCreate
     [editor],
   );
 
-  useEffect(() => editor.focus(), [editor]);
+  // Ready to write, unless one is already writing elsewhere: the title, while this was loading.
+  useEffect(() => {
+    if (!document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')) editor.focus();
+  }, [editor]);
 
   return (
     <BlockNoteView

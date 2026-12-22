@@ -10,6 +10,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - base SQLite locale (PowerSync) : tout fonctionne hors ligne et persiste ;
 - appli installable (téléphone, tablette, ordinateur) qui s'ouvre sans réseau ; Ctrl+K → « Installer l'app » ;
 - pages : un éditeur par blocs pour chaque objet ; « @ » cite un objet et crée la relation, visible dans le graphe ;
+- **modèles** : un document (un GDD, par exemple) peut servir de modèle à d'autres ; changer le modèle change tous ceux qui le suivent, sauf ce qu'ils ont réécrit ;
 - vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
 - alvéoles : création, réglages, membres ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
 - **notes libres** sur le canvas : double-cliquer pour écrire, cinq couleurs, taille au choix, « En faire une tâche » ;

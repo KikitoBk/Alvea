@@ -6,15 +6,24 @@ import {
   diffMentions,
   elementObjectId,
   extractMentions,
+  followingPage,
+  followsInCircle,
   formatAnchor,
   mediaObjectId,
   newId,
+  pageBlocks,
+  pageContent,
   spaceGlyph,
+  startFollowing,
+  templateLink,
   writeAgreed,
   type AccountPlan,
   type Anchor,
   type ActivityAction,
   type TrackState,
+  type FollowingPage,
+  type PageBlock,
+  type TemplateLink,
   type Id,
   type ObjectPatch,
   type ObjectType,
@@ -188,6 +197,8 @@ export async function deleteRelation(db: PowerSyncDatabase, relationId: Id): Pro
     );
     if (!row) return;
     await tx.execute('DELETE FROM relations WHERE id = ?', [relationId]);
+    // The link to a template lives in the page too: they go together.
+    if (row.type_id === FOLLOWS) await stopFollowingIn(tx, row.from_id, at);
     await logActivity(tx, row.from_id, 'unrelate', { [`relation.${row.type_id}`]: [row.to_id, null] }, at);
   });
 }
@@ -253,47 +264,119 @@ export async function setMyName(db: PowerSyncDatabase, name: string): Promise<vo
 const PAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
 
 /**
- * Saves a page and keeps its "mentions" relations in step with its @mentions,
- * in one transaction. Mentions added or removed appear in the history like
- * any link; the text itself is noted once per writing session.
+ * Writes a page and keeps its "mentions" relations in step with its @mentions.
+ * Mentions added or removed appear in the history like any link. Returns
+ * whether something changed.
  */
-export async function savePage(db: PowerSyncDatabase, objectId: Id, blocks: unknown): Promise<void> {
-  const at = nowIso();
+async function writePage(tx: Transaction, objectId: Id, content: unknown, at: string): Promise<boolean> {
   const mentionsType = baseRelationTypeId('mentions');
+  const current = await tx.getOptional<{ content: string | null; space_id: string }>('SELECT content, space_id FROM objects WHERE id = ?', [objectId]);
+  if (!current) return false;
+  const json = JSON.stringify(content);
+  if (current.content === json) return false;
+  await tx.execute('UPDATE objects SET content = ?, updated_at = ? WHERE id = ?', [json, at, objectId]);
+
+  const existing = await tx.getAll<{ id: string; toId: string }>('SELECT id, to_id AS toId FROM relations WHERE from_id = ? AND type_id = ?', [objectId, mentionsType]);
+  const { add, remove } = diffMentions(objectId, extractMentions(content), existing);
+  for (const toId of add) {
+    await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), current.space_id, objectId, toId, mentionsType, at]);
+    await logActivity(tx, objectId, 'relate', { [`relation.${mentionsType}`]: [null, toId] }, at);
+  }
+  for (const relationId of remove) {
+    const row = existing.find((r) => r.id === relationId)!;
+    await tx.execute('DELETE FROM relations WHERE id = ?', [relationId]);
+    await logActivity(tx, objectId, 'unrelate', { [`relation.${mentionsType}`]: [row.toId, null] }, at);
+  }
+  return true;
+}
+
+/**
+ * Saves a page, in one transaction with its mentions; the text itself is noted
+ * once per writing session. `link`: the template it followed when it was
+ * opened. If it took something from it since, that comes again.
+ */
+export async function savePage(db: PowerSyncDatabase, objectId: Id, blocks: unknown, link: TemplateLink | null = null): Promise<void> {
+  const at = nowIso();
   await db.writeTransaction(async (tx) => {
-    const current = await tx.getOptional<{ content: string | null; space_id: string }>('SELECT content, space_id FROM objects WHERE id = ?', [objectId]);
-    if (!current) return;
-    const json = JSON.stringify(blocks);
-    if (current.content === json) return;
-    await tx.execute('UPDATE objects SET content = ?, updated_at = ? WHERE id = ?', [json, at, objectId]);
-
-    const existing = await tx.getAll<{ id: string; toId: string }>(
-      'SELECT id, to_id AS toId FROM relations WHERE from_id = ? AND type_id = ?',
-      [objectId, mentionsType],
-    );
-    const { add, remove } = diffMentions(objectId, extractMentions(blocks), existing);
-    for (const toId of add) {
-      await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [
-        newId(),
-        current.space_id,
-        objectId,
-        toId,
-        mentionsType,
-        at,
-      ]);
-      await logActivity(tx, objectId, 'relate', { [`relation.${mentionsType}`]: [null, toId] }, at);
-    }
-    for (const relationId of remove) {
-      const row = existing.find((r) => r.id === relationId)!;
-      await tx.execute('DELETE FROM relations WHERE id = ?', [relationId]);
-      await logActivity(tx, objectId, 'unrelate', { [`relation.${mentionsType}`]: [row.toId, null] }, at);
-    }
-
-    await logContentEdit(tx, objectId, at);
+    if (await writePage(tx, objectId, pageContent(blocks, link), at)) await logContentEdit(tx, objectId, at);
   });
 }
 
-/** One line per working session. It marks that the content changed; what it is now is in the page or the design. */
+// ---------------------------------------------------------------------------
+// Templates (decision 0025)
+
+const FOLLOWS = baseRelationTypeId('follows');
+const contentOf = async (tx: Transaction, id: Id): Promise<unknown> => {
+  const row = await tx.getOptional<{ content: string | null }>('SELECT content FROM objects WHERE id = ? AND deleted_at IS NULL', [id]);
+  return row?.content ? (JSON.parse(row.content) as unknown) : null;
+};
+
+/** Makes a page follow a template; what it holds already stays. */
+export async function followPageTemplate(db: PowerSyncDatabase, id: Id, templateId: Id): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const links = new Map<Id, TemplateLink | null>();
+    for (let at: Id | undefined = templateId; at && !links.has(at); at = links.get(at)?.id) links.set(at, templateLink(await contentOf(tx, at)));
+    if (followsInCircle(id, templateId, (x) => links.get(x) ?? null)) throw new Error('Ce modèle suit lui-même cette page.');
+    const page = startFollowing(templateId, await contentOf(tx, templateId), pageBlocks(await contentOf(tx, id)));
+    if (await writePage(tx, id, pageContent(page.blocks, page.template), at)) await logContentEdit(tx, id, at);
+    await tx.execute('DELETE FROM relations WHERE from_id = ? AND type_id = ?', [id, FOLLOWS]);
+    const row = await tx.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [id]);
+    await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), row?.space_id ?? null, id, templateId, FOLLOWS, at]);
+    await logActivity(tx, id, 'relate', { [`relation.${FOLLOWS}`]: [null, templateId] }, at);
+  });
+}
+
+/** The page keeps its text, and lives its own life. */
+async function stopFollowingIn(tx: Transaction, id: Id, at: string): Promise<void> {
+  await writePage(tx, id, pageBlocks(await contentOf(tx, id)), at);
+}
+export async function stopFollowing(db: PowerSyncDatabase, id: Id): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    await stopFollowingIn(tx, id, at);
+    for (const r of await tx.getAll<{ id: string; to_id: string }>('SELECT id, to_id FROM relations WHERE from_id = ? AND type_id = ?', [id, FOLLOWS])) {
+      await tx.execute('DELETE FROM relations WHERE id = ?', [r.id]);
+      await logActivity(tx, id, 'unrelate', { [`relation.${FOLLOWS}`]: [r.to_id, null] }, at);
+    }
+  });
+}
+
+/**
+ * Changes a page with its template at hand: takes what is new in it, settles
+ * a part both changed… `change` is one of the model's functions. Returns
+ * whether the page changed.
+ */
+export async function changeFollowing(db: PowerSyncDatabase, id: Id, change: (page: FollowingPage, templateContent: unknown) => FollowingPage): Promise<boolean> {
+  const at = nowIso();
+  return db.writeTransaction(async (tx) => {
+    const page = followingPage(await contentOf(tx, id));
+    const template = page && (await contentOf(tx, page.template.id));
+    if (!page || !template) return false;
+    const next = change(page, template);
+    if (next === page || !(await writePage(tx, id, pageContent(next.blocks, next.template), at))) return false;
+    // Nothing one reads changed: only what the page knows of its template.
+    if (JSON.stringify(next.blocks) !== JSON.stringify(page.blocks)) await logActivity(tx, id, 'update', { template: [null, page.template.id] }, at);
+    return true;
+  });
+}
+
+/** A new document that follows a template, in a project if one is given. */
+export async function createFromTemplate(db: PowerSyncDatabase, input: { templateId: Id; type: ObjectType; title: string; spaceId: Id; projectId?: Id }): Promise<Id> {
+  const id = await createObject(db, { spaceId: input.spaceId, type: input.type, title: input.title, properties: {} });
+  await followPageTemplate(db, id, input.templateId);
+  if (input.projectId) await createRelation(db, id, input.projectId, 'relation.belongs_to');
+  return id;
+}
+
+/** A document others can follow, with its first blocks. */
+export async function createTemplate(db: PowerSyncDatabase, input: { type: ObjectType; title: string; spaceId: Id; blocks: PageBlock[] }): Promise<Id> {
+  const id = await createObject(db, { spaceId: input.spaceId, type: input.type, title: input.title, properties: { template: true } });
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => void (await writePage(tx, id, input.blocks, at)));
+  return id;
+}
+
 async function logContentEdit(tx: Transaction, objectId: Id, at: string): Promise<void> {
   const last = await tx.getOptional<{ action: string; diff: string; at: string }>(
     'SELECT action, diff, at FROM activity WHERE object_id = ? AND user_id = ? ORDER BY at DESC LIMIT 1',
