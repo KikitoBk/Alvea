@@ -67,6 +67,13 @@ export async function markOnline(key: string, spaceId: string): Promise<void> {
   changed(key);
 }
 
+export async function markOffline(key: string, spaceId: string): Promise<void> {
+  const record = await getBlob(key);
+  if (!record?.online.includes(spaceId)) return;
+  await run('readwrite', (s) => s.put({ ...record, online: record.online.filter((x) => x !== spaceId) }));
+  changed(key);
+}
+
 export async function deleteBlob(key: string): Promise<void> {
   await run('readwrite', (s) => s.delete(key));
 }

@@ -63,7 +63,7 @@ export function adoptRows(tables: TableRows, localUserId: string, userId: string
 export type UploadOp =
   | { kind: 'put'; table: string; rows: Row[] }
   | { kind: 'patch'; table: string; id: string; values: Record<string, unknown>; previous?: Record<string, unknown> }
-  | { kind: 'delete'; table: string; id: string };
+  | { kind: 'delete'; table: string; ids: string[] };
 
 export interface CrudLike {
   op: 'PUT' | 'PATCH' | 'DELETE';
@@ -76,7 +76,7 @@ export interface CrudLike {
 
 /**
  * Turns a local transaction into server requests, in order. Consecutive
- * inserts into the same table become one request; nothing is reordered, so a
+ * inserts into the same table become one request, and so do deletions; nothing is reordered, so a
  * row is never sent before the alvéole that makes it visible.
  */
 export function planUpload(entries: readonly CrudLike[]): UploadOp[] {
@@ -90,7 +90,10 @@ export function planUpload(entries: readonly CrudLike[]): UploadOp[] {
     } else if (e.op === 'PATCH') {
       plan.push({ kind: 'patch', table: e.table, id: e.id, values: e.opData ?? {}, ...(e.previousValues ? { previous: e.previousValues } : {}) });
     } else {
-      plan.push({ kind: 'delete', table: e.table, id: e.id });
+      const last = plan.at(-1);
+      // An address holds only so many ids.
+      if (last?.kind === 'delete' && last.table === e.table && last.ids.length < 80) last.ids.push(e.id);
+      else plan.push({ kind: 'delete', table: e.table, ids: [e.id] });
     }
   }
   return plan;

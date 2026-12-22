@@ -8,7 +8,7 @@ import { TypeIcon, typeColor } from './ui';
 /** What one makes oneself, by what it is for. The rest comes from a file, a catalogue or GitHub. */
 export const MAKE = {
   work: ['task', 'event', 'project', 'feature', 'bug', 'milestone', 'decision'],
-  write: ['document', 'note', 'design', 'diagram', 'collection', 'asset'],
+  write: ['document', 'note', 'design', 'diagram', 'asset'],
 } as const;
 
 /** Everything one can add, in one list: the way in that needs no shortcut (decision 0028). */
@@ -110,6 +110,11 @@ export function CreateMenu({
                 </MenuItem>
               </MenuGroup>
               <MenuGroup title="Médiathèque">
+                {types.byKey.get('collection') && (
+                  <MenuItem icon={<TypeIcon name={types.byKey.get('collection')!.icon} size={16} />} color={typeColor(types.byKey.get('collection'))} onClick={run(() => onCreate('collection'))}>
+                    Liste, collection
+                  </MenuItem>
+                )}
                 {MEDIA_KINDS.map((k) => media(k.kind, k.label, '', 'media_item'))}
                 {media('video', 'Vidéo', 'play', 'video')}
                 {media('link', 'Lien', 'link', 'link')}

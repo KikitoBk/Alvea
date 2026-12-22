@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { addChoice, changeObjectType, createRelation, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
+import { SpaceChip } from './SpaceChip';
 import { trash } from './Trash';
 import { useUi } from '../state/ui';
 import { AttachedFiles, FilePreview } from './Files';
@@ -28,11 +29,9 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   // Beside a design being drawn, the context has its own place (DesignContext).
   const drawing = useUi((s) => s.design !== null);
   const db = useDb();
-  const spaces = useSpaces();
 
   if (!selectedId || !object || object.deletedAt || drawing) return null;
   const type = types.of(object);
-  const space = spaces.find((s) => s.id === object.spaceId);
 
   return (
     <aside
@@ -44,12 +43,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
     >
       <header className="flex items-center gap-2 px-5 pt-4 text-[12.5px] text-ink-muted">
         <TypeChip object={object} type={type} types={types} />
-        {space && (
-          <span className="inline-flex items-center gap-1.5 text-ink-faint">
-            dans <Hexagon size={16}>{space.icon}</Hexagon>
-            <span className="text-ink-muted">{space.name}</span>
-          </span>
-        )}
+        <SpaceChip object={object} />
         <button
           type="button"
           aria-label="Fermer"
@@ -428,6 +422,7 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
     if (field === 'content') return type?.key === 'design' ? 'Dessin modifié' : type?.key === 'diagram' ? 'Diagramme modifié' : 'Page modifiée';
     if (field === 'file') return 'Fichier remplacé';
     if (field === 'template') return 'Mis à jour depuis son modèle';
+    if (field === 'space') return before ? `Déplacé de ${String(before)} vers ${String(after)}` : `Déplacé vers ${String(after)}`;
     if (field === 'type') return `Devient ${(type?.name ?? 'autre chose').toLocaleLowerCase('fr')}`;
     if (field === 'github.invited') return `${String(after)} invité(e) sur GitHub`;
     if (field === 'github.removed') return `${String(before)} retiré(e) du dépôt GitHub`;

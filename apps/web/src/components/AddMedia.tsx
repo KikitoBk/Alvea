@@ -3,7 +3,7 @@ import { Check, ExternalLink, LoaderCircle, Plus, Search, X } from 'lucide-react
 import { useEffect, useRef, useState } from 'react';
 import { searchCatalog, sourceOf, videoFacts } from '../data/catalog';
 import { useDb, useSpaces } from '../data/hooks';
-import { addEntry, type NewEntry } from '../data/repo';
+import { addEntry, moveObjects, type NewEntry } from '../data/repo';
 import { rememberSpace } from '../shared';
 import { useUi, type AddKind, type AddRequest } from '../state/ui';
 import { FIELD } from './githubShared';
@@ -33,6 +33,8 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
   const [kind, setKind] = useState<AddKind>(request.kind ?? lastKind());
   const [text, setText] = useState(request.text ?? '');
   const [lists, setLists] = useState<ReadonlySet<Id>>(new Set(request.listId ? [request.listId] : []));
+  /** Lists made from here: chosen for another alvéole, they go there too. */
+  const [mine, setMine] = useState<readonly Id[]>([]);
   const [tags, setTags] = useState('');
   const [added, setAdded] = useState<ReadonlyMap<string, { id: Id; existed: boolean }>>(new Map());
   const url = findUrl(text);
@@ -66,8 +68,12 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
               aria-label="Dans quelle alvéole"
               value={spaceId ?? ''}
               onChange={(e) => {
-                setSpaceId(e.target.value);
-                setLists(new Set());
+                const next = e.target.value;
+                // A list just named, with nothing in it yet, was meant for there.
+                const along = added.size === 0 ? mine.filter((id) => lists.has(id)) : [];
+                setSpaceId(next);
+                setLists(new Set(along));
+                if (along.length > 0) void moveObjects(db, along, next);
               }}
               className="ml-auto h-9 max-w-[45%] min-w-0 rounded-xl bg-field px-2.5 text-[13.5px] ring-1 ring-line ring-inset"
             >
@@ -111,6 +117,7 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
               key={spaceId}
               spaceId={spaceId}
               chosen={lists}
+              onMade={(id) => setMine((m) => [...m, id])}
               onToggle={(id, on) =>
                 setLists((s) => {
                   const next = new Set(s);

@@ -2,6 +2,7 @@ import { DIAGRAM_STARTERS, diagramsIn, type AlvObject, type ObjectType } from '@
 import { ArrowLeft, Copy, Download, LoaderCircle, Maximize, Minus, Plus, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DiagramImage, diagramText, errorText, useDiagram } from '../components/Diagrams';
+import { SpaceChip } from '../components/SpaceChip';
 import { TypeIcon } from '../components/ui';
 import { useDb } from '../data/hooks';
 import { patchObject, saveDiagram } from '../data/repo';
@@ -11,7 +12,7 @@ import { useUi } from '../state/ui';
 const SAVE_DELAY_MS = 600;
 
 /** A PlantUML diagram (decision 0027): its text on one side, the drawing it makes on the other. */
-export default function DiagramPage({ object, type, spaceName }: { object: AlvObject; type: ObjectType; spaceName: string }) {
+export default function DiagramPage({ object, type }: { object: AlvObject; type: ObjectType }) {
   const db = useDb();
   const openPage = useUi((s) => s.openPage);
   const stored = diagramText(object);
@@ -81,7 +82,10 @@ export default function DiagramPage({ object, type, spaceName }: { object: AlvOb
         </button>
         <span className="flex items-center gap-1.5 text-[13px] text-ink-muted max-md:hidden">
           <TypeIcon name={type.icon} size={14} />
-          {type.name}, {spaceName}
+          {type.name}
+        </span>
+        <span className="flex min-w-0 text-[13px]">
+          <SpaceChip object={object} />
         </span>
         <TitleField key={object.id} value={object.title} onSave={(title) => void patchObject(db, object.id, { title }, type)} />
       </div>

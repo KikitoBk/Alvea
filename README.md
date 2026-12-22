@@ -18,7 +18,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - **dates et calendrier** : tout élément peut avoir une date, une heure, une durée ; vue Calendrier (mois, semaine, liste) où l'on déplace à la main ; export `.ics` ;
 - **rappels et notifications** : avant une réunion ou une échéance, et à la sortie d'un épisode, d'un chapitre, d'un film ou d'un jeu de la médiathèque (app fermée aussi, avec un compte et le serveur à jour, voir la décision 0032) ;
 - vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
-- alvéoles : création, réglages, membres ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
+- alvéoles : création, réglages, membres, suppression ; tout objet se déplace de l'une à l'autre avec ce qu'il contient ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
 - **notes libres** sur le canvas : double-cliquer pour écrire, cinq couleurs, taille au choix, « En faire une tâche » ;
 - **fichiers** : déposés n'importe où dans l'app, gardés hors ligne puis synchronisés, joints à n'importe quel objet, avec aperçu (images, PDF, sons, vidéos, texte) ;
 - **modèles 3D** (GLB, STL, 3MF, OBJ, PLY, FBX, DAE) : visionneuse avec dimensions, vignettes sur le canvas ;

@@ -2,6 +2,7 @@ import type { PowerSyncDatabase } from '@powersync/web';
 import { inverse } from '@alvea/model';
 import { useEffect } from 'react';
 import { say, useActs } from './acts';
+import { sendFiles } from './files';
 import { revertChanges } from './repo';
 import { useUi } from '../state/ui';
 
@@ -22,6 +23,8 @@ export async function step(db: PowerSyncDatabase, way: 'undo' | 'redo'): Promise
       const { changed, kept } = await revertChanges(db, way === 'undo' ? last.changes : inverse(last.changes));
       // Undone already, some other way (an empty note goes by itself): the one before is meant.
       if (!changed && !kept) continue;
+      // A file can be back in an alvéole it had left.
+      void sendFiles(db);
       if (!changed) return say(`Changé depuis, donc laissé tel quel : ${last.label}`);
       useActs.setState((s) => ({ [to]: [...s[to], last] }));
       return say(`${way === 'undo' ? 'Annulé' : 'Rétabli'}${kept ? ' en partie' : ''} : ${last.label}`, way === 'undo' ? 'redo' : 'undo');

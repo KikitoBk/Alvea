@@ -54,6 +54,9 @@ import {
   parseGitHubObjectId,
   parseRepo,
   reversal,
+  typesIn,
+  typeThere,
+  type AlvObject,
   inOrder,
   type RestorePlan,
   type RowChange,
@@ -160,6 +163,53 @@ async function renameOnGitHub(tx: Transaction, row: ObjectRow & { id: string }, 
     await enqueueGitHub(tx, { spaceId: row.space_id ?? '', objectId: row.id, repositoryId: null, repo: github.repo, number: github.number, itemKind: type.key, change: { kind: 'title', title }, before: row.title ?? '' }, at);
 }
 
+/**
+ * Sends an object to another alvéole, with what it holds (decision 0035). Its
+ * links stay, its places in the views of the one it leaves go. Its files are
+ * for the caller (`moveTo`).
+ */
+export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to: Id): Promise<void> {
+  const at = nowIso();
+  await act(db, async (tx, name) => {
+    const nameOf = async (id: Id) => (await tx.getOptional<{ name: string | null }>('SELECT name FROM spaces WHERE id = ?', [id]))?.name ?? '';
+    const objects: AlvObject[] = [];
+    for (const id of ids) {
+      const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+      if (row && row.space_id !== to) objects.push(toObject(row));
+    }
+    const first = objects[0];
+    const target = await nameOf(to);
+    if (!first || !target) return;
+    name(`déplacement de ${quoted(first.title)} vers ${quoted(target)}`);
+    const rows = (await tx.getAll<ObjectTypeRow & { id: string }>('SELECT * FROM object_types')).map(toObjectType);
+    const typeIds = new Map<Id, Id>();
+    for (const typeId of new Set(objects.map((o) => o.typeId))) {
+      const type = typesIn(rows, first.spaceId).find((t) => t.id === typeId);
+      if (!type) continue;
+      const there = typesIn(rows, to);
+      const move = typeThere(type, objects.filter((o) => o.typeId === typeId), there);
+      if (move.typeId === null) {
+        const id = newId();
+        const row = await tx.get<ObjectTypeRow & { id: string }>('SELECT * FROM object_types WHERE id = ?', [typeId]);
+        await tx.execute('INSERT INTO object_types (id, key, name, plural_name, icon, space_id, properties, renderer) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [id, `own.${id}`, row.name, row.plural_name, row.icon, to, row.properties, row.renderer]);
+        typeIds.set(typeId, id);
+      } else {
+        typeIds.set(typeId, move.typeId);
+        if (move.missing.length > 0) await editDefs(tx, to, there.find((t) => t.id === move.typeId)!, (defs) => [...defs, ...move.missing.map((d) => ({ ...d, owner: undefined }))]);
+      }
+    }
+    const places = new Map<Id, string>();
+    for (const o of objects) {
+      if (!places.has(o.spaceId)) places.set(o.spaceId, await nameOf(o.spaceId));
+      await tx.execute('UPDATE objects SET space_id = ?, type_id = ?, updated_at = ? WHERE id = ?', [to, typeIds.get(o.typeId) ?? o.typeId, at, o.id]);
+      await tx.execute('DELETE FROM view_items WHERE object_id = ? AND space_id = ?', [o.id, o.spaceId]);
+      // A link is of the alvéole of what it starts from.
+      for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE from_id = ?', [o.id])) await tx.execute('UPDATE relations SET space_id = ? WHERE id = ?', [to, id]);
+      await logActivity(tx, o.id, 'update', { space: [places.get(o.spaceId), target] }, at);
+    }
+  });
+}
+
 /** To the trash: what it holds and what it is linked to stay as they are. */
 export async function deleteObject(db: PowerSyncDatabase, id: Id): Promise<void> {
   const at = nowIso();
@@ -258,6 +308,10 @@ async function revertObject(tx: Transaction, row: ObjectRow & { id: string }, va
   if ('deleted_at' in rest) await logActivity(tx, row.id, rest.deleted_at ? 'delete' : 'restore', { deletedAt: rest.deleted_at ? [null, at] : ['set', null] }, at);
   const diff: Record<string, [unknown, unknown]> = {};
   if ('title' in rest) diff.title = [now.title, rest.title];
+  if ('space_id' in rest) {
+    const name = async (id: unknown) => (await tx.getOptional<{ name: string | null }>('SELECT name FROM spaces WHERE id = ?', [id]))?.name ?? null;
+    diff.space = [await name(now.spaceId), await name(rest.space_id)];
+  }
   if ('type_id' in rest) diff.type = [row.type_id, rest.type_id];
   if ('content' in values) diff.content = [null, null];
   if (typeof rest.properties === 'string') {
@@ -353,6 +407,21 @@ export async function renameSpace(db: PowerSyncDatabase, spaceId: Id, name: stri
 
 export async function setSpaceKind(db: PowerSyncDatabase, spaceId: Id, kind: 'personal' | 'group'): Promise<void> {
   await db.execute('UPDATE spaces SET kind = ?, updated_at = ? WHERE id = ?', [kind, new Date().toISOString(), spaceId]);
+}
+
+/**
+ * Removes an alvéole and all that is in it, for good. History is left to the
+ * server, which alone may erase it (schema.sql); without one, it is only unseen.
+ */
+export async function deleteSpace(db: PowerSyncDatabase, spaceId: Id): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE space_id = ?1 OR to_id IN (SELECT id FROM objects WHERE space_id = ?1)', [spaceId])) await tx.execute('DELETE FROM relations WHERE id = ?', [id]);
+    await tx.execute('DELETE FROM view_items WHERE space_id = ? OR object_id IN (SELECT id FROM objects WHERE space_id = ?)', [spaceId, spaceId]);
+    for (const table of ['views', 'objects', 'object_types', 'space_invites']) await tx.execute(`DELETE FROM ${table} WHERE space_id = ?`, [spaceId]);
+    // One is a member until the end: the server asks who removes all this.
+    await tx.execute('DELETE FROM spaces WHERE id = ?', [spaceId]);
+    await tx.execute('DELETE FROM space_members WHERE space_id = ?', [spaceId]);
+  });
 }
 
 /** A new invitation code for the alvéole (its row id). */
@@ -1204,6 +1273,12 @@ export async function addEntry(db: PowerSyncDatabase, { spaceId, typeId, title, 
   await act(db, async (tx, name) => {
     name(`ajout de ${quoted(title)}`);
     let row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+    // Its id says where it was added first: it can have been moved from there, or to here.
+    if (row && row.space_id !== spaceId) {
+      row = null;
+      id = newId();
+    }
+    row ??= await tx.getOptional<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND deleted_at IS NULL AND json_extract(properties, '$.ref') = ?", [spaceId, String(properties.ref ?? '')]);
     // The same work can have come from another catalogue.
     for (const key of Object.values(ACCOUNT_KEYS))
       if (!row && properties[key])

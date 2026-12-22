@@ -120,7 +120,7 @@ export function CommandPalette({
           {types.list
             .filter((t) => t.spaceId !== null || OTHERS.includes(t.key))
             .map((t) => (
-              <Item key={t.id} value={`action nouveau nouvelle créer ajouter ${t.name} ${t.id}`} onSelect={() => run(() => onCreate(t.key))}>
+              <Item key={t.id} value={`action nouveau nouvelle créer ajouter ${t.name} ${t.key === 'collection' ? 'collection jeux films livres' : ''} ${t.id}`} onSelect={() => run(() => onCreate(t.key))}>
                 <span style={{ color: typeColor(t) }}>
                   <TypeIcon name={t.icon} />
                 </span>

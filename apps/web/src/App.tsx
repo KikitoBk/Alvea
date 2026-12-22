@@ -177,18 +177,19 @@ function Workspace() {
   const viewPending = Boolean(requestedView) && view?.id !== requestedView && views.length > 0 && Date.now() - lastViewRequest.current < 3000;
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
 
-  /** New objects go to the current space; from Home, to the one chosen when creating, else the first group space. */
+  /** New objects go to the current space; from Home, to the one chosen when creating, else the one last opened. */
   const [homeTarget, setHomeTarget] = useState<Id | null>(null);
-  const target = space ?? spaces.find((s) => s.id === homeTarget) ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
+  const lastSpaceId = useUi((s) => s.lastSpaceId);
+  const target = space ?? spaces.find((s) => s.id === homeTarget) ?? spaces.find((s) => s.id === lastSpaceId) ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
   const viewType = view && defaultTypeFor(view, types)?.key;
   const within = view?.query.within;
   /** What this view would add to the library, when it is about it. */
   const adds: AddKind | null | undefined = viewType === 'video' || viewType === 'link' ? viewType : viewType === 'media_item' ? firstKind(view!) : null;
   const makes = view && defaultTypeFor(view, types);
-  const create = async (properties: PropertyValues = {}, typeKey?: string) => {
+  const create = async (properties: PropertyValues = {}, typeKey?: string, listId?: Id) => {
     // Looked for in a catalogue, or pasted, rather than typed.
     if (!typeKey && adds !== null) {
-      setAddDialog({ kind: adds, spaceId: target?.id, listId: within });
+      setAddDialog({ kind: adds, spaceId: target?.id, listId: listId ?? within });
       return undefined;
     }
     // Views over every type (canvas, graph) create tasks; typed views create their type.
@@ -278,7 +279,7 @@ function Workspace() {
             ) : view.renderer === 'calendar' ? (
               <CalendarView key={view.id} {...viewProps} onCreate={(props, typeKey) => void create(props, typeKey)} />
             ) : view.renderer === 'gallery' ? (
-              <GalleryView key={view.id} {...viewProps} onCreate={() => void create()} />
+              <GalleryView key={view.id} {...viewProps} onCreate={(listId) => void create({}, undefined, listId)} />
             ) : view.renderer === 'dashboard' ? (
               <DashboardView key={view.id} {...viewProps} />
             ) : (

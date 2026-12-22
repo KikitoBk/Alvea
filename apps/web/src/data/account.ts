@@ -519,7 +519,7 @@ const send: MutationUploader = async ({ database }) => {
             await table.upsert(step.rows, step.table === 'activity' ? { ignoreDuplicates: true } : {})
           : step.kind === 'patch'
             ? { error: await change(api, step) }
-            : await table.delete().eq('id', step.id);
+            : await table.delete().in('id', step.ids);
       if (error) throw error;
     }
     await tx.complete();

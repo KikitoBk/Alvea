@@ -4,6 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
 import { InheritedMarks, TemplateBar } from '../components/Templates';
+import { SpaceChip } from '../components/SpaceChip';
 import { TypeIcon } from '../components/ui';
 import { useDb, useObject, useObjectIndex, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { createObject, patchObject, restoreObjects, savePage } from '../data/repo';
@@ -124,7 +125,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   if (type?.key === 'diagram')
     return (
       <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture du diagramme…</p>}>
-        <DiagramPage key={object.id} object={object} type={type} spaceName={spaceName.get(object.spaceId) ?? ''} />
+        <DiagramPage key={object.id} object={object} type={type} />
       </Suspense>
     );
 
@@ -143,7 +144,10 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
         </button>
         <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
           <TypeIcon name={type?.icon ?? ""} size={14} />
-          {type?.name}, {spaceName.get(object.spaceId)}
+          {type?.name}
+        </span>
+        <span className="flex min-w-0 text-[13px]">
+          <SpaceChip object={object} />
         </span>
         <People people={people} />
       </div>

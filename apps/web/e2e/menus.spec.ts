@@ -21,7 +21,7 @@ test('makes each kind of thing from the list, without any shortcut', async ({ pa
     await expect(menu(page)).toHaveCount(0);
     await expect(panel(page).getByTitle('Changer de type')).toHaveText(name);
   }
-  for (const name of ['Liste', 'Asset', 'Note']) {
+  for (const name of ['Asset', 'Note']) {
     await openMenu(page);
     await pick(page, 'Écrire et dessiner', name);
     await expect(panel(page).locator('header')).toContainText(name);

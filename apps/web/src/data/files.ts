@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { supabase, useAccount } from './account';
 import { deleteLocalDesign, getLocalDesigns, patchLocalDesign } from './designStore';
-import { deleteBlob, getBlob, markOnline, onBlobChange, putBlob, trimBlobs } from './blobs';
+import { deleteBlob, getBlob, markOffline, markOnline, onBlobChange, putBlob, trimBlobs } from './blobs';
 import { getRepositoryFile, githubToken, onGithubTokenChange, putRepositoryFile } from './github';
 import { createObject, createRelation, setFilePlace } from './repo';
 import { toObject } from './rows';
@@ -179,6 +179,19 @@ export async function forgetFiles(db: PowerSyncDatabase, objects: readonly AlvOb
   void sendFiles(db);
 }
 
+/** Objects went to another alvéole: their bytes are sent there, then leave the online place of the one before. */
+export function filesMoved(db: PowerSyncDatabase, objects: readonly AlvObject[]): void {
+  if (useAccount.getState().mode !== 'local') setForgotten([...forgotten(), ...objects.flatMap((o) => blobsOf(o).map((key) => ({ spaceId: o.spaceId, key })))]);
+  void sendFiles(db);
+}
+
+/** Before an alvéole is deleted, while one may still touch its files. Without network, they stay online, unseen. */
+export async function removeSpaceFiles(objects: readonly AlvObject[]): Promise<void> {
+  if (useAccount.getState().mode !== 'account' || !navigator.onLine) return;
+  const paths = [...new Set(objects.flatMap((o) => blobsOf(o).map((key) => storagePath(o.spaceId, key))))];
+  for (let i = 0; i < paths.length; i += 100) await online.remove(paths.slice(i, i + 100)).catch((e: unknown) => console.warn('Files left online', e));
+}
+
 async function keysInUse(db: PowerSyncDatabase) {
   const anywhere = new Set<string>();
   const inSpace = new Set<string>();
@@ -197,8 +210,10 @@ async function forgetOnline(db: PowerSyncDatabase): Promise<void> {
   const list = forgotten();
   if (list.length === 0) return;
   const { inSpace } = await keysInUse(db);
-  const paths = [...new Set(list.map((f) => storagePath(f.spaceId, f.key)))].filter((p) => !inSpace.has(p));
-  for (let i = 0; i < paths.length; i += 100) await online.remove(paths.slice(i, i + 100));
+  const gone = [...new Map(list.map((f) => [storagePath(f.spaceId, f.key), f])).entries()].filter(([path]) => !inSpace.has(path));
+  for (let i = 0; i < gone.length; i += 100) await online.remove(gone.slice(i, i + 100).map(([path]) => path));
+  // The device may still have it, for another alvéole: added here again, it would have to be sent.
+  for (const [, f] of gone) await markOffline(f.key, f.spaceId);
   // What was added while they went stays for next time.
   setForgotten(forgotten().slice(list.length));
 }

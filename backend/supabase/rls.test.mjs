@@ -211,6 +211,21 @@ await expectOk('nothing about it is left', A, `select (select count(*) from rela
 await expectOk('the rest is', A, `select id from objects where id = 'oa'`, (r) => r.rows.length === 1);
 await expectDenied('nobody deletes history directly', A, `delete from activity where object_id = 'o1'`);
 
+// Moving to another alvéole, then deleting one.
+await as(A, `insert into objects (id, space_id, title) values ('om', 's1', 'À déplacer')`);
+await expectDenied('B cannot take it to an alvéole that is not theirs', B, `update objects set space_id = 'sa' where id = 'om'`);
+await expectOk('A moves it to their own', A, `update objects set space_id = 'sa' where id = 'om' returning id`, (r) => r.rows.length === 1);
+await expectDenied('B no longer sees it there', B, `select id from objects where id = 'om'`, (r) => r.rows.length === 0);
+await as(A, `insert into spaces (id, kind, name, created_by) values ('sx', 'group', 'Film', '${A}')`);
+await as(A, `insert into space_members (id, space_id, user_id, role) values ('mx', 'sx', '${A}', 'owner'), ('mxb', 'sx', '${B}', 'member')`);
+await as(A, `insert into objects (id, space_id, title) values ('ox', 'sx', 'Dedans')`);
+await as(A, `insert into activity (id, space_id, object_id, user_id, action) values ('ax', 'sx', 'ox', '${A}', 'create')`);
+await expectDenied('a member cannot delete the alvéole', B, `delete from spaces where id = 'sx' returning id`, (r) => r.rows.length === 0);
+await expectOk('its owner can', A, `delete from spaces where id = 'sx' returning id`, (r) => r.rows.length === 1);
+const left = (await db.query(`select (select count(*) from objects where space_id = 'sx') + (select count(*) from space_members where space_id = 'sx') + (select count(*) from activity where space_id = 'sx') as n`)).rows[0].n;
+console.log(Number(left) === 0 ? 'ok   nothing of it is left' : 'FAIL something of it is left');
+if (Number(left) !== 0) failures++;
+
 await expectOk('A revokes the invite', A, `delete from space_invites where id = 'code-123' returning id`, (r) => r.rows.length === 1);
 await expectDenied('C cannot join with the revoked code', C, `select accept_invite('code-123')`);
 await expectOk('B leaves', B, `delete from space_members where space_id = 's1' and user_id = '${B}' returning id`, (r) => r.rows.length === 1);

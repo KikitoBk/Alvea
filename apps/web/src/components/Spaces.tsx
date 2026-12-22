@@ -1,8 +1,10 @@
 import { INVITE_PARAM, inviteCodeFrom, inviteLink, type Space } from '@alvea/model';
-import { Check, Copy, LogOut, Shapes, UserPlus, X } from 'lucide-react';
+import { Check, Copy, LogOut, Shapes, Trash, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountsEnabled, joinWithCode, useAccount } from '../data/account';
-import { useDb, useInviteCode, useMembers, useSpaces } from '../data/hooks';
+import { say } from '../data/acts';
+import { useDb, useInviteCode, useMembers, useObjects, useSpaces } from '../data/hooks';
+import { eraseSpace } from '../data/move';
 import { createInvite, createSpace, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { GitHubSection } from './GitHub';
@@ -243,7 +245,9 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
   const goToSpace = useUi((s) => s.goToSpace);
   const me = currentUserId();
   const mine = members.find((m) => m.userId === me);
-  const isOwner = mine?.role === 'owner';
+  // Nobody in it: one left it, and it stayed on this device. It is still one's to handle.
+  const isOwner = mine?.role === 'owner' || members.length === 0;
+  const alone = !members.some((m) => m.userId !== me);
 
   if (!space) return null;
 
@@ -252,11 +256,9 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
     const others = members.filter((m) => m.userId !== me);
     const lastOwner = isOwner && !others.some((m) => m.role === 'owner');
     const question =
-      others.length === 0
-        ? 'Quitter cette alvéole ? Tu en es le seul membre : plus personne n’y aura accès.'
-        : lastOwner
-          ? 'Quitter cette alvéole ? Tu en es le seul propriétaire : plus personne ne pourra y inviter.'
-          : 'Quitter cette alvéole ? Elle disparaîtra de tes appareils.';
+      lastOwner
+        ? 'Quitter cette alvéole ? Tu en es le seul propriétaire : plus personne ne pourra y inviter.'
+        : 'Quitter cette alvéole ? Elle disparaîtra de tes appareils.';
     if (!window.confirm(question)) return;
     await removeMember(db, mine.id);
     goToSpace(null);
@@ -311,11 +313,71 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
           <Shapes size={15} /> Types et propriétés
         </button>
 
-        <button type="button" onClick={leave} className="flex h-10 items-center justify-center gap-2 self-start rounded-xl px-3 text-[13px] text-ink-muted hover:bg-ink/[0.07] hover:text-danger">
-          <LogOut size={15} /> Quitter l’alvéole
-        </button>
+        <div className="flex flex-col items-start gap-1 border-t border-line pt-4">
+          {!alone && mine && (
+            <button type="button" onClick={leave} className="flex h-10 items-center gap-2 rounded-xl px-3 text-[13.5px] text-ink-muted hover:bg-ink/[0.07] hover:text-danger">
+              <LogOut size={15} /> Quitter l’alvéole
+            </button>
+          )}
+          {isOwner && <DeleteSpace space={space} alone={alone} onDone={onClose} />}
+        </div>
       </div>
     </Shell>
+  );
+}
+
+/** For good, after saying what goes with it. */
+function DeleteSpace({ space, alone, onDone }: { space: Space; alone: boolean; onDone(): void }) {
+  const db = useDb();
+  const count = useObjects(space.id).length;
+  const last = useSpaces().length < 2;
+  const goToSpace = useUi((s) => s.goToSpace);
+  const [asked, setAsked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!asked)
+    return (
+      <button type="button" onClick={() => setAsked(true)} className="flex h-10 items-center gap-2 rounded-xl px-3 text-[13.5px] text-ink-muted hover:bg-danger/10 hover:text-danger">
+        <Trash size={15} /> Supprimer l’alvéole…
+      </button>
+    );
+  if (last) return <p className="px-3 py-2 text-ink-muted">C’est ta seule alvéole : crées-en une autre avant de supprimer celle-ci.</p>;
+  const erase = async () => {
+    setBusy(true);
+    await eraseSpace(db, space.id);
+    goToSpace(null);
+    useUi.getState().select(null);
+    onDone();
+    say(`${space.name} est supprimée.`);
+  };
+  return (
+    <div className="w-full rounded-2xl bg-danger/10 p-4" role="group" aria-label="Supprimer l’alvéole">
+      <p className="font-semibold">Supprimer {space.name} pour de bon ?</p>
+      <p className="mt-0.5 text-[13.5px] text-ink-muted">
+        {count === 0 ? 'Elle est vide.' : `${count > 1 ? `Ses ${count} éléments partent` : 'Son élément part'} avec elle, sans passer par la corbeille. Pour en garder, déplace-les d’abord, ou fais une sauvegarde.`}
+        {!alone && ' Elle disparaît aussi pour les autres membres.'}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" autoFocus disabled={busy} onClick={() => setAsked(false)} className="h-9 rounded-xl px-3 font-medium ring-1 ring-line ring-inset hover:bg-ink/[0.07]">
+          Garder
+        </button>
+        {count > 0 && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              onDone();
+              useUi.getState().setBackupOpen(true);
+            }}
+            className="h-9 rounded-xl px-3 font-medium ring-1 ring-line ring-inset hover:bg-ink/[0.07]"
+          >
+            Sauvegarder d’abord
+          </button>
+        )}
+        <button type="button" disabled={busy} onClick={() => void erase()} className="h-9 rounded-xl bg-danger/15 px-3 font-semibold text-danger ring-1 ring-danger/30 ring-inset hover:bg-danger/25">
+          {busy ? 'Suppression…' : 'Supprimer'}
+        </button>
+      </div>
+    </div>
   );
 }
 

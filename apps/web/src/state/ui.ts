@@ -8,6 +8,8 @@ import type { Id, MediaKind } from '@alvea/model';
 interface UiState {
   /** null = Home (every space). */
   spaceId: Id | null;
+  /** The alvéole last opened: what is made from the Home goes there. */
+  lastSpaceId: Id | null;
   /** Last view opened in each space; key "home" for Home. */
   viewBySpace: Record<string, Id>;
   selectedId: Id | null;
@@ -111,14 +113,14 @@ export function applyTheme(theme: Theme) {
 
 const STORAGE_KEY = 'alvea.ui';
 
-function loadPersisted(): Pick<UiState, 'spaceId' | 'viewBySpace'> {
+function loadPersisted(): Pick<UiState, 'spaceId' | 'lastSpaceId' | 'viewBySpace'> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return { spaceId: null, lastSpaceId: null, viewBySpace: {}, ...(JSON.parse(raw) as object) };
   } catch {
     // Storage can be unavailable (private mode…): start fresh.
   }
-  return { spaceId: null, viewBySpace: {} };
+  return { spaceId: null, lastSpaceId: null, viewBySpace: {} };
 }
 
 export const spaceKey = (spaceId: Id | null) => spaceId ?? 'home';
@@ -139,9 +141,9 @@ export const useUi = create<UiState>((set) => ({
   readingId: null,
   theme: loadTheme(),
 
-  goToSpace: (spaceId) => set({ spaceId, pageId: null }),
+  goToSpace: (spaceId) => set((s) => ({ spaceId, lastSpaceId: spaceId ?? s.lastSpaceId, pageId: null })),
   openView: (spaceId, viewId) =>
-    set((s) => ({ spaceId, pageId: null, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } })),
+    set((s) => ({ spaceId, lastSpaceId: spaceId ?? s.lastSpaceId, pageId: null, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } })),
   // On a phone the panel would cover the page it goes with.
   openPage: (pageId) => set(pageId ? { pageId, selectedId: window.matchMedia('(max-width: 767px)').matches ? null : pageId } : { pageId: null }),
   select: (selectedId) => set({ selectedId }),
@@ -170,7 +172,7 @@ applyTheme(useUi.getState().theme);
 
 useUi.subscribe((s) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ spaceId: s.spaceId, viewBySpace: s.viewBySpace }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ spaceId: s.spaceId, lastSpaceId: s.lastSpaceId, viewBySpace: s.viewBySpace }));
   } catch {
     // Not critical: navigation just won't be restored.
   }

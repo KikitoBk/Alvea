@@ -29,3 +29,4 @@ export * from './releases';
 export * from './ics';
 export * from './undo';
 export * from './backup';
+export * from './move';

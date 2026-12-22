@@ -569,6 +569,27 @@ revoke execute on function public.forget_object() from public, anon, authenticat
 drop trigger if exists forget_object on public.objects;
 create trigger forget_object after delete on public.objects for each row execute function public.forget_object();
 
+-- An alvéole deleted (decision 0035): nothing of it stays, even what the device that deleted it had not received.
+create or replace function public.forget_space()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  delete from public.view_items where space_id = old.id;
+  delete from public.relations where space_id = old.id;
+  delete from public.views where space_id = old.id;
+  delete from public.objects where space_id = old.id;
+  delete from public.object_types where space_id = old.id;
+  delete from public.activity where space_id = old.id;
+  delete from public.space_invites where space_id = old.id;
+  delete from public.space_members where space_id = old.id;
+  return old;
+end;
+$$;
+revoke execute on function public.forget_space() from public, anon, authenticated;
+drop trigger if exists forget_space on public.spaces;
+create trigger forget_space after delete on public.spaces for each row execute function public.forget_space();
+
 -- ---------------------------------------------------------------------------
 -- Writing together, live (decision 0033)
 -- People who have the same page open talk through Supabase Realtime, on the
