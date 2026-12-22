@@ -106,6 +106,7 @@ test('invites the members of the alvéole into its repository', async ({ page })
   await expect(access.getByRole('alert')).toContainText('GitHub ne connaît pas « personne-ici »');
   await expect(row('Sam')).toContainText('GitHub pas encore relié');
   await name.fill('@sam-d');
+  await expect(row('Sam').getByRole('button', { name: 'Inviter', exact: true })).toBeEnabled();
   await name.press('Enter');
   await expect(access).toContainText('sam-d, invitation envoyée');
   await expect(row('Sam')).toHaveCount(1);

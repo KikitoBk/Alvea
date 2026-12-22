@@ -1,6 +1,6 @@
 # 0023 — Penpot habillé comme Alvéa
 
-- Statut : proposée
+- Statut : adoptée
 - Date : 2026-12-22
 
 ## Contexte
