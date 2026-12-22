@@ -16,13 +16,13 @@ import {
 import { ArrowDownNarrowWide, ArrowUpNarrowWide, Copy, Plus, Trash, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TypeIcon } from '../components/ui';
-import { useDb, type TypeIndex } from '../data/hooks';
+import { useDb, useObjects, type TypeIndex } from '../data/hooks';
 import { RENDERER_ICONS } from './rendererIcons';
 import { createView, deleteView, updateView } from '../data/repo';
 import { useUi } from '../state/ui';
 import { propertyColumns, viewTypes } from './viewModel';
 
-const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'canvas', 'graph', 'dashboard'];
+const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'canvas', 'gallery', 'graph', 'dashboard'];
 
 const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
 
@@ -32,6 +32,7 @@ const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline
  */
 export function ViewSettings({ view: stored, views, types, onClose }: { view: ViewDef; views: ViewDef[]; types: TypeIndex; onClose(): void }) {
   const db = useDb();
+  const lists = useObjects(stored.spaceId).filter((o) => o.typeId === 'type.collection' || o.typeId === 'type.project');
   // Edits apply here at once and are written behind: two quick changes in a
   // row build on each other instead of on a view not yet read back.
   const [view, setView] = useState(stored);
@@ -154,7 +155,7 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
       </div>
 
       <Section title="Affichage">
-        <div role="radiogroup" aria-label="Affichage" className="grid grid-cols-3 gap-1 rounded-2xl bg-well p-1 sm:grid-cols-6">
+        <div role="radiogroup" aria-label="Affichage" className="grid grid-cols-3 gap-1 rounded-2xl bg-well p-1 sm:grid-cols-7">
           {RENDERERS.map((r) => {
             const Icon = RENDERER_ICONS[r];
             const active = view.renderer === r;
@@ -192,6 +193,19 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
           })}
         </div>
       </Section>
+
+      {(lists.length > 0 || view.query.within) && (
+        <Section title="Seulement ce qui est dans">
+          <select aria-label="Seulement ce qui est dans" className={`${CONTROL} w-full`} value={view.query.within ?? ''} onChange={(e) => save({ query: { ...view.query, within: e.target.value || undefined } })}>
+            <option value="">Toute l’alvéole</option>
+            {lists.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.title || 'Sans titre'}
+              </option>
+            ))}
+          </select>
+        </Section>
+      )}
 
       <Section title="Filtres">
         <div className="flex flex-col gap-2">
@@ -242,15 +256,15 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
         </div>
       </Section>
 
-      {(view.renderer === 'kanban' || view.renderer === 'list' || view.renderer === 'dashboard') && groupable.length > 0 && (
+      {(view.renderer === 'kanban' || view.renderer === 'list' || view.renderer === 'gallery' || view.renderer === 'dashboard') && groupable.length > 0 && (
         <Section title={view.renderer === 'kanban' ? 'Colonnes du Kanban' : view.renderer === 'dashboard' ? 'Répartition par' : 'Regrouper par'}>
           <select
             aria-label="Regrouper par"
             className={`${CONTROL} w-full`}
-            value={view.config.groupBy ?? (view.renderer === 'list' ? '' : (groupable[0]?.key ?? ''))}
+            value={view.config.groupBy ?? (view.renderer === 'list' || view.renderer === 'gallery' ? '' : (groupable[0]?.key ?? ''))}
             onChange={(e) => save({ config: { ...view.config, groupBy: e.target.value || undefined } })}
           >
-            {view.renderer === 'list' && <option value="">Pas de groupes</option>}
+            {(view.renderer === 'list' || view.renderer === 'gallery') && <option value="">Pas de groupes</option>}
             {groupable.map((d) => (
               <option key={d.key} value={d.key}>
                 {d.label}
@@ -358,7 +372,9 @@ function FilterRow({
         value={filter.op}
         onChange={(e) => {
           const op = e.target.value as FilterOperator;
-          onChange({ ...filter, op, value: operatorTakesValue(op) ? (filter.value ?? defaultValue(field, op)) : undefined });
+          // "est parmi" holds several values, the others one.
+          const kept = op === 'in' ? [filter.value ?? []].flat() : Array.isArray(filter.value) ? filter.value[0] : filter.value;
+          onChange({ ...filter, op, value: operatorTakesValue(op) ? ((kept as PropertyValue | undefined) ?? defaultValue(field, op)) : undefined });
         }}
       >
         {ops.map((op) => (
@@ -367,9 +383,25 @@ function FilterRow({
           </option>
         ))}
       </select>
-      {operatorTakesValue(filter.op) && <ValueInput field={field} value={filter.value ?? null} onChange={(value) => onChange({ ...filter, value })} />}
+      {filter.op === 'in' && <Choices options={field?.options ?? []} value={Array.isArray(filter.value) ? filter.value : []} onChange={(value) => onChange({ ...filter, value })} />}
+      {operatorTakesValue(filter.op) && filter.op !== 'in' && <ValueInput field={field} value={filter.value ?? null} onChange={(value) => onChange({ ...filter, value })} />}
       <RemoveButton label="Retirer ce filtre" onClick={onRemove} />
     </div>
+  );
+}
+
+function Choices({ options, value, onChange }: { options: ReadonlyArray<{ value: string; label: string }>; value: string[]; onChange(value: string[]): void }) {
+  return (
+    <span className="flex basis-full flex-wrap gap-1.5">
+      {options.map((o) => {
+        const on = value.includes(o.value);
+        return (
+          <button key={o.value} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])} className={`rounded-full px-3 py-1.5 text-[13px] ring-1 ring-inset transition-colors ${on ? 'ui-active ring-transparent' : 'text-ink-muted ring-line hover:text-ink'}`}>
+            {o.label}
+          </button>
+        );
+      })}
+    </span>
   );
 }
 

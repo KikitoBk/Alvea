@@ -1,11 +1,12 @@
-import { MAX_ONLINE_SIZE, extensionOf, fileOf, formatBytes, thumbKey, upAxisOf, type AlvObject, type Id } from '@alvea/model';
-import { Download, Focus, Grid3x3, LoaderCircle, Maximize2, Paperclip, Upload, X } from 'lucide-react';
+import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, extensionOf, fileOf, formatBytes, thumbKey, thumbPath, upAxisOf, type AlvObject, type GitHubPlace, type Id } from '@alvea/model';
+import { Download, Focus, Grid3x3, LoaderCircle, Maximize2, Paperclip, Share2, Upload, X, BookOpen } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import { addFiles, typed, useBlob, useBlobUrl, useFileOnline, useFiles } from '../data/files';
-import { useDb, useObjectIndex, useObjectTypes, useRelationsOf } from '../data/hooks';
+import { useDb, useObjectIndex, useObjects, useObjectTypes, useRelationsOf } from '../data/hooks';
 import type { ModelInfo, Viewer } from '../three/viewer';
 import { useUi } from '../state/ui';
+import { useGitHub } from './githubShared';
 import { SectionTitle, TypeIcon } from './ui';
 
 type FileInfo = NonNullable<ReturnType<typeof fileOf>>;
@@ -13,11 +14,11 @@ type FileInfo = NonNullable<ReturnType<typeof fileOf>>;
 /** The picture of a file on a card: the image itself in small, or the 3D model. Nothing until there is one. */
 export function FileThumb({ object, className = '' }: { object: AlvObject; className?: string }) {
   const file = fileOf(object);
-  const pictured = file && (file.kind === 'image' || file.kind === 'model3d');
-  const { blob } = useBlob(object.spaceId, pictured ? thumbKey(file.hash) : null, { quiet: true });
+  const pictured = file && (file.kind === 'image' || file.kind === 'model3d' || file.kind === 'epub');
+  const { blob } = useBlob(object.spaceId, pictured ? thumbKey(file.hash) : null, { quiet: true, place: file?.stored ? { ...file.stored, path: thumbPath(file.hash) } : null });
   const url = useBlobUrl(blob);
   if (!url || !file) return null;
-  return <img src={url} alt="" draggable={false} data-testid="file-thumb" className={`${file.kind === 'image' ? 'object-cover' : 'object-contain'} ${className}`} />;
+  return <img src={url} alt="" draggable={false} data-testid="file-thumb" className={`${file.kind !== 'model3d' ? 'object-cover' : 'object-contain'} ${className}`} />;
 }
 
 /** A file, shown for what it is: image, sound, film, PDF, text or 3D model. */
@@ -28,7 +29,7 @@ export function FilePreview({ object, large = false }: { object: AlvObject; larg
 }
 
 function Preview({ object, file, large }: { object: AlvObject; file: FileInfo; large: boolean }) {
-  const { blob, error } = useBlob(object.spaceId, file.hash);
+  const { blob, error } = useBlob(object.spaceId, file.hash, { place: file.stored });
   const openPage = useUi((s) => s.openPage);
   const showing = file.kind !== 'other';
   return (
@@ -45,8 +46,9 @@ function Preview({ object, file, large }: { object: AlvObject; file: FileInfo; l
         showing && <Content object={object} blob={blob} file={file} large={large} />
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+        {blob && file.kind === 'epub' && <ShareFile blob={blob} name={file.name} />}
         {blob && <DownloadLink blob={blob} name={file.name} />}
-        {!large && showing && (
+        {!large && showing && file.kind !== 'epub' && (
           <button type="button" onClick={() => openPage(object.id)} className="inline-flex items-center gap-1.5 text-ink-muted hover:text-ink">
             <Maximize2 size={13} /> Voir en grand
           </button>
@@ -67,11 +69,41 @@ function DownloadLink({ blob, name }: { blob: Blob; name: string }) {
   );
 }
 
+/** Hands the file to another app of the device (a reading app, for a book), where the browser can. */
+function ShareFile({ blob, name }: { blob: Blob; name: string }) {
+  const file = new File([blob], name, { type: 'application/epub+zip' });
+  if (typeof navigator.canShare !== 'function' || !navigator.canShare({ files: [file] })) return null;
+  return (
+    <button type="button" onClick={() => void navigator.share({ files: [file] }).catch(() => undefined)} className="inline-flex items-center gap-1.5 text-ink-muted hover:text-ink">
+      <Share2 size={13} /> Ouvrir dans une autre appli
+    </button>
+  );
+}
+
 /** Says when a file is only here, and why. */
 function Whereabouts({ object, file }: { object: AlvObject; file: FileInfo }) {
   const signedIn = useAccount((s) => s.mode === 'account');
   const online = useFileOnline(object.spaceId, file.hash);
-  const noStorage = useFiles((s) => s.noStorage);
+  const { noStorage, githubError } = useFiles();
+  const token = useGitHub((s) => s.token);
+  const repository = useObjects(object.spaceId).find((o) => o.typeId === 'type.repository' && o.properties.stores_files === true);
+  if (file.stored) {
+    const { owner, name, path } = file.stored;
+    return (
+      <a href={`https://github.com/${owner}/${name}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}`} target="_blank" rel="noreferrer" className="text-[12.5px] text-ink-faint hover:text-ink">
+        Rangé dans {owner}/{name}
+      </a>
+    );
+  }
+  if (repository && online === false) {
+    const why =
+      file.size > MAX_GITHUB_SIZE
+        ? 'Trop gros pour GitHub (100 Mo au plus) : seulement sur cet appareil.'
+        : !token
+          ? 'Seulement sur cet appareil : connecte GitHub pour l’envoyer dans le dépôt.'
+          : (githubError ?? `Envoi vers ${String(repository.properties.repo)}…`);
+    return <span className="text-[12.5px] text-ink-faint">{why}</span>;
+  }
   if (!signedIn || online !== false) return null;
   const why =
     file.size > MAX_ONLINE_SIZE
@@ -84,8 +116,21 @@ function Whereabouts({ object, file }: { object: AlvObject; file: FileInfo }) {
 
 function Content({ object, blob, file, large }: { object: AlvObject; blob: Blob; file: FileInfo; large: boolean }) {
   if (file.kind === 'model3d') return <ModelView object={object} blob={blob} file={file} large={large} />;
+  if (file.kind === 'epub') return <BookButton object={object} />;
   if (file.kind === 'text') return <TextView blob={blob} large={large} />;
   return <MediaView blob={blob} file={file} large={large} />;
+}
+
+function BookButton({ object }: { object: AlvObject }) {
+  const read = useUi((s) => s.read);
+  return (
+    <div className="flex items-end gap-4">
+      <FileThumb object={object} className="aspect-2/3 w-[116px] rounded-xl" />
+      <button type="button" onClick={() => read(object.id)} className="btn-amber flex h-11 items-center gap-2 rounded-2xl px-5 font-semibold">
+        <BookOpen size={17} /> {object.properties.position ? 'Reprendre la lecture' : 'Lire'}
+      </button>
+    </div>
+  );
 }
 
 function MediaView({ blob, file, large }: { blob: Blob; file: FileInfo; large: boolean }) {
@@ -221,7 +266,7 @@ export function pickFiles(onPick: (files: File[]) => void) {
 export function useAddFiles() {
   const db = useDb();
   const types = useObjectTypes().byKey;
-  return useCallback((files: readonly File[], where: { spaceId: Id; attachTo?: Id }) => addFiles(db, files, { ...where, types }), [db, types]);
+  return useCallback((files: readonly File[], where: { spaceId: Id; attachTo?: Id; stored?: GitHubPlace }) => addFiles(db, files, { ...where, types }), [db, types]);
 }
 
 /** Files attached to an object, and the way to attach more. */

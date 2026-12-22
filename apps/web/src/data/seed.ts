@@ -134,13 +134,34 @@ const HOME_VIEWS: ViewSeed[] = [
   { name: 'Bilan global', renderer: 'dashboard', query: {}, config: { groupBy: 'status' } },
 ];
 
+/** For an alvéole about games, films, books… (decision 0018). */
+const media = (kinds: string[]): ViewQuery => ({ typeKeys: ['media_item'], filters: [{ field: 'media_kind', op: 'in', value: kinds }], sort: [{ field: 'updatedAt', direction: 'desc' }] });
+const LIBRARY_VIEWS: ViewSeed[] = [
+  { name: 'Tout', renderer: 'gallery', query: { typeKeys: ['media_item', 'video'], sort: [{ field: 'updatedAt', direction: 'desc' }] } },
+  { name: 'Jeux', renderer: 'gallery', query: media(['game']), config: { groupBy: 'status' } },
+  { name: 'Films et séries', renderer: 'gallery', query: media(['movie', 'series']), config: { groupBy: 'status' } },
+  { name: 'Animes et mangas', renderer: 'gallery', query: media(['anime', 'manga']), config: { groupBy: 'status' } },
+  { name: 'Livres', renderer: 'gallery', query: media(['book']), config: { groupBy: 'status' } },
+  { name: 'Vidéos', renderer: 'gallery', query: { typeKeys: ['video'], sort: [{ field: 'createdAt', direction: 'desc' }] }, config: { groupBy: 'status' } },
+  { name: 'Liens', renderer: 'list', query: { typeKeys: ['link'], sort: [{ field: 'important', direction: 'desc' }, { field: 'title', direction: 'asc' }] }, config: { columns: ['important', 'site', 'tags'] } },
+  { name: 'Listes', renderer: 'gallery', query: { typeKeys: ['collection'], sort: [{ field: 'title', direction: 'asc' }] } },
+];
+
+/** Returns the first one's id. */
+export async function insertLibraryViews(tx: Transaction, spaceId: string): Promise<string> {
+  const last = await tx.getOptional<{ p: number | null }>('SELECT max(position) AS p FROM views WHERE space_id = ?', [spaceId]);
+  const [first] = await insertViews(tx, spaceId, LIBRARY_VIEWS, (last?.p ?? -1) + 1);
+  return first!;
+}
+
 /** Views of an alvéole belong to it; home views (no alvéole) to the current user. */
-async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewSeed[], firstPosition = 0) {
+async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewSeed[], firstPosition = 0): Promise<string[]> {
+  const ids = seeds.map(() => newId());
   for (const [i, v] of seeds.entries()) {
     await tx.execute(
       'INSERT INTO views (id, space_id, owner_id, name, renderer, query, config, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [
-        newId(),
+        ids[i]!,
         spaceId,
         spaceId === null ? currentUserId() : null,
         v.name,
@@ -151,17 +172,19 @@ async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewS
       ],
     );
   }
+  return ids;
 }
 
 /** A new alvéole with its default views, owned by the current user. */
-export async function createSpace(tx: Transaction, kind: 'personal' | 'group', name: string, icon: string, at: string) {
+export async function createSpace(tx: Transaction, kind: 'personal' | 'group', name: string, icon: string, at: string, library = false) {
   const id = newId();
   await tx.execute(
     'INSERT INTO spaces (id, kind, name, icon, parent_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)',
     [id, kind, name, icon, currentUserId(), at, at],
   );
   await tx.execute('INSERT INTO space_members (id, space_id, user_id, role) VALUES (?, ?, ?, ?)', [newId(), id, currentUserId(), 'owner']);
-  await insertViews(tx, id, DEFAULT_VIEWS);
+  if (library) await insertLibraryViews(tx, id);
+  else await insertViews(tx, id, DEFAULT_VIEWS);
   return id;
 }
 

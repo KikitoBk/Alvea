@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Check, Cloud, Download, FileText, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
+import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
@@ -33,12 +33,15 @@ export function CommandPalette({
   onCreateTask,
   onCreateDocument,
   onAddFiles,
+  onAddLibrary,
 }: {
   spaces: Space[];
   types: TypeIndex;
   onCreateTask: () => void;
   onCreateDocument: () => void;
   onAddFiles: () => void;
+  /** Adds the library's views to the open alvéole, when it has none. */
+  onAddLibrary?: () => Promise<void>;
 }) {
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPaletteOpen);
@@ -52,6 +55,8 @@ export function CommandPalette({
   const openInstall = usePwa((s) => s.setInstallDialog);
   const openAccount = useAccount((s) => s.setDialogOpen);
   const setSpaceDialog = useUi((s) => s.setSpaceDialog);
+  const setAddDialog = useUi((s) => s.setAddDialog);
+  const setAccountsOpen = useUi((s) => s.setAccountsOpen);
   const currentSpace = useUi((s) => s.spaceId);
   const objects = useObjectIndex();
   const db = usePowerSync();
@@ -105,6 +110,17 @@ export function CommandPalette({
           </Item>
           <Item value="action ajouter fichiers importer image pdf modèle 3d stl glb" onSelect={() => run(onAddFiles)}>
             <Paperclip size={14} className="text-ink-muted" /> Ajouter des fichiers
+          </Item>
+          <Item value="ajouter médiathèque jeu film série anime manga livre vidéo youtube lien" onSelect={() => run(() => setAddDialog({}))}>
+            <Clapperboard size={14} className="text-ink-muted" /> Ajouter un jeu, un film, une vidéo, un lien…
+          </Item>
+          {onAddLibrary && (
+            <Item value="vues médiathèque collections galerie jeux films livres" onSelect={() => run(onAddLibrary)}>
+              <GalleryVerticalEnd size={14} className="text-ink-muted" /> Ajouter les vues de médiathèque à cette alvéole
+            </Item>
+          )}
+          <Item value="comptes reliés relier steam myanimelist mal tmdb connecter médiathèque" onSelect={() => run(() => setAccountsOpen(true))}>
+            <Gamepad2 size={14} className="text-ink-muted" /> Relier Steam, MyAnimeList ou TMDB
           </Item>
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil

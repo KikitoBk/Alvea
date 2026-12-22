@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Id } from '@alvea/model';
+import type { Id, MediaKind } from '@alvea/model';
 
 /**
  * Navigation state only: which space, which view, which object is open.
@@ -16,6 +16,12 @@ interface UiState {
   paletteOpen: boolean;
   /** Alvéole dialog: create one, its settings, or join one with a code. */
   spaceDialog: SpaceDialog | null;
+  /** Adding to the library: a game, a film, a video, a link… */
+  addDialog: AddRequest | null;
+  /** Steam, MyAnimeList and TMDB. */
+  accountsOpen: boolean;
+  /** The book open in the reader (its file's id). */
+  readingId: Id | null;
   /** Visual theme of this device. Not data: it never leaves the browser. */
   theme: Theme;
 
@@ -26,7 +32,20 @@ interface UiState {
   select(objectId: Id | null): void;
   setPaletteOpen(open: boolean): void;
   setSpaceDialog(dialog: SpaceDialog | null): void;
+  setAddDialog(request: AddRequest | null): void;
+  setAccountsOpen(open: boolean): void;
+  read(fileId: Id | null): void;
   setTheme(theme: Theme): void;
+}
+
+export type AddKind = MediaKind | 'video' | 'link';
+export interface AddRequest {
+  kind?: AddKind;
+  /** What was pasted or shared. */
+  text?: string;
+  title?: string;
+  spaceId?: Id;
+  listId?: Id;
 }
 
 export type SpaceDialog = { mode: 'create' } | { mode: 'settings'; spaceId: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
@@ -75,6 +94,9 @@ export const useUi = create<UiState>((set) => ({
   pageId: null,
   paletteOpen: false,
   spaceDialog: null,
+  addDialog: null,
+  accountsOpen: false,
+  readingId: null,
   theme: loadTheme(),
 
   goToSpace: (spaceId) => set({ spaceId, pageId: null }),
@@ -85,6 +107,9 @@ export const useUi = create<UiState>((set) => ({
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setSpaceDialog: (spaceDialog) => set({ spaceDialog }),
+  setAddDialog: (addDialog) => set({ addDialog }),
+  setAccountsOpen: (accountsOpen) => set({ accountsOpen }),
+  read: (readingId) => set({ readingId }),
   setTheme: (theme) => {
     applyTheme(theme);
     try {

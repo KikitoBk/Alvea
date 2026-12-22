@@ -45,8 +45,12 @@ const assignee: PropertyDef = { key: 'assignee', label: 'Assigné à', kind: 'te
 const fileProperties: PropertyDef[] = [
   { key: 'format', label: 'Format', kind: 'text', source: 'file' },
   { key: 'size', label: 'Taille', kind: 'number', source: 'file', unit: 'bytes' },
+  // Where one stopped reading (EPUB).
+  { key: 'position', label: 'Page lue', kind: 'text', source: 'file', hidden: true },
   { key: 'mime', label: 'Type MIME', kind: 'text', source: 'file', hidden: true },
   { key: 'hash', label: 'Empreinte', kind: 'text', source: 'file', hidden: true },
+  // Set once the bytes are in a GitHub repository (decision 0017).
+  { key: 'stored', label: 'Rangé dans', kind: 'text', source: 'file', hidden: true },
 ];
 
 const tags: PropertyDef = { key: 'tags', label: 'Tags', kind: 'multiSelect', options: [] };
@@ -146,6 +150,8 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'url', label: 'URL', kind: 'url', source: 'github' },
       { key: 'description', label: 'Description', kind: 'text', source: 'github' },
       { key: 'default_branch', label: 'Branche principale', kind: 'text', source: 'github' },
+      // The files added to the alvéole are kept in this repository.
+      { key: 'stores_files', label: 'Range les fichiers', kind: 'checkbox', hidden: true },
       { key: 'synced_at', label: 'Mis à jour depuis GitHub', kind: 'date', source: 'github' },
     ],
   }),
@@ -250,7 +256,8 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
   }),
   define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [...fileProperties, tags] }),
   define({ key: 'asset', name: 'Asset', pluralName: 'Assets', icon: 'image', properties: [tags] }),
-  define({ key: 'collection', name: 'Collection', pluralName: 'Collections', icon: 'library', properties: [] }),
+  // A list one makes: things belong to as many lists as wanted (decision 0018).
+  define({ key: 'collection', name: 'Liste', pluralName: 'Listes', icon: 'library', properties: [{ key: 'description', label: 'Description', kind: 'text', multiline: true }, tags] }),
   define({
     key: 'media_item',
     name: 'Média',
@@ -266,6 +273,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
           { value: 'movie', label: 'Film' },
           { value: 'series', label: 'Série' },
           { value: 'anime', label: 'Anime' },
+          { value: 'manga', label: 'Manga' },
           { value: 'book', label: 'Livre' },
           { value: 'music', label: 'Musique' },
         ],
@@ -273,12 +281,61 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       status([
         { value: 'wishlist', label: 'À découvrir', tone: 'neutral' },
         { value: 'in_progress', label: 'En cours', tone: 'accent' },
+        { value: 'paused', label: 'En pause', tone: 'warning' },
         { value: 'done', label: 'Terminé', tone: 'success' },
         { value: 'dropped', label: 'Abandonné', tone: 'danger' },
       ]),
       { key: 'rating', label: 'Note', kind: 'rating', max: 5 },
+      { key: 'progress', label: 'Avancement', kind: 'number', min: 0 },
+      { key: 'total', label: 'Sur', kind: 'number', min: 0 },
+      { key: 'playtime', label: 'Temps de jeu', kind: 'number', source: 'steam', unit: 'minutes' },
+      { key: 'achievements', label: 'Succès', kind: 'text', source: 'steam' },
+      { key: 'year', label: 'Année', kind: 'number' },
+      { key: 'creator', label: 'Auteur ou studio', kind: 'text' },
+      { key: 'genres', label: 'Genres', kind: 'text' },
+      { key: 'url', label: 'Fiche', kind: 'url' },
       priority,
       tags,
+      { key: 'cover', label: 'Couverture', kind: 'url', hidden: true },
+      // Which entry of which catalogue it is, and its ids elsewhere.
+      { key: 'ref', label: 'Référence', kind: 'text', hidden: true },
+      { key: 'steam_id', label: 'Id Steam', kind: 'number', hidden: true },
+      { key: 'mal_id', label: 'Id MyAnimeList', kind: 'number', hidden: true },
+      { key: 'tmdb_id', label: 'Id TMDB', kind: 'number', hidden: true },
+      // What Alvéa and an outside account last agreed on (accounts.ts).
+      { key: 'agreed', label: 'Accord', kind: 'text', hidden: true },
+    ],
+  }),
+  define({
+    key: 'video',
+    name: 'Vidéo',
+    pluralName: 'Vidéos',
+    icon: 'play',
+    properties: [
+      status([
+        { value: 'todo', label: 'À regarder', tone: 'neutral' },
+        { value: 'done', label: 'Vue', tone: 'success' },
+      ]),
+      { key: 'creator', label: 'Chaîne', kind: 'text' },
+      { key: 'url', label: 'URL', kind: 'url' },
+      tags,
+      { key: 'cover', label: 'Image', kind: 'url', hidden: true },
+      { key: 'ref', label: 'Référence', kind: 'text', hidden: true },
+    ],
+  }),
+  define({
+    key: 'link',
+    name: 'Lien',
+    pluralName: 'Liens',
+    icon: 'link',
+    properties: [
+      { key: 'important', label: 'Important', kind: 'checkbox' },
+      { key: 'url', label: 'URL', kind: 'url' },
+      { key: 'site', label: 'Site', kind: 'text' },
+      { key: 'description', label: 'Description', kind: 'text', multiline: true },
+      tags,
+      { key: 'cover', label: 'Image', kind: 'url', hidden: true },
+      { key: 'ref', label: 'Référence', kind: 'text', hidden: true },
     ],
   }),
   define({

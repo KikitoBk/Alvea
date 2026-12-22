@@ -12,7 +12,7 @@
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "test:backend": "node backend/supabase/rls.test.mjs"
+    "test:backend": "node backend/supabase/rls.test.mjs && node --test backend/supabase/functions/alvea/relay.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

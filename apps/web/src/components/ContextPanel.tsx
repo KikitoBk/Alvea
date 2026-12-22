@@ -1,6 +1,6 @@
 import { QUIET_TYPE_KEYS, formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
 import { Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
 import { createRelation, deleteObject, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
@@ -9,6 +9,9 @@ import { AttachedFiles, FilePreview } from './Files';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
 import { Hexagon, SectionTitle, TypeIcon } from './ui';
+
+const MediaPanel = lazy(() => import('./MediaPanel'));
+const MEDIA = new Set(['media_item', 'video', 'link', 'collection']);
 
 /**
  * The context of an object: its properties, everything it is related to and
@@ -62,9 +65,15 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
         <TitleEditor key={object.id} object={object} type={type} />
         {pageId !== object.id && <FilePreview object={object} />}
 
+        {type && MEDIA.has(type.key) && (
+          <Suspense fallback={null}>
+            <MediaPanel key={object.id} object={object} type={type} />
+          </Suspense>
+        )}
+
         <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
           {type?.properties.length === 0 && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
-          {type?.properties.filter((def) => !def.hidden).map((def) => (
+          {type?.properties.filter((def) => !def.hidden && !(def.source === 'steam' && object.properties[def.key] == null)).map((def) => (
             <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
               <span className="text-ink-faint">{def.label}</span>
               <PropertyEditor
@@ -173,6 +182,7 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
       const line = { relation: r, label, other: index.get(outgoing ? r.toId : r.fromId) };
       if (!line.other) continue; // target deleted or not visible
       if (types.byId.get(line.other.typeId)?.key === 'commit') continue; // commits have their own section
+      if (r.typeId === 'relation.belongs_to' && MEDIA.has(types.byId.get((outgoing ? object : line.other).typeId)?.key ?? '') && (outgoing ? line.other : object).typeId === 'type.collection') continue; // lists have theirs too
       map.set(label, [...(map.get(label) ?? []), line]);
     }
     return [...map.entries()];

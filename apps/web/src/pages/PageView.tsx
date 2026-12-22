@@ -11,6 +11,8 @@ import { MentionContext, type MentionTarget } from './mentions';
 // The editor and its styles weigh more than the rest of the app: loaded on first page.
 const PageEditor = lazy(() => import('./PageEditor'));
 
+const ListItems = lazy(() => import('../components/MediaPanel').then((m) => ({ default: m.ListItems })));
+
 const SAVE_DELAY_MS = 600;
 
 /**
@@ -118,6 +120,11 @@ export function PageView({ id }: { id: Id }) {
       />
 
       <FilePreview object={object} large />
+      {type?.key === 'collection' && (
+        <Suspense fallback={null}>
+          <ListItems object={object} large />
+        </Suspense>
+      )}
 
       <MentionContext.Provider value={mentionContext}>
         <Suspense fallback={<p className="px-[54px] py-4 text-ink-faint">Ouverture de l'éditeur…</p>}>

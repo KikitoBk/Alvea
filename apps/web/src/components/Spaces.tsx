@@ -124,11 +124,12 @@ function CreateSpace({ onDone }: { onDone(): void }) {
   const goToSpace = useUi((s) => s.goToSpace);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<Space['kind']>('personal');
+  const [library, setLibrary] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const id = await createSpace(db, name, kind);
+    const id = await createSpace(db, name, kind, library);
     goToSpace(id);
     onDone();
   };
@@ -137,6 +138,13 @@ function CreateSpace({ onDone }: { onDone(): void }) {
     <form onSubmit={submit} className="flex flex-col gap-3">
       <input className={FIELD} autoFocus required placeholder="Nom de l’alvéole" value={name} onChange={(e) => setName(e.target.value)} />
       <KindChoice value={kind} onChange={setKind} />
+      <label className="flex items-start gap-2.5 px-1 py-1">
+        <input type="checkbox" className="mt-0.5 size-4 accent-amber" checked={library} onChange={(e) => setLibrary(e.target.checked)} />
+        <span>
+          Médiathèque
+          <span className="block text-[13px] text-ink-muted">Avec les vues Jeux, Films et séries, Animes et mangas, Livres, Vidéos, Liens et Listes.</span>
+        </span>
+      </label>
       <button type="submit" className="btn-amber mt-1 h-11 rounded-xl font-semibold">
         Créer l’alvéole
       </button>

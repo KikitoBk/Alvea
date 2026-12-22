@@ -8,6 +8,7 @@ import { cancelGitHubChange, requestGitHubChange, retryGitHubChange } from '../d
 import type { OutboxEntry } from '../data/rows';
 import { useUi } from '../state/ui';
 import { RepositoryAccess } from './GitHubAccess';
+import { FileStorage, RepositoryFiles } from './GitHubFiles';
 import { GitHubConversation } from './GitHubThread';
 import { AREA, AddTokenLink, CHIP, FIELD, FormButtons, TokenHint, TokenSetting, ago, clip, useGitHub, useOnline } from './githubShared';
 import { SectionTitle } from './ui';
@@ -159,6 +160,7 @@ export function GitHubSection({ spaceId }: { spaceId: Id }) {
         Choisir ou créer un dépôt
       </button>
       <TokenSetting />
+      <FileStorage spaceId={spaceId} />
     </section>
   );
 }
@@ -267,6 +269,7 @@ export function GitHubPanel({ object, types }: { object: AlvObject; types: TypeI
       <section className="px-5 pt-1 pb-4">
         <SectionTitle icon={<Users size={13} />}>Accès sur GitHub</SectionTitle>
         <RepositoryAccess key={object.id} repository={object} />
+        <RepositoryFiles key={`files-${object.id}`} repository={object} />
       </section>
     );
   if (key === 'repository' || key === 'commit' || key === 'person') return null;

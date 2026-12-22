@@ -13,6 +13,7 @@ export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   canvas: 'Canvas',
   graph: 'Graphe',
   dashboard: 'Tableau de bord',
+  gallery: 'Galerie',
 };
 
 /** A field a view can filter or sort on: the title, or a property of its types. */
@@ -43,7 +44,7 @@ const OPERATORS: Record<PropertyKind, FilterOperator[]> = {
   rating: ['eq', 'gt', 'lt', 'isEmpty', 'isNotEmpty'],
   checkbox: ['eq'],
   date: ['lt', 'gt', 'eq', 'isEmpty', 'isNotEmpty'],
-  select: ['eq', 'neq', 'isEmpty', 'isNotEmpty'],
+  select: ['eq', 'neq', 'in', 'isEmpty', 'isNotEmpty'],
   multiSelect: ['eq', 'neq', 'isEmpty', 'isNotEmpty'],
 };
 
@@ -61,6 +62,8 @@ export function operatorLabel(op: FilterOperator, kind: PropertyKind): string {
       return multi ? 'contient' : kind === 'checkbox' ? 'est' : dated ? 'le' : 'est';
     case 'neq':
       return multi ? 'ne contient pas' : "n'est pas";
+    case 'in':
+      return 'est parmi';
     case 'contains':
       return 'contient';
     case 'gt':

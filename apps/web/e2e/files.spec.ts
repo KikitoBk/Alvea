@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { crc32 } from 'node:zlib';
 import { fakeBackend, signIn } from './fake-backend';
 
 /** A 20 mm cube, as a slicer writes it: binary STL. */
@@ -162,4 +163,106 @@ test('signed in, files go online, and come back from there', async ({ page }) =>
   await expect(page.getByTestId('table-row').first()).toBeVisible();
   await palette(page, 'photo.png', /photo\.png/);
   await expect(preview.getByRole('img', { name: 'photo.png' })).toBeVisible();
+});
+
+/** A zip without compression: enough for a book. */
+function zip(entries: Record<string, string>): Buffer {
+  const parts: Buffer[] = [];
+  const index: Buffer[] = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(entries)) {
+    const body = Buffer.from(text);
+    const file = Buffer.from(name);
+    const facts = Buffer.alloc(26);
+    facts.writeUInt16LE(20, 0);
+    facts.writeUInt32LE(crc32(body), 10);
+    facts.writeUInt32LE(body.length, 14);
+    facts.writeUInt32LE(body.length, 18);
+    facts.writeUInt16LE(file.length, 22);
+    parts.push(Buffer.from('PK\x03\x04'), facts, file, body);
+    const end = Buffer.alloc(14);
+    end.writeUInt32LE(at, 10);
+    index.push(Buffer.from('PK\x01\x02'), Buffer.from([20, 0]), facts, end, file);
+    at += 30 + file.length + body.length;
+  }
+  const directory = Buffer.concat(index);
+  const last = Buffer.alloc(18);
+  last.writeUInt16LE(Object.keys(entries).length, 4);
+  last.writeUInt16LE(Object.keys(entries).length, 6);
+  last.writeUInt32LE(directory.length, 8);
+  last.writeUInt32LE(at, 12);
+  return Buffer.concat([...parts, directory, Buffer.from('PK\x05\x06'), last]);
+}
+const chapter = (n: number) => `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapitre ${n}</title></head><body><h1>Chapitre ${n}</h1><script>parent.document.title = 'pirate'</script>${`<p>Le vaisseau du chapitre ${n} poursuit sa route entre les étoiles, lentement.</p>`.repeat(60)}</body></html>`;
+const EPUB = zip({
+  mimetype: 'application/epub+zip',
+  'META-INF/container.xml': '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="livre.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+  'livre.opf': '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>Le long voyage</dc:title><dc:language>fr</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>',
+  'nav.xhtml': '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>n</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">Chapitre 1</a></li><li><a href="c2.xhtml">Chapitre 2</a></li></ol></nav></body></html>',
+  'c1.xhtml': chapter(1),
+  'c2.xhtml': chapter(2),
+});
+
+test('an EPUB is read here, and opens again where it was left', async ({ page }) => {
+  await openAlveole(page);
+  await pick(page, [{ name: 'Le long voyage.epub', mimeType: 'application/epub+zip', buffer: EPUB }], () => palette(page, 'ajouter fichiers', /Ajouter des fichiers/));
+  await page.getByRole('button', { name: 'Lire', exact: true }).click();
+  const reader = page.getByTestId('epub-reader');
+  const text = reader.frameLocator('iframe');
+  await expect(text.getByRole('heading', { name: 'Chapitre 1' })).toBeVisible();
+  await reader.getByLabel('Chapitre').selectOption('Chapitre 2');
+  await expect(text.getByRole('heading', { name: 'Chapitre 2' })).toBeVisible();
+  await reader.getByRole('button', { name: 'Page suivante' }).click();
+  await expect(reader.locator('footer')).toContainText(/\d+ %/);
+  expect(await page.title()).not.toBe('pirate'); // a book's scripts do not run
+  await page.waitForTimeout(900);
+  await reader.getByRole('button', { name: 'Fermer le livre' }).click();
+  await page.getByRole('button', { name: 'Reprendre la lecture' }).click();
+  await expect(reader.getByLabel('Chapitre')).toHaveValue(/c2/);
+});
+
+test('files are kept in a GitHub repository, and come from one', async ({ page }) => {
+  const stored = new Map<string, Buffer>();
+  const messages: string[] = [];
+  const repo = { full_name: 'kilian/alvea-fichiers', name: 'alvea-fichiers', private: true, default_branch: 'main', html_url: 'https://github.com/kilian/alvea-fichiers', pushed_at: '2026-12-21T10:00:00Z' };
+  await page.route('https://api.github.com/**', (route) => {
+    const req = route.request();
+    const path = decodeURIComponent(new URL(req.url()).pathname);
+    if (path === '/user') return route.fulfill({ json: { login: 'kilian' } });
+    if (path === '/user/repos' && req.method() === 'POST') return route.fulfill({ status: 201, json: repo });
+    if (path === '/repos/kilian/alvea-fichiers') return route.fulfill({ json: repo });
+    const file = path.match(/\/contents\/(.+)$/)?.[1];
+    if (file && req.method() === 'PUT') {
+      const body = req.postDataJSON() as { content: string; message: string };
+      stored.set(file, Buffer.from(body.content, 'base64'));
+      messages.push(body.message);
+      return route.fulfill({ status: 201, json: {} });
+    }
+    if (file) return stored.has(file) ? route.fulfill({ body: stored.get(file)!, contentType: 'application/octet-stream' }) : route.fulfill({ status: 404, json: {} });
+    if (path.includes('/git/trees/')) return route.fulfill({ json: { tree: [{ type: 'blob', path: 'pieces/roue.stl', size: 684 }, { type: 'blob', path: 'README.md', size: 3 }] } });
+    return route.fulfill({ json: [] });
+  });
+  await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'jeton-de-test'));
+  await openAlveole(page, 'Tous les objets');
+  await palette(page, 'réglages', /Réglages et membres/);
+  await page.getByLabel('Où ranger les fichiers').selectOption({ label: 'un nouveau dépôt GitHub privé…' });
+  await expect(page.getByTestId('file-storage')).toContainText('Les nouveaux fichiers et modèles 3D y sont ajoutés');
+  await page.keyboard.press('Escape');
+
+  const cube = cubeStl();
+  await pick(page, [{ name: 'Pièce n°1.stl', mimeType: '', buffer: cube }], () => palette(page, 'ajouter fichiers', /Ajouter des fichiers/));
+  await expect(page.getByTestId('file-preview')).toContainText('Rangé dans kilian/alvea-fichiers', { timeout: 20_000 });
+  const path = [...stored.keys()].find((k) => k.endsWith('.stl'))!;
+  expect(path).toMatch(/^fichiers\/Piece-n-1-[0-9a-f]{8}\.stl$/);
+  expect(stored.get(path)!.equals(cube)).toBe(true);
+  expect(messages.every((m) => m.includes('[skip ci]'))).toBe(true);
+
+  // A model the repository already holds.
+  stored.set('pieces/roue.stl', cubeStl(35));
+  await palette(page, 'alvea-fichiers', /alvea-fichiers/);
+  await page.getByRole('button', { name: 'Parcourir ses modèles 3D et fichiers' }).click();
+  await page.getByRole('button', { name: 'Ajouter pieces/roue.stl' }).click();
+  await expect(page.getByTestId('context-panel').getByLabel('Titre')).toHaveValue(/roue/);
+  await expect(page.getByTestId('file-preview')).toContainText('Rangé dans');
+  await expect(page.getByTestId('file-preview').locator('canvas')).toBeVisible();
 });

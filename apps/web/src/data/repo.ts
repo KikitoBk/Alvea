@@ -1,12 +1,17 @@
 import {
+  ACCOUNT_KEYS,
   applyPatch,
   baseRelationTypeId,
   coercePropertyValue,
   diffMentions,
   extractMentions,
+  mediaObjectId,
   newId,
   spaceGlyph,
+  writeAgreed,
+  type AccountPlan,
   type ActivityAction,
+  type TrackState,
   type Id,
   type ObjectPatch,
   type ObjectType,
@@ -26,7 +31,7 @@ import {
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { currentUserId } from './user';
-import { createSpace as insertSpace } from './seed';
+import { createSpace as insertSpace, insertLibraryViews } from './seed';
 import { toObject, toObjectType, toOutboxEntry } from './rows';
 import type { ObjectRow, ObjectTypeRow, OutboxRow } from './schema';
 
@@ -188,8 +193,8 @@ export async function deleteRelation(db: PowerSyncDatabase, relationId: Id): Pro
 // Alvéoles and people. Not objects: no activity lines.
 // ---------------------------------------------------------------------------
 
-export async function createSpace(db: PowerSyncDatabase, name: string, kind: 'personal' | 'group'): Promise<Id> {
-  return db.writeTransaction((tx) => insertSpace(tx, kind, name.trim(), spaceGlyph(name), new Date().toISOString()));
+export async function createSpace(db: PowerSyncDatabase, name: string, kind: 'personal' | 'group', library = false): Promise<Id> {
+  return db.writeTransaction((tx) => insertSpace(tx, kind, name.trim(), spaceGlyph(name), new Date().toISOString(), library));
 }
 
 export async function renameSpace(db: PowerSyncDatabase, spaceId: Id, name: string): Promise<void> {
@@ -643,4 +648,127 @@ export async function changeObjectType(db: PowerSyncDatabase, id: Id, to: Object
     ]);
     await logActivity(tx, id, 'update', { type: [row.type_id, to.id] }, at);
   });
+}
+
+/** Notes where a file's bytes went. The file itself did not change: no history. */
+export async function setFilePlace(db: PowerSyncDatabase, id: Id, place: string): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
+    if (row) await tx.execute('UPDATE objects SET properties = ? WHERE id = ?', [JSON.stringify({ ...(JSON.parse(row.properties ?? '{}') as PropertyValues), stored: place }), id]);
+  });
+}
+
+/** Which repository keeps the files of an alvéole. null: none, they go to the usual storage. */
+export async function setFileRepository(db: PowerSyncDatabase, spaceId: Id, repositoryId: Id | null): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const type = await typeOf(tx, 'type.repository');
+    for (const row of await tx.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND type_id = 'type.repository'", [spaceId])) {
+      const { object, diff } = applyPatch(toObject(row), { properties: { stores_files: row.id === repositoryId ? true : null } }, type, at);
+      if (Object.keys(diff).length === 0) continue;
+      await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(object.properties), at, row.id]);
+      await logActivity(tx, row.id, 'update', diff, at);
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Media library (decisions 0018 and 0020)
+
+async function relateIn(tx: Transaction, spaceId: Id, fromId: Id, toId: Id, at: string): Promise<void> {
+  const typeId = 'relation.belongs_to';
+  if (fromId === toId || (await tx.getOptional('SELECT id FROM relations WHERE from_id = ? AND to_id = ? AND type_id = ?', [fromId, toId, typeId]))) return;
+  await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), spaceId, fromId, toId, typeId, at]);
+  await logActivity(tx, fromId, 'relate', { [`relation.${typeId}`]: [null, toId] }, at);
+}
+
+async function insertWithId(tx: Transaction, id: Id, spaceId: Id, typeId: Id, title: string, properties: PropertyValues, at: string): Promise<void> {
+  await tx.execute(
+    `INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at)
+     VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)`,
+    [id, spaceId, typeId, title, JSON.stringify(properties), at, at],
+  );
+  await logActivity(tx, id, 'create', { title: [null, title] }, at);
+}
+
+export interface NewEntry {
+  spaceId: Id;
+  typeId: 'type.media_item' | 'type.video' | 'type.link';
+  title: string;
+  /** With its `ref`: the same entry added twice stays one object. */
+  properties: PropertyValues;
+  /** Lists it goes in. */
+  lists?: readonly Id[];
+}
+
+/** Adds an entry of a catalogue, a video or a link; one already there is only put in the lists, and taken out of the trash. */
+export async function addEntry(db: PowerSyncDatabase, { spaceId, typeId, title, properties, lists = [] }: NewEntry): Promise<{ id: Id; existed: boolean }> {
+  const at = nowIso();
+  let id = mediaObjectId(spaceId, String(properties.ref ?? newId()));
+  let existed = false;
+  await db.writeTransaction(async (tx) => {
+    let row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+    // The same work can have come from another catalogue.
+    for (const key of Object.values(ACCOUNT_KEYS))
+      if (!row && properties[key])
+        row = await tx.getOptional<ObjectRow & { id: string }>(
+          `SELECT * FROM objects WHERE space_id = ? AND deleted_at IS NULL AND json_extract(properties, '$.${key}') = ? AND json_extract(properties, '$.media_kind') = ?`,
+          [spaceId, properties[key] as number, String(properties.media_kind)],
+        );
+    if (row) {
+      id = row.id;
+      existed = !row.deleted_at;
+      if (row.deleted_at) {
+        await tx.execute('UPDATE objects SET deleted_at = NULL, updated_at = ? WHERE id = ?', [at, id]);
+        await logActivity(tx, id, 'restore', {}, at);
+      }
+    } else await insertWithId(tx, id, spaceId, typeId, title.trim() || 'Sans titre', properties, at);
+    for (const list of lists) await relateIn(tx, spaceId, id, list, at);
+  });
+  return { id, existed };
+}
+
+/** Writes what an outside account brought, each change with its history line. */
+export async function applyAccountPlan(db: PowerSyncDatabase, spaceId: Id, plan: Pick<AccountPlan, 'create' | 'update'>): Promise<void> {
+  if (plan.create.length + plan.update.length === 0) return;
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const type = await typeOf(tx, 'type.media_item');
+    for (const c of plan.create) {
+      const row = await tx.getOptional<{ deleted_at: string | null }>('SELECT deleted_at FROM objects WHERE id = ?', [c.id]);
+      // In the trash: the person took it out of Alvéa, the account does not bring it back.
+      if (!row) await insertWithId(tx, c.id, spaceId, 'type.media_item', c.title, c.properties, at);
+    }
+    for (const u of plan.update) await patchQuietly(tx, u.id, u.properties, type, at);
+  });
+}
+
+/** Properties and history, but `agreed` alone says nothing to a person: it leaves no line. */
+async function patchQuietly(tx: Transaction, id: Id, properties: PropertyValues, type: ObjectType | undefined, at: string): Promise<void> {
+  const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+  if (!row) return;
+  const { object, diff } = applyPatch(toObject(row), { properties }, type, at);
+  if (Object.keys(diff).length === 0) return;
+  delete diff['properties.agreed'];
+  const told = Object.keys(diff).length > 0;
+  await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(object.properties), told ? at : (row.updated_at ?? at), id]);
+  if (told) await logActivity(tx, id, 'update', diff, at);
+}
+
+/** The account took the change: both sides agree again. */
+export async function setAgreed(db: PowerSyncDatabase, id: Id, state: TrackState): Promise<void> {
+  await db.writeTransaction(async (tx) => patchQuietly(tx, id, { agreed: writeAgreed(state) }, await typeOf(tx, 'type.media_item'), nowIso()));
+}
+
+/** Where one is in a book. Changes at each page turned: no history. */
+export async function setReadingPosition(db: PowerSyncDatabase, id: Id, position: string): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
+    if (row) await tx.execute('UPDATE objects SET properties = ? WHERE id = ?', [JSON.stringify({ ...(JSON.parse(row.properties ?? '{}') as PropertyValues), position }), id]);
+  });
+}
+
+/** Adds the library's views after those an alvéole already has. */
+export async function addLibraryViews(db: PowerSyncDatabase, spaceId: Id): Promise<Id> {
+  return db.writeTransaction((tx) => insertLibraryViews(tx, spaceId));
 }

@@ -74,6 +74,24 @@ Ensuite, chacun se connecte d'un clic, sans fabriquer de jeton.
 
 Dans Alvéa : Ctrl+K → « Ajouter ou créer un projet GitHub » → « Se connecter avec GitHub ».
 
+## 6. Relais pour Steam, TMDB, MyAnimeList (≈ 5 min, facultatif)
+
+La médiathèque marche sans. Le relais ajoute la recherche dans tout Steam, les affiches de films, « où regarder » par pays, et les comptes.
+
+1. **Dans Supabase**, Edge Functions → **Deploy a new function** → **Via Editor**. Nom : `alvea`. Remplacer tout le contenu par celui de [`backend/supabase/functions/alvea/index.ts`](../backend/supabase/functions/alvea/index.ts), puis **Deploy**.
+2. Dans les réglages de cette fonction, désactiver **Verify JWT with legacy secret** : la fonction vérifie elle-même qui appelle.
+3. **Les clés**, dans Edge Functions → **Secrets**. Chacune est facultative et gratuite ; elles ne vont nulle part ailleurs :
+
+| Secret | Donne | Où l'obtenir |
+|---|---|---|
+| `TMDB_KEY` | films et séries avec affiches, où regarder, compte TMDB | https://www.themoviedb.org/settings/api (compte gratuit, usage personnel) |
+| `STEAM_KEY` | heures de jeu et succès | https://steamcommunity.com/dev/apikey (domaine : `kikitobk.github.io`) |
+| `MAL_CLIENT_ID` | compte MyAnimeList | https://myanimelist.net/apiconfig → Create ID, App Redirect URL `https://kikitobk.github.io/Alvea/` |
+| `MAL_CLIENT_SECRET` | seulement si MyAnimeList en donne un | au même endroit |
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | jeux absents de Steam | https://dev.twitch.tv/console/apps |
+
+Dans Alvéa : Ctrl+K → « Relier Steam, MyAnimeList ou TMDB ».
+
 ## Installer l'app
 
 Ctrl+K (ou la loupe du rayon) → « Installer l'app ». Sur Android et dans Chrome ou Edge, le navigateur propose l'installation ; sur iPhone, dans Safari : Partager → Sur l'écran d'accueil. Une fois ouverte une première fois, l'app démarre sans réseau ; une nouvelle version s'annonce par « Mettre à jour ».

@@ -4,7 +4,7 @@
  */
 import type { Id } from './types';
 
-export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'model3d' | 'other';
+export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'epub' | 'model3d' | 'other';
 
 /** 3D formats the viewer opens. */
 export const MODEL_FORMATS = ['glb', 'gltf', 'stl', '3mf', 'obj', 'ply', 'fbx', 'dae'] as const;
@@ -25,6 +25,7 @@ export function extensionOf(name: string): string {
 export function fileKind(name: string, mime = ''): FileKind {
   const ext = extensionOf(name);
   if ((MODEL_FORMATS as readonly string[]).includes(ext)) return 'model3d';
+  if (ext === 'epub' || mime === 'application/epub+zip') return 'epub';
   if (ext === 'pdf' || mime === 'application/pdf') return 'pdf';
   if (IMAGE_FORMATS.has(ext)) return 'image';
   if (TEXT_FORMATS.has(ext)) return 'text';
@@ -64,14 +65,14 @@ export function describeFile(file: { name: string; type: string; size: number },
 }
 
 /** The file an object holds, or null. Its title can change: the format says what it is. */
-export function fileOf(object: { title: string; properties: Record<string, unknown> }): { hash: string; kind: FileKind; format: string; mime: string; size: number; name: string } | null {
+export function fileOf(object: { title: string; properties: Record<string, unknown> }): { hash: string; kind: FileKind; format: string; mime: string; size: number; name: string; stored: GitHubPlace | null } | null {
   const { hash, format, mime, size } = object.properties;
   if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) return null;
   const ext = typeof format === 'string' ? format.toLowerCase() : '';
   const title = object.title.trim() || 'fichier';
   const name = ext && extensionOf(title) !== ext ? `${title}.${ext}` : title;
   const type = typeof mime === 'string' ? mime : '';
-  return { hash, kind: fileKind(name, type), format: ext, mime: type, size: typeof size === 'number' ? size : 0, name };
+  return { hash, kind: fileKind(name, type), format: ext, mime: type, size: typeof size === 'number' ? size : 0, name, stored: parsePlace(object.properties.stored) };
 }
 
 /** Where a file is kept online: under its alvéole, whose members alone may read it. */
@@ -82,3 +83,50 @@ export const thumbKey = (hash: string) => `${hash}.thumb`;
 
 /** The largest file the free server takes. A larger one stays on the device. */
 export const MAX_ONLINE_SIZE = 50 * 1024 * 1024;
+
+// ---------------------------------------------------------------------------
+// Files kept in a GitHub repository (decision 0017)
+
+/** Where a file is in a repository. */
+export interface GitHubPlace {
+  owner: string;
+  name: string;
+  path: string;
+}
+
+/** The largest file GitHub accepts in a repository. */
+export const MAX_GITHUB_SIZE = 100 * 1024 * 1024;
+
+const FOLDER = 'fichiers';
+
+/** A path one can read in the repository, that two different files never share. */
+export function repositoryPath(name: string, hash: string): string {
+  const ext = extensionOf(name);
+  const base = (ext ? name.slice(0, -(ext.length + 1)) : name)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\w-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  return `${FOLDER}/${base || 'fichier'}-${hash.slice(0, 8)}${ext ? `.${ext}` : ''}`;
+}
+
+export const thumbPath = (hash: string) => `${FOLDER}/.vignettes/${hash}.webp`;
+
+export const formatPlace = (p: GitHubPlace) => `github:${p.owner}/${p.name}:${p.path}`;
+
+export function parsePlace(value: unknown): GitHubPlace | null {
+  const m = typeof value === 'string' ? value.match(/^github:([\w.-]+)\/([\w.-]+):(.+)$/) : null;
+  if (!m || m[3]!.split('/').some((part) => part === '..' || part === '.' || part === '')) return null;
+  return { owner: m[1]!, name: m[2]!, path: m[3]! };
+}
+
+/** Files of a repository worth showing in Alvéa, from its tree: what the app can open. */
+export function openableFiles(tree: unknown): Array<{ path: string; size: number; kind: FileKind }> {
+  if (!Array.isArray(tree)) return [];
+  return (tree as Array<Record<string, unknown>>)
+    .filter((e) => e.type === 'blob' && typeof e.path === 'string' && !e.path.includes('/.vignettes/'))
+    .map((e) => ({ path: e.path as string, size: Number(e.size ?? 0), kind: fileKind(e.path as string) }))
+    .filter((f) => f.kind === 'model3d' || f.kind === 'image' || f.kind === 'pdf' || f.kind === 'epub')
+    .sort((a, b) => Number(b.kind === 'model3d') - Number(a.kind === 'model3d') || a.path.localeCompare(b.path));
+}

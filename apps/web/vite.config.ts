@@ -28,6 +28,8 @@ export default defineConfig({
         display: 'standalone',
         theme_color: '#0d0906',
         background_color: '#0d0906',
+        // The phone's share menu: a video or a page goes straight to the add dialog.
+        share_target: { action: '.?partage', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

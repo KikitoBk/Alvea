@@ -39,6 +39,8 @@ export function matchesFilter(object: AlvObject, filter: Filter): boolean {
       return Array.isArray(value) ? value.includes(String(filter.value)) : value === filter.value;
     case 'neq':
       return Array.isArray(value) ? !value.includes(String(filter.value)) : value !== filter.value;
+    case 'in':
+      return Array.isArray(filter.value) && !isEmptyValue(value) && filter.value.includes(String(value));
     case 'contains': {
       const needle = String(filter.value ?? '').toLocaleLowerCase('fr');
       const hay = Array.isArray(value) ? value.join(' ') : String(value ?? '');
@@ -59,12 +61,14 @@ export function runQuery(
   objects: readonly AlvObject[],
   query: ViewQuery,
   typesById: ReadonlyMap<string, ObjectType>,
+  /** Ids of what belongs to `query.within`. */
+  members: ReadonlySet<string> = new Set(),
 ): AlvObject[] {
   const typeKeys = query.typeKeys && query.typeKeys.length > 0 ? new Set(query.typeKeys) : null;
   const filters = query.filters ?? [];
 
   const kept = objects.filter((o) => {
-    if (o.deletedAt) return false;
+    if (o.deletedAt || (query.within && !members.has(o.id))) return false;
     const type = typesById.get(o.typeId);
     if (typeKeys ? !type || !typeKeys.has(type.key) : type && QUIET_TYPE_KEYS.has(type.key)) return false;
     return filters.every((f) => matchesFilter(o, f));

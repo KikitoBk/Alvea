@@ -72,11 +72,11 @@ export interface PropertyDef {
    * read-only in the app, rewritten by each import. Kept in properties so
    * views can filter, sort and group on it like on anything else.
    */
-  source?: 'github' | 'file';
+  source?: 'github' | 'file' | 'steam';
   /** Text on several lines. */
   multiline?: boolean;
-  /** A number of bytes, shown as "2,4 Mo". */
-  unit?: 'bytes';
+  /** How a number reads: "2,4 Mo", "12 h". */
+  unit?: 'bytes' | 'minutes';
   /** Kept for the app itself: never a column, a filter or a line in the panel. */
   hidden?: boolean;
 }
@@ -146,11 +146,12 @@ export interface Relation {
 // Views — a projection of the data, never a copy
 // ---------------------------------------------------------------------------
 
-export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard';
+export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery';
 
 export type FilterOperator =
   | 'eq'
   | 'neq'
+  | 'in'
   | 'contains'
   | 'isEmpty'
   | 'isNotEmpty'
@@ -170,6 +171,8 @@ export interface Sort {
 }
 
 export interface ViewQuery {
+  /** Only what belongs to this object: a list, a project (decision 0018). */
+  within?: Id;
   /** Restrict to these object types (keys). Empty or missing = all types. */
   typeKeys?: string[];
   filters?: Filter[];

@@ -60,8 +60,9 @@ export function githubToken(): string | null {
 }
 
 const tokenListeners = new Set<() => void>();
-export function onGithubTokenChange(listener: () => void) {
+export function onGithubTokenChange(listener: () => void): () => void {
   tokenListeners.add(listener);
+  return () => void tokenListeners.delete(listener);
 }
 
 export function setGithubToken(token: string | null) {
@@ -757,4 +758,44 @@ export async function answerInvitation(id: number, accept: boolean): Promise<voi
   if (res.ok) return;
   if (res.status === 403 || res.status === 404) throw new GitHubRefusal('Ce jeton ne peut pas répondre aux invitations. Connecte-toi avec GitHub, ou réponds sur la page de l’invitation.');
   throw await refusal(res, githubToken());
+}
+
+// ---------------------------------------------------------------------------
+// Files in a repository (decision 0017)
+
+async function toBase64(blob: Blob): Promise<string> {
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  return url.slice(url.indexOf(',') + 1);
+}
+
+/** Commits a file to the main branch. Its path holds its hash: one already there is the same. */
+export async function putRepositoryFile(ref: RepoRef, path: string, blob: Blob, name: string): Promise<void> {
+  // [skip ci]: adding a picture must not start the project's automations.
+  const res = await act('PUT', `${inUrl(ref)}/contents/${inPath(path)}`, { message: `Ajoute ${name} [skip ci]`, content: await toBase64(blob) });
+  if (res.ok) return;
+  if (res.status === 422) {
+    const { message = '' } = (await res.json().catch(() => ({}))) as { message?: string };
+    if (/sha/i.test(message)) return;
+    throw new GitHubRefusal(`GitHub refuse ce fichier : ${message || 'il est peut-être trop gros'}.`);
+  }
+  if (res.status === 403 || res.status === 404) throw new GitHubRefusal('Ce jeton ne peut pas écrire dans le dépôt des fichiers : donne-lui « Contents » en lecture et écriture, ou connecte GitHub.');
+  if (res.status === 409) throw new GitHubRefusal('Le dépôt des fichiers a changé au même moment : nouvel essai bientôt.');
+  throw await refusal(res, githubToken());
+}
+
+export async function getRepositoryFile(place: { owner: string; name: string; path: string }): Promise<Blob> {
+  const token = githubToken();
+  const res = await fetch(`${API}${inUrl(place)}/contents/${inPath(place.path)}`, { headers: { ...headers(token), Accept: 'application/vnd.github.raw+json' } });
+  if (!res.ok) throw new GitHubRefusal(res.status === 404 ? 'introuvable' : `GitHub a répondu ${res.status}`);
+  return res.blob();
+}
+
+/** Every file of a repository's main branch. */
+export async function fetchTree(ref: RepoRef, branch: string): Promise<unknown> {
+  return (await getJson(`${inUrl(ref)}/git/trees/${inPath(branch)}?recursive=1`)).tree;
 }

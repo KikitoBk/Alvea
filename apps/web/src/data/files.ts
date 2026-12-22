@@ -1,10 +1,11 @@
-import { MAX_ONLINE_SIZE, describeFile, fileKind, fileOf, storagePath, thumbKey, type Id, type ObjectType } from '@alvea/model';
+import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, fileKind, fileOf, formatPlace, parseRepo, repositoryPath, storagePath, thumbKey, thumbPath, type GitHubPlace, type RepoRef, type Id, type ObjectType } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { supabase, useAccount } from './account';
 import { getBlob, markOnline, onBlobChange, putBlob, trimBlobs } from './blobs';
-import { createObject, createRelation } from './repo';
+import { getRepositoryFile, githubToken, onGithubTokenChange, putRepositoryFile } from './github';
+import { createObject, createRelation, setFilePlace } from './repo';
 import { toObject } from './rows';
 import type { ObjectRow } from './schema';
 
@@ -38,8 +39,10 @@ interface FilesState {
   error: string | null;
   /** The online storage was never set up on the server: files stay on their device. */
   noStorage: boolean;
+  /** Why GitHub did not take the last file sent there. */
+  githubError: string | null;
 }
-export const useFiles = create<FilesState>(() => ({ adding: 0, error: null, noStorage: false }));
+export const useFiles = create<FilesState>(() => ({ adding: 0, error: null, noStorage: false, githubError: null }));
 
 async function hashOf(blob: Blob): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
@@ -53,7 +56,7 @@ async function hashOf(blob: Blob): Promise<string> {
 export async function addFiles(
   db: PowerSyncDatabase,
   files: readonly File[],
-  { spaceId, types, attachTo }: { spaceId: Id; types: ReadonlyMap<string, ObjectType>; attachTo?: Id },
+  { spaceId, types, attachTo, stored }: { spaceId: Id; types: ReadonlyMap<string, ObjectType>; attachTo?: Id; stored?: GitHubPlace },
 ): Promise<Id[]> {
   const ids: Id[] = [];
   useFiles.setState((s) => ({ adding: s.adding + files.length, error: null }));
@@ -65,7 +68,7 @@ export async function addFiles(
       const made = describeFile(file, hash);
       const type = types.get(made.typeKey);
       if (!type) throw new Error('type introuvable');
-      const id = await createObject(db, { spaceId, type, title: made.title, properties: made.properties });
+      const id = await createObject(db, { spaceId, type, title: made.title, properties: { ...made.properties, ...(stored ? { stored: formatPlace(stored) } : {}) } });
       if (attachTo) await createRelation(db, id, attachTo, 'relation.belongs_to');
       ids.push(id);
       void addThumb(file, file.name, hash).then(() => sendFiles(db));
@@ -88,7 +91,13 @@ async function addThumb(file: Blob, name: string, hash: string): Promise<void> {
   try {
     const kind = fileKind(name, file.type);
     if (kind === 'image') await putBlob(thumbKey(hash), await imageThumb(file, name));
-    else if (kind === 'model3d') {
+    else if (kind === 'epub') {
+      const { default: ePub } = await import('epubjs');
+      const book = ePub(await file.arrayBuffer());
+      const cover = await book.coverUrl();
+      if (cover) await putBlob(thumbKey(hash), await imageThumb(await (await fetch(cover)).blob(), 'couverture.jpg'));
+      book.destroy();
+    } else if (kind === 'model3d') {
       const { modelThumb } = await import('../three/viewer');
       await putBlob(thumbKey(hash), await modelThumb(file, name));
     }
@@ -131,13 +140,49 @@ export function typed(blob: Blob, name: string, mime = blob.type): Blob {
 type Row = ObjectRow & { id: string };
 const fileRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id IN ('type.file', 'type.model3d')");
 
-/** What this device alone has, and could send. */
-async function waiting(db: PowerSyncDatabase): Promise<Array<{ spaceId: Id; key: string; blob: Blob }>> {
-  const out: Array<{ spaceId: Id; key: string; blob: Blob }> = [];
+/** The repository that keeps an alvéole's files, when one was chosen. */
+async function fileRepositories(db: PowerSyncDatabase): Promise<Map<Id, RepoRef>> {
+  const out = new Map<Id, RepoRef>();
+  for (const row of await db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id = 'type.repository'")) {
+    const { spaceId, properties } = toObject(row);
+    const ref = properties.stores_files === true ? parseRepo(String(properties.repo ?? '')) : null;
+    if (ref) out.set(spaceId, ref);
+  }
+  return out;
+}
+
+/** Sends to GitHub the files of the alvéoles that chose it. No Alvéa account needed. */
+async function sendToGitHub(db: PowerSyncDatabase): Promise<void> {
+  if (!githubToken()) return;
+  const repositories = await fileRepositories(db);
+  if (repositories.size === 0) return;
   for (const row of await fileRows(db)) {
     const object = toObject(row);
     const file = fileOf(object);
-    if (!file) continue;
+    const ref = repositories.get(object.spaceId);
+    if (!file || !ref || file.stored) continue;
+    const record = await getBlob(file.hash);
+    // Online already: it was sent before GitHub was chosen, and stays there.
+    if (!record || record.online.includes(object.spaceId) || record.blob.size > MAX_GITHUB_SIZE) continue;
+    const path = repositoryPath(file.name, file.hash);
+    await putRepositoryFile(ref, path, record.blob, file.name);
+    const thumb = await getBlob(thumbKey(file.hash));
+    if (thumb) await putRepositoryFile(ref, thumbPath(file.hash), thumb.blob, `la vignette de ${file.name}`);
+    await setFilePlace(db, object.id, formatPlace({ ...ref, path }));
+    // It can be fetched again: the device may let go of it.
+    await markOnline(file.hash, `github:${ref.owner}/${ref.name}`);
+    useFiles.setState({ githubError: null });
+  }
+}
+
+/** What this device alone has, and could send. */
+async function waiting(db: PowerSyncDatabase): Promise<Array<{ spaceId: Id; key: string; blob: Blob }>> {
+  const out: Array<{ spaceId: Id; key: string; blob: Blob }> = [];
+  const elsewhere = await fileRepositories(db);
+  for (const row of await fileRows(db)) {
+    const object = toObject(row);
+    const file = fileOf(object);
+    if (!file || file.stored || elsewhere.has(object.spaceId)) continue;
     for (const key of [thumbKey(file.hash), file.hash]) {
       const record = await getBlob(key);
       if (record && !record.online.includes(object.spaceId) && record.blob.size <= MAX_ONLINE_SIZE) out.push({ spaceId: object.spaceId, key, blob: record.blob });
@@ -153,7 +198,7 @@ export async function unsentFiles(db: PowerSyncDatabase): Promise<number> {
     const object = toObject(row);
     const file = fileOf(object);
     const record = file && (await getBlob(file.hash));
-    if (record && !record.online.includes(object.spaceId)) n++;
+    if (record && !file.stored && !record.online.includes(object.spaceId)) n++;
   }
   return n;
 }
@@ -161,6 +206,11 @@ export async function unsentFiles(db: PowerSyncDatabase): Promise<number> {
 let sending: Promise<void> | null = null;
 let again = false;
 let retry: ReturnType<typeof setTimeout> | undefined;
+
+function later(db: PowerSyncDatabase) {
+  clearTimeout(retry);
+  retry = setTimeout(() => void sendFiles(db), 60_000);
+}
 
 /** Sends what waits, one at a time. Failures wait for the network, or for the alvéole itself to reach the server. */
 export function sendFiles(db: PowerSyncDatabase): Promise<void> {
@@ -171,7 +221,14 @@ export function sendFiles(db: PowerSyncDatabase): Promise<void> {
   sending = (async () => {
     await Promise.resolve(); // so that `sending` is set before the end clears it
     try {
-      if (useAccount.getState().mode !== 'account' || !navigator.onLine) return;
+      if (!navigator.onLine) return;
+      try {
+        await sendToGitHub(db);
+      } catch (e) {
+        useFiles.setState({ githubError: e instanceof Error ? e.message : String(e) });
+        later(db);
+      }
+      if (useAccount.getState().mode !== 'account') return;
       for (const { spaceId, key, blob } of await waiting(db)) {
         await online.put(storagePath(spaceId, key), blob);
         await markOnline(key, spaceId);
@@ -181,8 +238,7 @@ export function sendFiles(db: PowerSyncDatabase): Promise<void> {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (/bucket not found/i.test(message)) useFiles.setState({ noStorage: true });
-      clearTimeout(retry);
-      retry = setTimeout(() => void sendFiles(db), 60_000);
+      later(db);
     } finally {
       sending = null;
       if (again) {
@@ -200,8 +256,12 @@ export function useFileSender(db: PowerSyncDatabase) {
   useEffect(() => {
     const send = () => void sendFiles(db);
     send();
+    const off = onGithubTokenChange(send);
     window.addEventListener('online', send);
-    return () => window.removeEventListener('online', send);
+    return () => {
+      off();
+      window.removeEventListener('online', send);
+    };
   }, [db, mode]);
 }
 
@@ -212,19 +272,18 @@ const fetching = new Map<string, Promise<Blob>>();
 /** Not online either, as far as this visit knows: thumbnails are not asked for again and again. */
 const absent = new Set<string>();
 
-export async function loadBlob(spaceId: Id, key: string): Promise<Blob> {
+export async function loadBlob(spaceId: Id, key: string, place: GitHubPlace | null = null): Promise<Blob> {
   const here = await getBlob(key);
   if (here) return here.blob;
-  if (useAccount.getState().mode !== 'account') throw new Error('Ce fichier n’est pas sur cet appareil.');
+  if (!place && useAccount.getState().mode !== 'account') throw new Error('Ce fichier n’est pas sur cet appareil.');
   if (!navigator.onLine) throw new Error('Ce fichier n’est pas encore sur cet appareil : il s’ouvrira avec le réseau.');
-  const path = storagePath(spaceId, key);
+  const path = place ? formatPlace(place) : storagePath(spaceId, key);
   let work = fetching.get(path);
   if (!work) {
-    work = online
-      .get(path)
+    work = (place ? getRepositoryFile(place) : online.get(path))
       .then(async (blob) => {
         // Reading must not fail because the device is full: only keeping it does.
-        await putBlob(key, blob, [spaceId]).catch(() => undefined);
+        await putBlob(key, blob, [place ? `github:${place.owner}/${place.name}` : spaceId]).catch(() => undefined);
         void trimBlobs();
         return blob;
       })
@@ -232,6 +291,7 @@ export async function loadBlob(spaceId: Id, key: string): Promise<Blob> {
     fetching.set(path, work);
   }
   return work.catch(() => {
+    if (place) throw new Error(`Ce fichier est dans le dépôt ${place.owner}/${place.name}, que ton GitHub ne peut pas lire ici. Connecte GitHub, ou demande l’accès au dépôt.`);
     throw new Error('Ce fichier n’est pas en ligne : il attend sans doute sur l’appareil qui l’a ajouté.');
   });
 }
@@ -242,7 +302,7 @@ export interface LoadedFile {
 }
 
 /** A file's bytes, from here or from online. Loads again when it arrives. */
-export function useBlob(spaceId: Id, key: string | null, { quiet = false } = {}): LoadedFile {
+export function useBlob(spaceId: Id, key: string | null, { quiet = false, place = null as GitHubPlace | null } = {}): LoadedFile {
   const [state, setState] = useState<LoadedFile>({ blob: null, error: null });
   useEffect(() => {
     setState({ blob: null, error: null });
@@ -250,7 +310,7 @@ export function useBlob(spaceId: Id, key: string | null, { quiet = false } = {})
     let alive = true;
     const load = () => {
       if (quiet && absent.has(key)) return;
-      loadBlob(spaceId, key).then(
+      loadBlob(spaceId, key, place).then(
         // One key, one content: what is shown already never needs replacing.
         (blob) => alive && setState((s) => (s.blob ? s : { blob, error: null })),
         (e: unknown) => {
@@ -271,7 +331,9 @@ export function useBlob(spaceId: Id, key: string | null, { quiet = false } = {})
       off();
       window.removeEventListener('online', load);
     };
-  }, [spaceId, key, quiet]);
+    // The place is a new object at each render: its text says whether it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spaceId, key, quiet, place && formatPlace(place)]);
   return state;
 }
 

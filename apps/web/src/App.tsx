@@ -17,11 +17,13 @@ import { Hexagon } from './components/ui';
 import { openDatabase } from './data/db';
 import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
-import { createObject } from './data/repo';
+import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
+import { addLibraryViews, createObject, createRelation } from './data/repo';
+import { useSharedAddress } from './shared';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
 import { RENDERER_ICONS } from './views/rendererIcons';
-import { spaceKey, useUi } from './state/ui';
+import { spaceKey, useUi, type AddKind } from './state/ui';
 import { GraphView } from './views/graph/GraphView';
 import { TableView } from './views/TableView';
 
@@ -30,6 +32,10 @@ const CanvasView = lazy(() => import('./views/canvas/CanvasView').then((m) => ({
 const KanbanView = lazy(() => import('./views/KanbanView').then((m) => ({ default: m.KanbanView })));
 const ListView = lazy(() => import('./views/ListView').then((m) => ({ default: m.ListView })));
 const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })));
+const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
+const AddMedia = lazy(() => import('./components/AddMedia'));
+const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
+const EpubReader = lazy(() => import('./pages/EpubReader'));
 const ViewSettings = lazy(() => import('./views/ViewSettings').then((m) => ({ default: m.ViewSettings })));
 import { defaultTypeFor } from './views/viewModel';
 
@@ -56,6 +62,12 @@ export function App() {
       <Workspace />
     </PowerSyncContext.Provider>
   );
+}
+
+/** The kind a view is about, from its filter ("Films et séries": film). */
+function firstKind(view: ViewDef): AddKind | undefined {
+  const value = view.query.filters?.find((f) => f.field === 'media_kind')?.value;
+  return (Array.isArray(value) ? value[0] : value) as AddKind | undefined;
 }
 
 function Splash({ children }: { children: React.ReactNode }) {
@@ -102,6 +114,13 @@ function Workspace() {
   useGitHubReturn();
   useShareMyGitHub();
   useFileSender(db);
+  useMediaAccountSync();
+  useSharedAddress();
+  const addDialog = useUi((s) => s.addDialog);
+  const setAddDialog = useUi((s) => s.setAddDialog);
+  const accountsOpen = useUi((s) => s.accountsOpen);
+  const accountsReturned = useMediaAccounts((s) => s.returned);
+  const readingId = useUi((s) => s.readingId);
   const addFiles = useAddFiles();
   const views = useViews(currentSpaceId);
   const objects = useObjects(currentSpaceId);
@@ -112,11 +131,22 @@ function Workspace() {
 
   /** New objects go to the current space; from Home, to the first group space. */
   const target = space ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
+  const viewType = view && defaultTypeFor(view, types)?.key;
+  const within = view?.query.within;
+  /** What this view would add to the library, when it is about it. */
+  const adds: AddKind | null | undefined = viewType === 'video' || viewType === 'link' ? viewType : viewType === 'media_item' ? firstKind(view!) : null;
   const create = async (properties: PropertyValues = {}, typeKey?: string) => {
+    // Looked for in a catalogue, or pasted, rather than typed.
+    if (!typeKey && adds !== null) {
+      setAddDialog({ kind: adds, spaceId: target?.id, listId: within });
+      return undefined;
+    }
     // Views over every type (canvas, graph) create tasks; typed views create their type.
     const type = typeKey ? types.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
     if (!target || !type) return undefined;
     const id = await createObject(db, { spaceId: target.id, type, title: '', properties });
+    // Made from a view of a list: it goes in it, or it would vanish.
+    if (!typeKey && within) await createRelation(db, id, within, 'relation.belongs_to');
     // A note is written where it is.
     if (typeKey !== 'note') select(id);
     return id;
@@ -161,6 +191,8 @@ function Workspace() {
               <GraphView key={view.id} {...viewProps} />
             ) : view.renderer === 'list' ? (
               <ListView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
+            ) : view.renderer === 'gallery' ? (
+              <GalleryView key={view.id} {...viewProps} onCreate={() => void create()} />
             ) : view.renderer === 'dashboard' ? (
               <DashboardView key={view.id} {...viewProps} />
             ) : (
@@ -210,8 +242,8 @@ function Workspace() {
         <button
           type="button"
           onClick={() => create()}
-          aria-label="Nouvelle tâche"
-          title="Nouvelle tâche"
+          aria-label={adds === null ? 'Nouvelle tâche' : 'Ajouter à la médiathèque'}
+          title={adds === null ? 'Nouvelle tâche' : 'Ajouter à la médiathèque'}
           className="btn-amber grid size-10 shrink-0 place-items-center rounded-full"
         >
           <Plus size={19} strokeWidth={2.5} />
@@ -227,6 +259,13 @@ function Workspace() {
           const id = await create({}, 'document');
           if (id) openPage(id);
         }}
+        onAddLibrary={
+          space && !views.some((v) => v.renderer === 'gallery')
+            ? async () => {
+                openView(space.id, await addLibraryViews(db, space.id));
+              }
+            : undefined
+        }
         onAddFiles={() =>
           pickFiles((files) => {
             if (target) void addFiles(files, { spaceId: target.id }).then((ids) => ids.length === 1 && select(ids[0]!));
@@ -244,6 +283,11 @@ function Workspace() {
       <InstallDialog />
       <PwaToasts />
       <SpaceDialog />
+      <Suspense fallback={null}>
+        {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
+        {(accountsOpen || accountsReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
+        {readingId && <EpubReader key={readingId} id={readingId} />}
+      </Suspense>
     </div>
   );
 }

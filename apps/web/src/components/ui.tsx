@@ -1,4 +1,4 @@
-import { Box, Bug, CircleDot, Clapperboard, Component, File, FileText, Flag, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Image, Library, PenTool, Scale, Sparkles, SquareCheck, StickyNote, UserRound, type LucideIcon } from 'lucide-react';
+import { Box, Bug, CircleDot, Clapperboard, Component, File, FileText, Flag, FolderKanban, GitBranch, GitCommitHorizontal, GitPullRequest, Image, Library, Link, PenTool, Play, Scale, Sparkles, SquareCheck, StickyNote, UserRound, type LucideIcon } from 'lucide-react';
 import type { OptionTone } from '@alvea/model';
 import { useId, type ReactNode } from 'react';
 
@@ -17,7 +17,9 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   'circle-dot': CircleDot,
   image: Image,
   library: Library,
+  link: Link,
   'pen-tool': PenTool,
+  play: Play,
   scale: Scale,
   sparkles: Sparkles,
   'square-check': SquareCheck,

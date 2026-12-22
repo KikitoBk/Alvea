@@ -67,6 +67,12 @@ export function useRelationsOf(objectId: Id | null): Relation[] {
   return useMemo(() => data.map(toRelation), [data]);
 }
 
+/** Ids of what belongs to an object: a list's items, a project's tasks. */
+export function useMembersOf(objectId: Id | null): ReadonlySet<Id> {
+  const { data } = useQuery<{ from_id: string }>("SELECT from_id FROM relations WHERE to_id = ? AND type_id = 'relation.belongs_to'", [objectId ?? '']);
+  return useMemo(() => new Set(data.map((r) => r.from_id)), [data]);
+}
+
 /** Every relation; views keep those whose two ends they display. */
 export function useAllRelations(): Relation[] {
   const { data } = useQuery('SELECT * FROM relations');

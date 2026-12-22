@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_OBJECT_TYPES, convertObject, describeFile, extensionOf, fileKind, fileOf, formatBytes, joinNote, splitNote, viewFields, type AlvObject } from './index';
+import { BASE_OBJECT_TYPES, convertObject, describeFile, extensionOf, fileKind, fileOf, formatBytes, formatPlace, openableFiles, parsePlace, repositoryPath, joinNote, splitNote, viewFields, type AlvObject } from './index';
 
 const HASH = 'a'.repeat(64);
 
@@ -59,5 +59,28 @@ describe('files', () => {
   it('keeps its inner workings out of filters and columns', () => {
     const keys = viewFields(BASE_OBJECT_TYPES.filter((t) => t.key === 'model3d')).map((f) => f.key);
     expect(keys).toEqual(['title', 'format', 'size', 'up', 'tags']);
+  });
+});
+
+describe('files in a GitHub repository', () => {
+  it('gives each a readable path of its own', () => {
+    expect(repositoryPath('Été, pièce n°2.STL', HASH)).toBe('fichiers/Ete-piece-n-2-aaaaaaaa.stl');
+    expect(repositoryPath('***', HASH)).toBe('fichiers/fichier-aaaaaaaa');
+  });
+  it('reads back where a file is, and nothing outside the repository', () => {
+    const place = { owner: 'kiki', name: 'pieces-3d', path: 'fichiers/a-1.stl' };
+    expect(parsePlace(formatPlace(place))).toEqual(place);
+    expect(parsePlace('github:kiki/pieces:../autre')).toBeNull();
+    expect(parsePlace(null)).toBeNull();
+  });
+  it('lists what can be opened, 3D first', () => {
+    const tree = [
+      { type: 'blob', path: 'README.md', size: 1 },
+      { type: 'blob', path: 'docs/plan.pdf', size: 2 },
+      { type: 'tree', path: 'pieces' },
+      { type: 'blob', path: 'pieces/anneau.stl', size: 3 },
+      { type: 'blob', path: 'fichiers/.vignettes/x.webp', size: 4 },
+    ];
+    expect(openableFiles(tree).map((f) => f.path)).toEqual(['pieces/anneau.stl', 'docs/plan.pdf']);
   });
 });

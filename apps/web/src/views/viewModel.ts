@@ -1,6 +1,6 @@
 import { QUIET_TYPE_KEYS, runQuery, type AlvObject, type ObjectType, type PropertyDef, type ViewDef } from '@alvea/model';
 import { useMemo } from 'react';
-import type { TypeIndex } from '../data/hooks';
+import { useMembersOf, type TypeIndex } from '../data/hooks';
 
 /** Types a view is about: its typeKeys, or every type but the quiet ones (commits, people) when it has none. */
 export function viewTypes(view: ViewDef, types: TypeIndex): ObjectType[] {
@@ -31,5 +31,6 @@ export function propertyColumns(view: ViewDef, types: TypeIndex): PropertyDef[] 
 
 /** Runs the view's query on live objects. Pure projection: no copy is stored. */
 export function useViewObjects(view: ViewDef, objects: AlvObject[], types: TypeIndex): AlvObject[] {
-  return useMemo(() => runQuery(objects, view.query, types.byId), [objects, view.query, types.byId]);
+  const members = useMembersOf(view.query.within ?? null);
+  return useMemo(() => runQuery(objects, view.query, types.byId, members), [objects, view.query, types.byId, members]);
 }

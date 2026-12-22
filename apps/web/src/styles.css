@@ -120,6 +120,8 @@
   --color-type-commit: #d3c4a8;
   --color-type-person: #f0a8a0;
   --color-type-note: #ffcf70;
+  --color-type-video: #ff8a8a;
+  --color-type-link: #8fd8c8;
 }
 
 /* ---------------------------------------------------------------------------
@@ -634,6 +636,27 @@ html[data-lens] .liquid.liquid-dense {
   animation: fade-in 140ms ease-out;
 }
 
+/* A cover: the picture, or the type's colour as cloth until there is one. */
+.cover {
+  background: linear-gradient(155deg, color-mix(in oklab, var(--cover-tone) 34%, var(--panel-bg)), color-mix(in oklab, var(--cover-tone) 12%, var(--panel-bg)));
+  color: color-mix(in oklab, var(--cover-tone) 70%, white);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 12px 26px -16px rgb(0 0 0 / 0.75);
+}
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  pointer-events: none;
+}
+
+/* A book open: a quiet page, no light behind the text. */
+.reader {
+  background: var(--panel-bg);
+  color: var(--color-ink);
+}
+
 /* ===========================================================================
  * Themes
  * Ambre vivant is the default above. Others override tokens, materials and
@@ -734,6 +757,8 @@ html[data-theme="miel"] {
   --color-type-commit: #57492f;
   --color-type-person: #8c2f3c;
   --color-type-note: #7a5200;
+  --color-type-video: #a32020;
+  --color-type-link: #0e6353;
 
   --hex-lit-filter: drop-shadow(0 4px 6px rgb(90 30 0 / 0.35));
   --hex-accent-0: #3a1d07;
@@ -1045,6 +1070,8 @@ html[data-theme="miel"] .on-ink {
   --color-type-commit: #d3c4a8;
   --color-type-person: #f0a8a0;
   --color-type-note: #ffcf70;
+  --color-type-video: #ff8a8a;
+  --color-type-link: #8fd8c8;
   --panel-bg: #1f0f04;
   --card-hover-border: #ffc94a;
   color: var(--color-ink);
@@ -1111,4 +1138,8 @@ html[data-theme="miel"] .panel-slab {
 }
 html[data-theme="miel"][data-lens] .liquid.panel-slab {
   backdrop-filter: url(#alv-lens) blur(16px) saturate(140%);
+}
+
+html[data-theme="miel"] .reader {
+  background: #fff0cf;
 }

@@ -15,6 +15,10 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - **notes libres** sur le canvas : double-cliquer pour écrire, cinq couleurs, taille au choix, « En faire une tâche » ;
 - **fichiers** : déposés n'importe où dans l'app, gardés hors ligne puis synchronisés, joints à n'importe quel objet, avec aperçu (images, PDF, sons, vidéos, texte) ;
 - **modèles 3D** (GLB, STL, 3MF, OBJ, PLY, FBX, DAE) : visionneuse avec dimensions, vignettes sur le canvas ;
+- les fichiers d'une alvéole peuvent être rangés dans un dépôt GitHub (100 Mo par fichier), et un dépôt peut être parcouru pour y prendre ses modèles 3D ;
+- **médiathèque** : jeux, films, séries, animes, mangas et livres cherchés dans des bases complètes, vidéos YouTube et liens ajoutés en collant ou en partageant une adresse ; listes, tags, avancement, où regarder légalement ; vue Galerie ;
+- comptes facultatifs : Steam (heures, succès), MyAnimeList et TMDB dans les deux sens ;
+- **lecteur EPUB** intégré, qui reprend à la même page sur chaque appareil ;
 - GitHub : relier un dépôt à une alvéole y importe ses issues et pull requests comme objets, reliés au dépôt et aux issues qu'elles ferment, mis à jour à l'ouverture de l'alvéole. Depuis le panneau d'un objet, on les ferme, les rouvre, les commente, les renomme, on choisit leurs étiquettes et les personnes assignées, ou on crée une issue à partir d'une tâche ; les commits sont reliés à leur issue et à leur pull request, et depuis une issue on crée sa branche puis on ouvre la pull request. Hors ligne, les changements attendent le réseau. On relit et on fusionne les pull requests, on ajoute ou on crée un dépôt sans passer par GitHub. On invite sur le dépôt les membres de l'alvéole, et on accepte une invitation, au même endroit. La connexion se fait une fois (« Se connecter avec GitHub ») ou avec un jeton, gardé sur l'appareil ;
 - comptes et synchronisation (Supabase + PowerSync, offres gratuites) : à la première connexion, on choisit de garder ou non les alvéoles de l'appareil ; l'icône nuage indique l'état de la synchro ;
 - navigation par alvéoles et Accueil (vue sur toutes les alvéoles) ;
@@ -59,13 +63,12 @@ apps/web         l'application (React + Vite)
   src/views      moteurs de vues (Table, Kanban, canvas/, graph/)
   src/components interface partagée (rayon de miel, panneau de contexte, palette, compte, éditeurs de propriétés)
   e2e            tests Playwright
-backend          schéma Supabase (tables + droits) et règles de synchro PowerSync
+backend          schéma Supabase (tables + droits), relais (functions/alvea) et règles de synchro PowerSync
 docs             décisions d'architecture, guide de mise en ligne
 ```
 
 ## Suite prévue
 
-1. Collections (médias, listes personnelles).
-2. Penpot en v2, collaboration temps réel en v3.
+1. Penpot en v2, collaboration temps réel en v3.
 
 La spécification complète est tenue à jour dans un document séparé (« Alvéa — spécification v2 »).

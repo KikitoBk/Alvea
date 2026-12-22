@@ -72,6 +72,14 @@ export function formatBytes(bytes: number): string {
   return `${n.toLocaleString('fr-FR', { maximumFractionDigits: i === 0 || n >= 100 ? 0 : 1 })} ${units[i]}`;
 }
 
+/** Playing time: "45 min", "3,5 h", "128 h". */
+export function formatMinutes(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes < 0) return '';
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = minutes / 60;
+  return `${hours.toLocaleString('fr-FR', { maximumFractionDigits: hours < 10 ? 1 : 0 })} h`;
+}
+
 /** Human-readable value, used by search and plain-text renderers. */
 export function formatPropertyValue(def: PropertyDef, value: PropertyValue | undefined): string {
   if (isEmptyValue(value)) return '';
@@ -87,7 +95,7 @@ export function formatPropertyValue(def: PropertyDef, value: PropertyValue | und
     case 'rating':
       return `${value}/${def.max ?? 5}`;
     case 'number':
-      return def.unit === 'bytes' ? formatBytes(Number(value)) : String(value);
+      return def.unit === 'bytes' ? formatBytes(Number(value)) : def.unit === 'minutes' ? formatMinutes(Number(value)) : String(value);
     default:
       return String(value);
   }
