@@ -29,6 +29,30 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 /**
+ * Sent by our server at the time it rings (decision 0032). A browser wants
+ * something shown each time: what the page already said comes without a sound,
+ * in the place of the first.
+ */
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      let n = {};
+      try {
+        n = event.data.json();
+      } catch {
+        // Unreadable: still shown, in general terms.
+      }
+      const told = new Set(await read('told.json', []));
+      // A try is a new one each time.
+      const id = n.id === 'try' ? `try:${n.at}` : n.id || 'alvea';
+      await self.registration.showNotification(n.title || 'Alvéa', { body: n.body || '', tag: id, silent: told.has(id), icon: file('icon-192.png'), badge: file('icon-192.png'), data: { objectId: n.objectId || null } });
+      told.add(id);
+      await write('told.json', [...told].slice(-300));
+    })(),
+  );
+});
+
+/**
  * An installed app is woken up now and then by some browsers, about twice a
  * day: what rings before the next time is said then, rather than not at all.
  */

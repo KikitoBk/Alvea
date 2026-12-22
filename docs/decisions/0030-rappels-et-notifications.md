@@ -1,6 +1,6 @@
 # 0030 — Rappels et notifications
 
-**Statut :** acceptée (22/12/2026)
+**Statut :** acceptée (22/12/2026), complétée par la 0032 (app fermée)
 
 ## Besoin
 

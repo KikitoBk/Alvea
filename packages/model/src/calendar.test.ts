@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   addMonths, aniListReleases, askAgainAfter, BASE_OBJECT_TYPES, calendarItems, coercePropertyValue, convertObject, dateFields, DAY_REMINDERS, dayOf, daysFrom, fitReminders, formatWhen, layoutDay, layoutRow, lastDay, mainDateKey, mangaBakaChapters, matchesFilter, monthWeeks,
-  moveToDay, moveToMoment, parseWhen, reminderLabel, reminderNotices, reminderTime, releaseNotices, releasePatch, remindersOf, steamRelease, TIMED_REMINDERS, tmdbReleases, toIcs, tvMazeReleases, typesIn, wikidataRelease, withReminders, writeWhen,
+  moveToDay, moveToMoment, parseWhen, pushPlan, reminderLabel, reminderNotices, reminderTime, releaseNotices, releasePatch, remindersOf, steamRelease, TIMED_REMINDERS, tmdbReleases, toIcs, tvMazeReleases, typesIn, wikidataRelease, withReminders, writeWhen,
   type AlvObject, type Found, type PropertyValues,
 } from './index';
 
@@ -239,4 +239,17 @@ it('reads a film’s day as Wikidata really writes it', () => {
   const time = { time: '+2027-06-30T00:00:00Z', timezone: 0, before: 0, after: 0, precision: 11, calendarmodel: 'http://www.wikidata.org/entity/Q1985727' };
   const entity = { id: 'Q30750216', claims: { P577: [{ mainsnak: { snaktype: 'value', property: 'P577', datavalue: { value: time, type: 'time' }, datatype: 'time' }, type: 'statement', rank: 'normal' }] } };
   expect(wikidataRelease(entity, 'movie').next?.at).toBe('2027-06-30');
+});
+
+it('plans for the server what will ring, alvéole by alvéole', () => {
+  const now = new Date('2026-12-22T12:00Z');
+  const n = (id: string, objectId: string, at: string) => ({ id, objectId, kind: 'reminder' as const, title: id, body: '', at: new Date(at) });
+  const plan = pushPlan(
+    [n('tard', 'o1', '2026-12-24T12:00Z'), n('tôt', 'o1', '2026-12-23T12:00Z'), n('passé', 'o1', '2026-12-22T11:59Z'), n('trop loin', 'o1', '2027-06-01T12:00Z'), n('ailleurs', 'o2', '2026-12-23T12:00Z'), n('perdu', 'o3', '2026-12-23T12:00Z')],
+    new Map([['o1', 's1'], ['o2', 's2'], ['o3', 'quittée']]),
+    ['s1', 's2', 'vide'],
+    now,
+  );
+  expect(Object.fromEntries(Object.entries(plan).map(([k, v]) => [k, v.map((x) => x.id)]))).toEqual({ s1: ['tôt', 'tard'], s2: ['ailleurs'], vide: [] });
+  expect(plan.s2![0]).toMatchObject({ object_id: 'o2', at: '2026-12-23T12:00:00.000Z' });
 });

@@ -21,6 +21,7 @@ import {
 import { BellRing, Bell, CalendarPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { allowNotifications, useNotifier } from '../data/notices';
+import { usePush } from '../data/push';
 import { Popover } from './Menu';
 
 const FIELD = 'h-10 min-w-0 rounded-xl bg-field px-3 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
@@ -100,6 +101,7 @@ function WhenEditor({ def, value: saved, reminders, properties, onChange, close,
   const [value, setAhead] = useAhead(saved);
   const when = parseWhen(value);
   const permission = useNotifier((s) => s.permission);
+  const push = usePush((s) => s.on);
   const span = when && spanOf(when);
   const days = when && daysOf(when);
   const allDay = when?.allDay ?? true;
@@ -191,7 +193,7 @@ function WhenEditor({ def, value: saved, reminders, properties, onChange, close,
               <BellRing size={15} /> Autoriser les notifications
             </button>
           )}
-          {reminders.length > 0 && <p className="mt-2 text-[12.5px] leading-snug text-ink-faint">Il sonne quand Alvéa est ouverte, même en arrière-plan. Pour être prévenu l’app fermée, mets la date dans l’agenda de ton téléphone.</p>}
+          {reminders.length > 0 && <p className="mt-2 text-[12.5px] leading-snug text-ink-faint">{push ? 'Il sonne aussi quand Alvéa est fermée, sur tes appareils où les notifications sont autorisées.' : 'Il sonne quand Alvéa est ouverte, même en arrière-plan. Pour être prévenu l’app fermée, mets la date dans l’agenda de ton téléphone.'}</p>}
         </div>
       )}
 

@@ -6,6 +6,9 @@
  * Only signed-in people, only the calls listed here, and only with the keys
  * given as function secrets. A service without its key is simply off.
  *
+ * It also sends the notifications of closed apps (decision 0032), woken by the
+ * database when something is due. That part needs no secret of ours.
+ *
  * Secrets, all optional: TMDB_KEY, STEAM_KEY, IGDB_CLIENT_ID,
  * IGDB_CLIENT_SECRET, MAL_CLIENT_ID, MAL_CLIENT_SECRET.
  */
@@ -18,7 +21,7 @@ interface Ask {
   path?: string;
   query?: Record<string, unknown>;
   body?: Record<string, unknown>;
-  /** The person's own MyAnimeList token, kept on their device only. */
+  /** The person's own MyAnimeList token, kept on their device only. For « push/send »: the database's. */
   token?: string;
 }
 
@@ -101,14 +104,134 @@ async function steam(ask: Ask, key: string | undefined, get: Fetch): Promise<Res
   return no('Demande inconnue', 400);
 }
 
+// ---------------------------------------------------------------------------
+// Notifications: Web Push (RFC 8030), sealed for one browser (RFC 8291) and
+// signed (RFC 8292). Nobody on the way, the push service included, reads them.
+
+type Bytes = Uint8Array<ArrayBuffer>;
+const utf8 = (s: string): Bytes => new TextEncoder().encode(s) as Bytes;
+const join = (...parts: Uint8Array[]): Bytes => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+};
+const toB64 = (b: Uint8Array): string => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64 = (s: string): Bytes => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function hkdf(salt: Bytes, secret: Bytes, info: Bytes, size: number): Promise<Bytes> {
+  const key = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, size * 8));
+}
+
+/** `own` and `salt` are only given by the test that follows the standard's example. */
+export async function seal(message: Bytes, p256dh: string, auth: string, own?: CryptoKeyPair, salt: Bytes = crypto.getRandomValues(new Uint8Array(16))): Promise<Bytes> {
+  const theirs = fromB64(p256dh);
+  const pair = own ?? ((await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair);
+  const ours = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+  const reader = await crypto.subtle.importKey('raw', theirs, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: reader }, pair.privateKey, 256));
+  const secret = await hkdf(fromB64(auth), shared, join(utf8('WebPush: info\0'), theirs, ours), 32);
+  const key = await crypto.subtle.importKey('raw', await hkdf(salt, secret, utf8('Content-Encoding: aes128gcm\0'), 16), 'AES-GCM', false, ['encrypt']);
+  const iv = await hkdf(salt, secret, utf8('Content-Encoding: nonce\0'), 12);
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, join(message, new Uint8Array([2]))));
+  return join(salt, new Uint8Array([0, 0, 16, 0, ours.length]), ours, sealed);
+}
+
+/** Who sends, for the push service: valid twelve hours, for that service only. */
+async function sign(vapid: JsonWebKey, endpoint: string, subject: string): Promise<string> {
+  const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: vapid.x, y: vapid.y, d: vapid.d }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const claims = { aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: subject };
+  const text = `${toB64(utf8(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))}.${toB64(utf8(JSON.stringify(claims)))}`;
+  const signature = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, utf8(text)));
+  return `vapid t=${text}.${toB64(signature)}, k=${publicOf(vapid)}`;
+}
+const publicOf = (vapid: JsonWebKey) => toB64(join(new Uint8Array([4]), fromB64(vapid.x!), fromB64(vapid.y!)));
+
+/** The project's own key, which Supabase gives its functions. Two generations of them exist. */
+function serverKey(env: Env): string | undefined {
+  try {
+    const keys = JSON.parse(env('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
+    const key = keys.default ?? Object.values(keys)[0];
+    if (key) return key;
+  } catch {
+    // The older one, then.
+  }
+  return env('SUPABASE_SERVICE_ROLE_KEY');
+}
+async function database<T>(name: string, args: Record<string, unknown>, env: Env, get: Fetch): Promise<T> {
+  const key = serverKey(env) ?? '';
+  const res = await get(`${env('SUPABASE_URL')}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    // Only the older key is also a session.
+    headers: { apikey: key, 'Content-Type': 'application/json', ...(key.startsWith('ey') ? { Authorization: `Bearer ${key}` } : {}) },
+    body: JSON.stringify(args),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${name}: ${res.status} ${text.slice(0, 200)}`);
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+/** The public half of the key browsers subscribe with. The pair is made on first use. */
+async function pushKey(env: Env, get: Fetch): Promise<Response> {
+  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+  const { x, y, d } = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  const kept = await database<string>('push_server', { url: env('SUPABASE_URL'), fresh: JSON.stringify({ x, y, d }) }, env, get);
+  return json({ key: publicOf(JSON.parse(kept) as JsonWebKey) });
+}
+
+interface Due {
+  id: string;
+  object_id: string | null;
+  kind: string;
+  title: string;
+  body: string;
+  at: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+const PUSH_SERVICE = /^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)\//;
+
+/** Sends what is due. The database hands each thing out once, and only to who knows its token. */
+async function pushSend(token: string, env: Env, get: Fetch): Promise<Response> {
+  let work: { vapid: string | null; notices: Due[] };
+  try {
+    work = await database('push_take', { token }, env, get);
+  } catch (e) {
+    return /wrong_token/.test(String(e)) ? no('Demande inconnue', 403) : no('Base injoignable', 502);
+  }
+  if (!work.vapid) return json({ sent: 0 });
+  const vapid = JSON.parse(work.vapid) as JsonWebKey;
+  const gone = new Set<string>();
+  let sent = 0;
+  const one = async (n: Due) => {
+    if (!PUSH_SERVICE.test(n.endpoint)) return void gone.add(n.endpoint);
+    const message = utf8(JSON.stringify({ id: n.id, objectId: n.object_id, kind: n.kind, title: n.title, body: n.body, at: n.at }));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, attempt * 1000));
+      const res = await get(n.endpoint, {
+        method: 'POST',
+        headers: { Authorization: await sign(vapid, n.endpoint, env('SUPABASE_URL')!), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '7200', Urgency: 'high' },
+        body: await seal(message, n.p256dh, n.auth),
+      }).catch(() => null);
+      if (res?.ok) return void sent++;
+      if (res && (res.status === 404 || res.status === 410)) return void gone.add(n.endpoint);
+      if (res && res.status < 500 && res.status !== 429) return console.error('push refused', res.status, (await res.text()).slice(0, 200));
+    }
+  };
+  // One browser that cannot be reached does not keep the others waiting.
+  await Promise.all(work.notices.map((n) => one(n).catch((e) => console.error('push failed', e))));
+  if (gone.size > 0) await database('push_gone', { endpoints: [...gone] }, env, get);
+  return json({ sent });
+}
+
 export async function handle(req: Request, env: Env, get: Fetch = fetch): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return no('POST seulement', 405);
-
-  // Checked here whatever the function's own settings say.
-  const authorization = req.headers.get('authorization') ?? '';
-  const who = await get(`${env('SUPABASE_URL')}/auth/v1/user`, { headers: { Authorization: authorization, apikey: req.headers.get('apikey') ?? env('SUPABASE_ANON_KEY') ?? '' } });
-  if (!who.ok) return no('Connecte-toi à Alvéa', 401);
 
   let ask: Ask;
   try {
@@ -116,6 +239,14 @@ export async function handle(req: Request, env: Env, get: Fetch = fetch): Promis
   } catch {
     return no('Demande illisible', 400);
   }
+  // The database, not a person: it has a token of its own.
+  if (ask.service === 'push' && ask.path === 'send') return pushSend(String(ask.token ?? ''), env, get);
+
+  // Checked here whatever the function's own settings say.
+  const authorization = req.headers.get('authorization') ?? '';
+  const who = await get(`${env('SUPABASE_URL')}/auth/v1/user`, { headers: { Authorization: authorization, apikey: req.headers.get('apikey') ?? env('SUPABASE_ANON_KEY') ?? '' } });
+  if (!who.ok) return no('Connecte-toi à Alvéa', 401);
+
   const path = String(ask.path ?? '');
   const write = ask.method === 'POST' || ask.method === 'PATCH' || ask.method === 'DELETE';
 
@@ -128,7 +259,11 @@ export async function handle(req: Request, env: Env, get: Fetch = fetch): Promis
         igdb: Boolean(env('IGDB_CLIENT_ID') && env('IGDB_CLIENT_SECRET')),
         // Public by design: it names the app on MyAnimeList's consent page.
         mal: env('MAL_CLIENT_ID') ?? null,
+        push: Boolean(serverKey(env)),
       });
+
+    case 'push':
+      return path === 'key' ? pushKey(env, get) : no('Demande inconnue', 400);
 
     case 'tmdb': {
       const key = env('TMDB_KEY');

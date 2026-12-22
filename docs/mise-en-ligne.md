@@ -74,13 +74,15 @@ Ensuite, chacun se connecte d'un clic, sans fabriquer de jeton.
 
 Dans Alvéa : Ctrl+K → « Ajouter ou créer un projet GitHub » → « Se connecter avec GitHub ».
 
-## 6. Relais pour Steam, TMDB, MyAnimeList (≈ 5 min, facultatif)
+## 6. La fonction `alvea` : notifications app fermée, Steam, TMDB, MyAnimeList (≈ 5 min, facultatif)
 
-La médiathèque marche sans. Le relais ajoute la recherche dans tout Steam, les affiches de films, « où regarder » par pays, et les comptes.
+Elle fait deux choses. **Les notifications quand Alvéa est fermée** : les points 1 et 2 suffisent, aucune clé à créer, à condition d'avoir relancé `schema.sql` (section « Mettre à jour le serveur »). Pour vérifier, dans Alvéa : cloche → **Essayer**, puis ferme l'app ; la notification arrive dans la minute.
+
+Et **la médiathèque**, qui marche sans, mais où elle ajoute la recherche dans tout Steam, les affiches de films, « où regarder » par pays, et les comptes.
 
 1. **Dans Supabase**, Edge Functions → **Deploy a new function** → **Via Editor**. Nom : `alvea`. Remplacer tout le contenu par celui de [`backend/supabase/functions/alvea/index.ts`](../backend/supabase/functions/alvea/index.ts), puis **Deploy**.
 2. Dans les réglages de cette fonction, désactiver **Verify JWT with legacy secret** : la fonction vérifie elle-même qui appelle.
-3. **Les clés**, dans Edge Functions → **Secrets**. Chacune est facultative et gratuite ; elles ne vont nulle part ailleurs :
+3. **Les clés de la médiathèque**, dans Edge Functions → **Secrets**. Chacune est facultative et gratuite ; elles ne vont nulle part ailleurs :
 
 | Secret | Donne | Où l'obtenir |
 |---|---|---|
@@ -91,6 +93,12 @@ La médiathèque marche sans. Le relais ajoute la recherche dans tout Steam, les
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | jeux absents de Steam | https://dev.twitch.tv/console/apps |
 
 Dans Alvéa : Ctrl+K → « Relier Steam, MyAnimeList ou TMDB ».
+
+### Si la notification d'essai n'arrive pas
+
+- La cloche dit « Alvéa fermée, elles attendent que tu l'ouvres » : la fonction n'est pas (ou plus) à jour, ou `schema.sql` n'a pas été relancé. Corriger, puis rouvrir Alvéa.
+- Dans Supabase, **Integrations → Cron** doit montrer `alvea-notifications`. Sinon, activer les extensions `pg_cron` et `pg_net` (Database → Extensions) et relancer `schema.sql`.
+- **Edge Functions → alvea → Logs** montre un envoi refusé, et pourquoi.
 
 ## Installer l'app
 

@@ -299,6 +299,8 @@ export async function pendingChanges(db: PowerSyncDatabase): Promise<number> {
 
 /** Back to local mode: this device forgets the account's data and shows the demo again. */
 export async function signOut(db: PowerSyncDatabase): Promise<void> {
+  // While the session is still there to say so; without network, it is not worth waiting.
+  await Promise.race([import('./push').then((m) => m.forgetDevice()).catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
   setBoundAccount(null);
   setCurrentUserId(LOCAL_USER_ID);
   await db.disconnectAndClear();

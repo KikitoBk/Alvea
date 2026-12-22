@@ -95,3 +95,26 @@ export function reminderNotices(object: AlvObject, type: ObjectType | undefined)
     return [{ id: `reminder:${object.id}:${r.field}:${at.toISOString()}`, objectId: object.id, kind: 'reminder' as const, title: object.title || type?.name || 'Rappel', body: `${label}${formatWhen(value)}`, at }];
   });
 }
+
+/** One line of the agenda left to the server (decision 0032): it keeps time, and reads nothing else. */
+export interface PushItem {
+  id: string;
+  object_id: Id;
+  kind: Notice['kind'];
+  title: string;
+  body: string;
+  at: string;
+}
+const HORIZON = 60 * 24 * 3_600_000;
+const MOST = 200;
+
+/** What will ring in each alvéole, the soonest first. An alvéole with nothing is there too: its old plan goes. */
+export function pushPlan(notices: readonly Notice[], spaceOf: ReadonlyMap<Id, Id>, spaces: readonly Id[], now: Date): Record<Id, PushItem[]> {
+  const out: Record<Id, PushItem[]> = Object.fromEntries(spaces.map((id) => [id, []]));
+  const coming = notices.filter((n) => n.at > now && n.at.getTime() < now.getTime() + HORIZON).sort((a, b) => a.at.getTime() - b.at.getTime());
+  for (const n of coming) {
+    const list = out[spaceOf.get(n.objectId) ?? ''];
+    if (list && list.length < MOST) list.push({ id: n.id, object_id: n.objectId, kind: n.kind, title: n.title, body: n.body, at: n.at.toISOString() });
+  }
+  return out;
+}

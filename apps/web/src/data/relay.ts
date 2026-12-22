@@ -13,9 +13,11 @@ export interface Services {
   igdb: boolean;
   /** The app's public id at MyAnimeList, when it is on. */
   mal: string | null;
+  /** Notifications with the app closed (decision 0032). */
+  push: boolean;
 }
 
-const NONE: Services = { tmdb: false, steam: false, steam_search: false, igdb: false, mal: null };
+const NONE: Services = { tmdb: false, steam: false, steam_search: false, igdb: false, mal: null, push: false };
 export const useServices = create<Services & { state: 'unknown' | 'ready' | 'absent' }>(() => ({ ...NONE, state: 'unknown' }));
 
 export class RelayError extends Error {
@@ -28,7 +30,7 @@ export class RelayError extends Error {
 }
 
 export interface RelayCall {
-  service: 'status' | 'tmdb' | 'steam' | 'igdb' | 'mal';
+  service: 'status' | 'tmdb' | 'steam' | 'igdb' | 'mal' | 'push';
   path?: string;
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   query?: Record<string, unknown>;

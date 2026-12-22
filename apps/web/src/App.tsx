@@ -25,6 +25,7 @@ import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex 
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
 import { addLibraryViews, createObject, createRelation, createView } from './data/repo';
 import { useNoticeKeeper, useOpenFromNotice } from './data/notices';
+import { useAgendaSender, usePushKeeper } from './data/push';
 import { useReleaseKeeper } from './data/releases';
 import { NoticeBell, NoticeToast } from './components/Notices';
 import { useSharedAddress } from './shared';
@@ -148,6 +149,8 @@ function Workspace() {
   useTemplateKeeper(db);
   const everything = useObjects(null);
   useNoticeKeeper(db, everything, allTypes);
+  usePushKeeper();
+  useAgendaSender(db, everything, allTypes);
   useReleaseKeeper(db, everything);
   useOpenFromNotice();
   const openDesign = useUi((s) => s.openDesign);

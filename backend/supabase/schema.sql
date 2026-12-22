@@ -333,6 +333,222 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Notifications with the app closed (decision 0032)
+-- Devices leave here what will ring, and where to reach them. Each minute, a
+-- scheduled job looks whether something is due and, only then, wakes the
+-- function "alvea", which sends it. Nothing here is synced nor reachable
+-- through the API: the tables are in their own schema, behind the functions
+-- below.
+-- ---------------------------------------------------------------------------
+
+create schema if not exists alvea;
+revoke all on schema alvea from public;
+
+create table if not exists alvea.settings (
+  name text primary key,
+  value text not null
+);
+insert into alvea.settings (name, value) values ('token', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
+on conflict (name) do nothing;
+
+-- Where a browser is reached. The address is the browser's own secret.
+create table if not exists alvea.devices (
+  endpoint text primary key,
+  user_id uuid not null,
+  p256dh text not null,
+  auth text not null,
+  seen_at timestamptz not null default now()
+);
+create index if not exists devices_user on alvea.devices (user_id);
+
+-- What rings, for an alvéole ("scope" is its id) or for one person ("user:<id>").
+create table if not exists alvea.agenda (
+  scope text not null,
+  id text not null,
+  object_id text,
+  kind text,
+  title text,
+  body text,
+  at timestamptz not null,
+  sent_at timestamptz,
+  primary key (scope, id)
+);
+create index if not exists agenda_waiting on alvea.agenda (at) where sent_at is null;
+
+-- This device wants to be told. Only the addresses of known push services: the
+-- function will call them.
+create or replace function public.push_register(endpoint text, p256dh text, auth text)
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'not_signed_in';
+  end if;
+  if endpoint !~ '^https://([a-z0-9-]+\.)*(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)/' or length(endpoint) > 1000 or length(p256dh) > 200 or length(push_register.auth) > 100 then
+    raise exception 'unknown_push_service';
+  end if;
+  insert into alvea.devices as d (endpoint, user_id, p256dh, auth)
+  values (push_register.endpoint, (select auth.uid()), push_register.p256dh, push_register.auth)
+  on conflict on constraint devices_pkey do update
+    set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, seen_at = now();
+end;
+$$;
+
+create or replace function public.push_unregister(endpoint text)
+returns void
+language sql volatile security definer set search_path = ''
+as $$
+  delete from alvea.devices d where d.endpoint = push_unregister.endpoint and d.user_id = (select auth.uid());
+$$;
+
+-- Everything that will ring in some alvéoles: {"<alvéole>": [{id, object_id, kind, title, body, at}]}.
+-- Replaces what was planned there. Returns the alvéoles taken into account.
+create or replace function public.push_plan(spaces jsonb)
+returns text[]
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  space text;
+  items jsonb;
+  done text[] := '{}';
+begin
+  for space, items in select * from jsonb_each(spaces) loop
+    continue when not public.is_member(space) or jsonb_typeof(items) <> 'array';
+    -- What is due right now is left to the job that is about to send it.
+    delete from alvea.agenda a
+    where a.scope = space and a.sent_at is null and a.at > now()
+      and not exists (select 1 from jsonb_array_elements(items) i where i->>'id' = a.id);
+    insert into alvea.agenda as a (scope, id, object_id, kind, title, body, at)
+    select distinct on (i->>'id') space, left(i->>'id', 200), left(i->>'object_id', 100), left(i->>'kind', 20), left(i->>'title', 200), left(i->>'body', 300), (i->>'at')::timestamptz
+    from (select i from jsonb_array_elements(items) i limit 300) l
+    where i->>'id' is not null and i->>'at' is not null
+    on conflict on constraint agenda_pkey do update
+      set object_id = excluded.object_id, title = excluded.title, body = excluded.body, at = excluded.at
+      where a.sent_at is null;
+    done := done || space;
+  end loop;
+  return done;
+end;
+$$;
+
+-- A notification to oneself, by the same road as the others.
+create or replace function public.push_try()
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'not_signed_in';
+  end if;
+  insert into alvea.agenda as a (scope, id, kind, title, body, at)
+  values ('user:' || (select auth.uid()), 'try', 'reminder', 'Ça marche', 'Alvéa peut te prévenir, même fermée.', now())
+  on conflict on constraint agenda_pkey do update set at = now(), sent_at = null;
+end;
+$$;
+
+-- The rest is for the function "alvea" alone.
+
+-- Remembers where the function is, and the pair of keys it signs with: made
+-- once, by the function itself, so that nobody has to.
+create or replace function public.push_server(url text, fresh text)
+returns text
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  insert into alvea.settings (name, value) values ('url', push_server.url)
+  on conflict (name) do update set value = excluded.value;
+  insert into alvea.settings (name, value) values ('vapid', fresh) on conflict (name) do nothing;
+  return (select value from alvea.settings where name = 'vapid');
+end;
+$$;
+
+-- Takes what is due, once: two calls at the same time never send the same
+-- thing. What is more than two hours late (a server that slept) is dropped.
+create or replace function public.push_take(token text)
+returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  found_ jsonb;
+begin
+  if token is distinct from (select value from alvea.settings where name = 'token') then
+    raise exception 'wrong_token';
+  end if;
+  delete from alvea.agenda where at < now() - interval '30 days';
+  with due as (
+    update alvea.agenda set sent_at = now() where sent_at is null and at <= now()
+    returning scope, id, object_id, kind, title, body, at
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', due.id, 'object_id', due.object_id, 'kind', due.kind, 'title', due.title, 'body', due.body, 'at', due.at,
+      'endpoint', d.endpoint, 'p256dh', d.p256dh, 'auth', d.auth)), '[]'::jsonb)
+  into found_
+  from due
+  join alvea.devices d
+    on due.scope = 'user:' || d.user_id
+    or exists (select 1 from public.space_members m where m.space_id = due.scope and m.user_id = d.user_id)
+  where due.at > now() - interval '2 hours';
+  return jsonb_build_object('vapid', (select value from alvea.settings where name = 'vapid'), 'notices', found_);
+end;
+$$;
+
+-- Browsers that are gone: uninstalled, or that no longer want to hear.
+create or replace function public.push_gone(endpoints text[])
+returns void
+language sql volatile security definer set search_path = ''
+as $$
+  delete from alvea.devices d where d.endpoint = any(endpoints);
+$$;
+
+-- Each minute. Free of charge while nothing is due: the function is not called.
+create or replace function alvea.tick()
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  target text := (select value from alvea.settings where name = 'url');
+begin
+  if target is null or not exists (select 1 from alvea.agenda where sent_at is null and at <= now() and at > now() - interval '2 hours') then
+    return;
+  end if;
+  perform net.http_post(
+    url := target || '/functions/v1/alvea',
+    headers := '{"Content-Type": "application/json"}'::jsonb,
+    body := jsonb_build_object('service', 'push', 'path', 'send', 'token', (select value from alvea.settings where name = 'token')),
+    timeout_milliseconds := 30000
+  );
+end;
+$$;
+
+-- Supabase lets everyone run new functions: say who may, for each.
+revoke execute on function public.push_register(text, text, text), public.push_unregister(text), public.push_plan(jsonb), public.push_try(),
+  public.push_server(text, text), public.push_take(text), public.push_gone(text[]) from public, anon, authenticated;
+grant execute on function public.push_register(text, text, text), public.push_unregister(text), public.push_plan(jsonb), public.push_try() to authenticated;
+revoke execute on function alvea.tick() from public;
+
+do $$
+begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.push_server(text, text), public.push_take(text), public.push_gone(text[]) to service_role;
+  end if;
+  if not exists (select 1 from pg_available_extensions where name = 'pg_cron') or not exists (select 1 from pg_available_extensions where name = 'pg_net') then
+    raise notice 'Alvéa: pg_cron or pg_net is missing here, notifications will only ring with the app open.';
+    return;
+  end if;
+  create extension if not exists pg_cron;
+  create extension if not exists pg_net;
+  -- Same names: run again, they replace themselves.
+  perform cron.schedule('alvea-notifications', '* * * * *', 'select alvea.tick()');
+  -- One line is kept per run: a day of them is plenty.
+  perform cron.schedule('alvea-notifications-log', '17 4 * * *', $job$delete from cron.job_run_details where end_time < now() - interval '1 day'$job$);
+exception when others then
+  -- The rest of this file must not depend on it.
+  raise warning 'Alvéa: notifications will only ring with the app open (%).', sqlerrm;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Replication for PowerSync
 -- PowerSync's "Set Up with Supabase" creates its own database user and a
 -- publication named "powersync". If it lists tables one by one, the block

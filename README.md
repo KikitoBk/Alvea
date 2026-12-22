@@ -14,7 +14,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - **types et propriétés personnels** : chaque alvéole crée ses types (Personnage, Quête…) et ajoute des propriétés à ceux qui existent ; toutes les vues savent s'en servir ;
 - **diagrammes PlantUML** : objet Diagramme, bloc dans une page, fichiers `.puml` et Markdown de GitHub, dessinés sur l'appareil, sans serveur et sans réseau ;
 - **dates et calendrier** : tout élément peut avoir une date, une heure, une durée ; vue Calendrier (mois, semaine, liste) où l'on déplace à la main ; export `.ics` ;
-- **rappels et notifications** : avant une réunion ou une échéance, et à la sortie d'un épisode, d'un chapitre, d'un film ou d'un jeu de la médiathèque (exactes tant qu'Alvéa est ouverte, voir la décision 0030) ;
+- **rappels et notifications** : avant une réunion ou une échéance, et à la sortie d'un épisode, d'un chapitre, d'un film ou d'un jeu de la médiathèque (app fermée aussi, avec un compte et le serveur à jour, voir la décision 0032) ;
 - vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
 - alvéoles : création, réglages, membres ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
 - **notes libres** sur le canvas : double-cliquer pour écrire, cinq couleurs, taille au choix, « En faire une tâche » ;

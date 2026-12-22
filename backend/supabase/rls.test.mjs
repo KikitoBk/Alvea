@@ -10,7 +10,7 @@ const C = '00000000-0000-4000-8000-00000000000c';
 
 // What Supabase provides: roles, auth.uid(), a publication made by PowerSync's setup.
 await db.exec(`
-  create role anon nologin; create role authenticated nologin; create role powersync_setup_7f3a login replication;
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role powersync_setup_7f3a login replication;
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated;
@@ -21,6 +21,9 @@ await db.exec(`
   alter table storage.objects enable row level security;
   grant usage on schema storage to anon, authenticated;
   grant select, insert, update, delete on storage.objects to anon, authenticated;
+  grant usage on schema public to service_role;
+  -- Supabase does this: every new function is open to all unless said otherwise.
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
   create publication powersync for table public.relations_placeholder_for_pub;
 `);
 const sql = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -110,6 +113,72 @@ await expectDenied('C cannot add a file there', C, `insert into storage.objects 
 await expectDenied('a visitor sees no file', null, `select * from storage.objects`, (r) => r.rows.length === 0);
 await expectDenied('nobody rewrites a file', B, `update storage.objects set name = 's1/y' returning id`, (r) => r.rows.length === 0);
 await expectDenied('B cannot use another bucket', B, `insert into storage.objects (bucket_id, name) values ('autre', 's1/x')`);
+
+// Notifications with the app closed (decision 0032): B is a member of s1, C is not.
+const push = (n) => `https://fcm.googleapis.com/fcm/send/${n}`;
+const plan = (space, ...items) => `select push_plan('${JSON.stringify({ [space]: items })}'::jsonb) as done`;
+const soon = (id, minutes, title = 'Réunion') => ({ id, object_id: 'o1', kind: 'reminder', title, body: 'à 14:00', at: new Date(Date.now() + minutes * 60_000).toISOString() });
+const agenda = async () => (await db.query('select id, title, sent_at is not null as sent from alvea.agenda order by id')).rows;
+const same = async (label, value, wanted) => {
+  const ok = JSON.stringify(value) === JSON.stringify(wanted);
+  console.log(ok ? 'ok  ' : 'FAIL', label, ok ? '' : JSON.stringify(value));
+  if (!ok) failures++;
+};
+await expectOk('A registers a phone', A, `select push_register('${push('a')}', 'k', 's')`);
+await expectOk('B registers a computer', B, `select push_register('${push('b')}', 'k', 's')`);
+await expectOk('C registers too', C, `select push_register('${push('c')}', 'k', 's')`);
+await expectDenied('a visitor cannot register', null, `select push_register('${push('v')}', 'k', 's')`);
+await expectDenied('an address that is no push service is refused', A, `select push_register('https://exemple.fr/googleapis.com/x', 'k', 's')`);
+await expectDenied('nor one that only looks like it', A, `select push_register('https://evilgoogleapis.com/x', 'k', 's')`);
+await expectDenied('nobody reads the devices', A, `select * from alvea.devices`);
+await expectDenied('nobody reads the agenda', A, `select * from alvea.agenda`);
+await expectDenied('a person cannot take what is due', A, `select push_take('x')`);
+await expectDenied('nor read the signing key', A, `select push_server('u', 'k')`);
+await expectDenied('nor remove others’ devices', B, `select push_gone(array['${push('a')}'])`);
+await expectOk('A plans two reminders', A, plan('s1', soon('r1', 30), soon('r2', 60)), (r) => r.rows[0].done[0] === 's1');
+await expectOk('C, a stranger, plans nothing there', C, plan('s1', soon('intrus', 1)), (r) => r.rows[0].done.length === 0);
+await expectOk('B moves one and drops the other', B, plan('s1', soon('r1', 45, 'Réunion déplacée')));
+await same('the plan is what B left', await agenda(), [{ id: 'r1', title: 'Réunion déplacée', sent: false }]);
+await db.exec(`update alvea.agenda set at = now() - interval '10 seconds' where id = 'r1'`);
+await expectOk('what is due is not lost to a new plan', A, plan('s1', soon('r3', 60)));
+const token = (await db.query(`select value from alvea.settings where name = 'token'`)).rows[0].value;
+const take = async (t = token) => {
+  await db.exec('set role service_role');
+  try {
+    return (await db.query(`select push_take($1) as w`, [t])).rows[0].w.notices;
+  } finally {
+    await db.exec('reset role');
+  }
+};
+await take('faux').then(() => (failures++, console.log('FAIL a wrong token was accepted')), () => console.log('ok   a wrong token is refused'));
+await same('it goes to A and B, not to C', (await take()).map((n) => [n.id, n.endpoint]).sort(), [['r1', push('a')], ['r1', push('b')]]);
+await same('only once', await take(), []);
+await expectOk('a reminder already told stays told', A, plan('s1', soon('r1', -1), soon('r3', 60)));
+await same('so it does not ring twice', await take(), []);
+await db.exec(`update alvea.agenda set at = now() - interval '3 hours' where id = 'r3'`);
+await same('what is hours late is dropped', await take(), []);
+await expectOk('C tries', C, `select push_try()`);
+await same('and alone receives it', (await take()).map((n) => n.endpoint), [push('c')]);
+await expectOk('C tries again', C, `select push_try()`);
+await same('as often as wanted', (await take()).length, 1);
+await expectOk('B cannot unregister A’s phone', B, `select push_unregister('${push('a')}')`);
+await same('it is still there', (await db.query('select count(*)::int as n from alvea.devices')).rows[0].n, 3);
+await expectOk('the phone changes hands', C, `select push_register('${push('a')}', 'k', 's')`);
+await same('one owner at a time', (await db.query(`select user_id from alvea.devices where endpoint = '${push('a')}'`)).rows, [{ user_id: C }]);
+
+// The scheduled job, with pg_net played by a table.
+await db.exec(`create schema net; create table net.calls (url text, body jsonb);
+  create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) returns bigint language sql as $$ insert into net.calls values (url, body); select 1::bigint $$;`);
+const calls = async () => (await db.query('select url from net.calls')).rows.length;
+await db.exec(`set role service_role; select push_server('https://p.supabase.co', '{"x":"1"}'); reset role; select alvea.tick()`);
+await same('nothing due: the function is left alone', await calls(), 0);
+await as(C, 'select push_try()');
+await db.exec('select alvea.tick()');
+await same('something due: it is called', await calls(), 1);
+await db.exec('set role service_role');
+await same('the signing key is made once', (await db.query(`select push_server('https://p.supabase.co', '{"x":"2"}') as k`)).rows[0].k, '{"x":"1"}');
+await db.exec('reset role');
+
 await expectOk('A revokes the invite', A, `delete from space_invites where id = 'code-123' returning id`, (r) => r.rows.length === 1);
 await expectDenied('C cannot join with the revoked code', C, `select accept_invite('code-123')`);
 await expectOk('B leaves', B, `delete from space_members where space_id = 's1' and user_id = '${B}' returning id`, (r) => r.rows.length === 1);

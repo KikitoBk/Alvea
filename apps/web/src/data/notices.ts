@@ -8,8 +8,8 @@ import { addNotices } from './repo';
 
 /**
  * Tells what is due (decision 0030): reminders and releases, worked out from
- * the objects on this device. Without a server, a browser only does it while
- * the app is open somewhere; an installed one may be woken up now and then.
+ * the objects on this device. By itself, a browser only does it while the app
+ * is open somewhere; with it closed, the server does (push.ts).
  */
 const DAY = 86_400_000;
 const KEPT = 7 * DAY;
@@ -92,6 +92,16 @@ async function say(n: Notice): Promise<void> {
   };
 }
 
+/** What was already said on this device, by the page or by the service worker. */
+async function alreadyTold(): Promise<Set<string>> {
+  try {
+    const kept = await (await caches.open(AGENDA)).match(new URL('told.json', document.baseURI).href);
+    return new Set(((await kept?.json()) as string[] | undefined) ?? []);
+  } catch {
+    return new Set();
+  }
+}
+
 /** Leaves the service worker what rings in the coming days. */
 async function leaveAgenda(notices: Notice[], told: Notice[]) {
   try {
@@ -99,8 +109,7 @@ async function leaveAgenda(notices: Notice[], told: Notice[]) {
     const put = (name: string, value: unknown) => cache.put(new URL(name, document.baseURI).href, new Response(JSON.stringify(value)));
     await put('agenda.json', notices.map((n) => ({ ...n, at: n.at.toISOString() })));
     if (told.length > 0) {
-      const before = (await (await cache.match(new URL('told.json', document.baseURI).href))?.json().catch(() => [])) as string[] | undefined;
-      await put('told.json', [...new Set([...(before ?? []), ...told.map((n) => n.id)])].slice(-300));
+      await put('told.json', [...new Set([...(await alreadyTold()), ...told.map((n) => n.id)])].slice(-300));
     }
   } catch {
     // Private window…: nothing will be said once closed.
@@ -136,7 +145,11 @@ export function useNoticeKeeper(db: PowerSyncDatabase, objects: readonly AlvObje
         const { quiet } = useNotifier.getState();
         if (loud.length > 0 && !quiet) {
           useNotifier.setState({ toast: loud });
-          if (permission() === 'granted') for (const n of loud.slice(0, 5)) await say(n).catch(() => undefined);
+          if (permission() === 'granted') {
+            // Rung a minute ago with the app closed: not a second time for opening it.
+            const told = await alreadyTold();
+            for (const n of loud.filter((x) => !told.has(x.id)).slice(0, 5)) await say(n).catch(() => undefined);
+          }
         }
         const week = quiet ? [] : coming.filter((n) => n.at.getTime() < now + 2 * KEPT).slice(0, 100);
         const key = week.map((n) => `${n.id}${n.title}`).join('|');

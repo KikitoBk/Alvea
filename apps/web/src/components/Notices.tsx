@@ -3,6 +3,7 @@ import { Bell, BellOff, BellRing, CalendarClock, Download, Sparkles, X } from 'l
 import { useEffect, useMemo, useState } from 'react';
 import { useDb, useNotices, type NoticeLine, type TypeIndex } from '../data/hooks';
 import { allowNotifications, noticesOf, setQuiet, useNotifier } from '../data/notices';
+import { tryPush, usePush } from '../data/push';
 import { readNotices } from '../data/repo';
 import { usePwa } from '../pwa';
 import { useUi } from '../state/ui';
@@ -78,6 +79,7 @@ function Panel({ lines, fresh, objects, types, close }: { lines: NoticeLine[]; f
         )}
       </div>
       {!quiet && <Permission />}
+      {!quiet && permission === 'granted' && <WhenClosed />}
       {told.length === 0 && next.length === 0 && <p className="px-2.5 pt-1 pb-3 text-ink-muted">Rien pour l’instant. Ajoute un rappel depuis la date d’un élément ; les sorties de ta médiathèque arrivent toutes seules.</p>}
       {told.length > 0 && (
         <ul aria-label="Reçues">
@@ -114,6 +116,25 @@ function Line({ icon: Icon, title, body, when, fresh = false, onClick }: { icon:
       </span>
       <span className="mt-0.5 shrink-0 text-[12.5px] text-ink-faint">{when}</span>
     </button>
+  );
+}
+
+/** Whether they come with the app closed, and the way to see it for oneself. */
+function WhenClosed() {
+  const on = usePush((s) => s.on);
+  const [asked, setAsked] = useState<'no' | 'yes' | 'failed'>('no');
+  if (!on) return <p className="px-2.5 pb-2 text-[13px] text-ink-faint">Alvéa fermée, elles attendent que tu l’ouvres.</p>;
+  return (
+    <div className="flex items-center gap-3 px-2.5 pb-2 text-[13px] text-ink-faint" data-testid="when-closed">
+      <p className="min-w-0 flex-1" aria-live="polite">
+        {asked === 'yes' ? 'C’est parti : elle arrive dans la minute. Tu peux fermer Alvéa.' : asked === 'failed' ? 'Pas de réseau : réessaie plus tard.' : 'Elles arrivent aussi quand Alvéa est fermée.'}
+      </p>
+      {asked !== 'yes' && (
+        <button type="button" onClick={() => void tryPush().then(() => setAsked('yes'), () => setAsked('failed'))} className="h-8 shrink-0 rounded-lg px-2.5 font-medium text-ink-muted ring-1 ring-line ring-inset hover:bg-ink/[0.07] hover:text-ink">
+          Essayer
+        </button>
+      )}
+    </div>
   );
 }
 
