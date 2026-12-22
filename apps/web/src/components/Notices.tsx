@@ -154,7 +154,7 @@ function Permission() {
           </button>
         </>
       ) : permission === 'denied' ? (
-        <p className="text-ink-muted">Ce navigateur bloque les notifications d’Alvéa : autorise-les dans les réglages du site (l’icône à gauche de l’adresse). En attendant, elles s’affichent ici.</p>
+        <p className="text-ink-muted">Ce navigateur bloque les notifications d’Alvéa : autorise-les dans les réglages du site (l’icône à gauche de l’adresse), et sur un téléphone, aussi dans ceux du navigateur ou de l’app. Une fenêtre privée les bloque toujours. En attendant, elles s’affichent ici.</p>
       ) : (
         <>
           <p className="text-ink-muted">Ce navigateur n’envoie pas de notifications{installed ? '' : ' ; sur iPhone et iPad, il faut d’abord installer l’app'}. Elles s’affichent ici.</p>

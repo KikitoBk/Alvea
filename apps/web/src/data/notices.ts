@@ -174,10 +174,21 @@ export function useNoticeKeeper(db: PowerSyncDatabase, objects: readonly AlvObje
       if (!document.hidden) ring.current();
     };
     document.addEventListener('visibilitychange', look);
+    // Changed beside the address, without leaving the page.
+    let status: PermissionStatus | null = null;
+    void navigator.permissions?.query({ name: 'notifications' }).then(
+      (s) => {
+        if (!alive) return;
+        status = s;
+        s.addEventListener('change', look);
+      },
+      () => undefined,
+    );
     return () => {
       alive = false;
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', look);
+      status?.removeEventListener('change', look);
     };
   }, [db]);
 

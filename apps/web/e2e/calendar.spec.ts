@@ -156,6 +156,16 @@ test('a reminder rings before a meeting, in the app, in the browser and under th
   await expect(page).toHaveURL(/\/$/);
 });
 
+test('an authorisation given in the browser’s settings is seen at once', async ({ page, context }) => {
+  await start(page);
+  await bell(page).click();
+  const blocked = page.getByText(/bloque les notifications|Autoriser les notifications/);
+  await expect(blocked).toBeVisible();
+  await context.grantPermissions(['notifications']);
+  await expect(blocked).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Actives ici' })).toBeVisible();
+});
+
 test('an installed app woken by the browser says what comes, without being open', async ({ page, context }) => {
   await context.grantPermissions(['notifications']);
   await start(page);
