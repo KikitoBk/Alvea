@@ -137,7 +137,14 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     pluralName: 'Designs',
     icon: 'pen-tool',
     renderer: 'design',
-    properties: [status()],
+    properties: [
+      status(),
+      // Its last kept state (decision 0022): the drawing, and the pictures in it.
+      { key: 'hash', label: 'Empreinte', kind: 'text', source: 'file', hidden: true },
+      { key: 'media', label: 'Images', kind: 'text', source: 'file', hidden: true },
+      { key: 'boards', label: 'Planches', kind: 'number', source: 'file' },
+      { key: 'stored', label: 'Rangé dans', kind: 'text', source: 'file', hidden: true },
+    ],
   }),
   define({ key: 'component', name: 'Composant', pluralName: 'Composants', icon: 'component', properties: [] }),
   define({

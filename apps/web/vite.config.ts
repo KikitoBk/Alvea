@@ -39,11 +39,13 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,webmanifest}'],
         // The encrypted SQLite builds are never used.
-        globIgnores: ['**/mc-wa-sqlite*'],
+        // Penpot (88 MB) has a service worker of its own, that keeps it once opened.
+        globIgnores: ['**/mc-wa-sqlite*', 'penpot/**'],
         manifestTransforms: [async (entries) => ({ manifest: entries.filter((e) => !FOREIGN_EMOJI_DATA.test(`/${e.url}`)), warnings: [] })],
         // The SQLite engine (WASM) is about 2 MB.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/\/penpot\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {

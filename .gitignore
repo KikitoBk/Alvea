@@ -11,3 +11,5 @@ playwright-report/
 
 # Public account and sync settings of the web app (no secrets in it).
 !apps/web/.env
+
+apps/web/public/penpot/

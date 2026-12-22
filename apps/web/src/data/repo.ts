@@ -286,14 +286,30 @@ export async function savePage(db: PowerSyncDatabase, objectId: Id, blocks: unkn
       await logActivity(tx, objectId, 'unrelate', { [`relation.${mentionsType}`]: [row.toId, null] }, at);
     }
 
-    const last = await tx.getOptional<{ action: string; diff: string; at: string }>(
-      'SELECT action, diff, at FROM activity WHERE object_id = ? AND user_id = ? ORDER BY at DESC LIMIT 1',
-      [objectId, currentUserId()],
-    );
-    const sameSession =
-      last?.action === 'update' && last.diff.includes('"content"') && Date.parse(at) - Date.parse(last.at) < PAGE_EDIT_WINDOW_MS;
-    // The diff marks that the page changed; the text itself is in the page.
-    if (!sameSession) await logActivity(tx, objectId, 'update', { content: [null, null] }, at);
+    await logContentEdit(tx, objectId, at);
+  });
+}
+
+/** One line per working session. It marks that the content changed; what it is now is in the page or the design. */
+async function logContentEdit(tx: Transaction, objectId: Id, at: string): Promise<void> {
+  const last = await tx.getOptional<{ action: string; diff: string; at: string }>(
+    'SELECT action, diff, at FROM activity WHERE object_id = ? AND user_id = ? ORDER BY at DESC LIMIT 1',
+    [objectId, currentUserId()],
+  );
+  const sameSession = last?.action === 'update' && last.diff.includes('"content"') && Date.parse(at) - Date.parse(last.at) < PAGE_EDIT_WINDOW_MS;
+  if (!sameSession) await logActivity(tx, objectId, 'update', { content: [null, null] }, at);
+}
+
+/** The state of a design as just kept (decision 0022): the object says which it is, the bytes are elsewhere. */
+export async function saveDesign(db: PowerSyncDatabase, id: Id, { hash, media, boards }: { hash: string; media: readonly string[]; boards: number }): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
+    if (!row) return;
+    // `stored` goes: this state is not in the repository yet.
+    const { stored: _, ...rest } = JSON.parse(row.properties ?? '{}') as PropertyValues;
+    await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...rest, hash, media: media.join(' '), boards }), at, id]);
+    await logContentEdit(tx, id, at);
   });
 }
 

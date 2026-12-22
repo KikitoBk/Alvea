@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2 } from 'lucide-react';
+import { Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LogIn, Palette, Paperclip, Plus, RotateCcw, Search, Settings2, PenTool } from 'lucide-react';
 import { usePowerSync } from '@powersync/react';
 import { useEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
@@ -39,12 +39,14 @@ export function CommandPalette({
   onCreateDocument,
   onAddFiles,
   onAddLibrary,
+  onCreateDesign,
 }: {
   spaces: Space[];
   types: TypeIndex;
   onCreateTask: () => void;
   onCreateDocument: () => void;
   onAddFiles: () => void;
+  onCreateDesign: () => void;
   /** Adds the library's views to the open alvéole, when it has none. */
   onAddLibrary?: () => Promise<void>;
 }) {
@@ -112,6 +114,9 @@ export function CommandPalette({
           </Item>
           <Item value="action nouveau document page créer écrire" onSelect={() => run(onCreateDocument)}>
             <FileText size={14} className="text-ink-muted" /> Nouveau document
+          </Item>
+          <Item value="action nouveau design créer dessiner maquette interface penpot" onSelect={() => run(onCreateDesign)}>
+            <PenTool size={14} className="text-ink-muted" /> Nouveau design
           </Item>
           <Item value="action ajouter fichiers importer image pdf modèle 3d stl glb" onSelect={() => run(onAddFiles)}>
             <Paperclip size={14} className="text-ink-muted" /> Ajouter des fichiers

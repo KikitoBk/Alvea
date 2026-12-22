@@ -10,6 +10,7 @@ import {
   signOut,
   useAccount,
 } from '../data/account';
+import { keepAllDesigns } from '../data/designs';
 import { unsentFiles } from '../data/files';
 import { useDb, useProfileNames } from '../data/hooks';
 import { setMyName } from '../data/repo';
@@ -232,6 +233,7 @@ function AccountSummary({ onWorking }: { onWorking(label: string): void }) {
       n > 0
         ? `${n} modification${n > 1 ? 's' : ''} n'${n > 1 ? 'ont' : 'a'} pas encore été envoyée${n > 1 ? 's' : ''} et ser${n > 1 ? 'ont' : 'a'} perdue${n > 1 ? 's' : ''}. Se déconnecter quand même ?`
         : 'Se déconnecter ? Cet appareil oubliera les données du compte (elles restent sur le serveur).';
+    await keepAllDesigns(db);
     const files = await unsentFiles(db);
     const lost = files > 0 ? `\n\n${files > 1 ? `${files} fichiers ne sont` : '1 fichier n’est'} que sur cet appareil et ser${files > 1 ? 'ont effacés' : 'a effacé'}.` : '';
     if (!window.confirm(warning + lost)) return;

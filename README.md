@@ -18,6 +18,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - les fichiers d'une alvéole peuvent être rangés dans un dépôt GitHub (100 Mo par fichier), et un dépôt peut être parcouru pour y prendre ses modèles 3D ;
 - **médiathèque** : jeux, films, séries, animes, mangas et livres cherchés dans des bases complètes, vidéos YouTube et liens ajoutés en collant ou en partageant une adresse ; listes, tags, avancement, où regarder légalement ; vue Galerie ;
 - comptes facultatifs : Steam (heures, succès), MyAnimeList et TMDB dans les deux sens ;
+- **Penpot intégré** : l'éditeur complet dans Alvéa, sans compte ni serveur, même hors ligne ; un design est un objet, avec son aperçu, se présente en plein écran et se télécharge en `.penpot` ;
 - **lecteur EPUB** intégré, qui reprend à la même page sur chaque appareil ;
 - GitHub : relier un dépôt à une alvéole y importe ses issues et pull requests comme objets, reliés au dépôt et aux issues qu'elles ferment, mis à jour à l'ouverture de l'alvéole. Depuis le panneau d'un objet, on les ferme, les rouvre, les commente, les renomme, on choisit leurs étiquettes et les personnes assignées, ou on crée une issue à partir d'une tâche ; les commits sont reliés à leur issue et à leur pull request, et depuis une issue on crée sa branche puis on ouvre la pull request. Hors ligne, les changements attendent le réseau. On relit et on fusionne les pull requests, on ajoute ou on crée un dépôt sans passer par GitHub. On invite sur le dépôt les membres de l'alvéole, et on accepte une invitation, au même endroit. La connexion se fait une fois (« Se connecter avec GitHub ») ou avec un jeton, gardé sur l'appareil ;
 - comptes et synchronisation (Supabase + PowerSync, offres gratuites) : à la première connexion, on choisit de garder ou non les alvéoles de l'appareil ; l'icône nuage indique l'état de la synchro ;
@@ -38,6 +39,7 @@ Deux thèmes au choix dans la palette (Ctrl+K → « thème ») : « Ambre vivan
 
 ```bash
 pnpm install
+pnpm penpot       # une fois : récupère l'éditeur Penpot (facultatif, 135 Mo)
 pnpm dev          # http://localhost:5173
 ```
 
@@ -63,12 +65,13 @@ apps/web         l'application (React + Vite)
   src/views      moteurs de vues (Table, Kanban, canvas/, graph/)
   src/components interface partagée (rayon de miel, panneau de contexte, palette, compte, éditeurs de propriétés)
   e2e            tests Playwright
+packages/penpot  Penpot sans serveur : module de réponse, service worker, récupération de l'éditeur (MPL 2.0)
 backend          schéma Supabase (tables + droits), relais (functions/alvea) et règles de synchro PowerSync
 docs             décisions d'architecture, guide de mise en ligne
 ```
 
 ## Suite prévue
 
-1. Penpot en v2, collaboration temps réel en v3.
+1. Collaboration temps réel en v3.
 
 La spécification complète est tenue à jour dans un document séparé (« Alvéa — spécification v2 »).

@@ -1,8 +1,9 @@
-import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, fileKind, fileOf, formatPlace, parseRepo, repositoryPath, storagePath, thumbKey, thumbPath, type GitHubPlace, type RepoRef, type Id, type ObjectType } from '@alvea/model';
+import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, designOf, designPath, designPieces, fileKind, fileOf, formatPlace, parseRepo, repositoryPath, storagePath, thumbKey, thumbPath, type GitHubPlace, type RepoRef, type Id, type ObjectType } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { supabase, useAccount } from './account';
+import { getLocalDesigns, patchLocalDesign } from './designStore';
 import { getBlob, markOnline, onBlobChange, putBlob, trimBlobs } from './blobs';
 import { getRepositoryFile, githubToken, onGithubTokenChange, putRepositoryFile } from './github';
 import { createObject, createRelation, setFilePlace } from './repo';
@@ -31,6 +32,10 @@ const online = {
     if (error) throw error;
     return data;
   },
+  async remove(paths: string[]): Promise<void> {
+    const { error } = await (await supabase()).storage.from(BUCKET).remove(paths);
+    if (error) throw error;
+  },
 };
 
 interface FilesState {
@@ -44,7 +49,7 @@ interface FilesState {
 }
 export const useFiles = create<FilesState>(() => ({ adding: 0, error: null, noStorage: false, githubError: null }));
 
-async function hashOf(blob: Blob): Promise<string> {
+export async function hashOf(blob: Blob): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -107,7 +112,7 @@ async function addThumb(file: Blob, name: string, hash: string): Promise<void> {
 }
 
 const THUMB = 480;
-async function imageThumb(file: Blob, name: string): Promise<Blob> {
+export async function imageThumb(file: Blob, name: string): Promise<Blob> {
   const url = URL.createObjectURL(typed(file, name));
   try {
     const img = new Image();
@@ -139,6 +144,8 @@ export function typed(blob: Blob, name: string, mime = blob.type): Blob {
 
 type Row = ObjectRow & { id: string };
 const fileRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id IN ('type.file', 'type.model3d')");
+
+const designRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id = 'type.design'");
 
 /** The repository that keeps an alvéole's files, when one was chosen. */
 async function fileRepositories(db: PowerSyncDatabase): Promise<Map<Id, RepoRef>> {
@@ -173,6 +180,25 @@ async function sendToGitHub(db: PowerSyncDatabase): Promise<void> {
     await markOnline(file.hash, `github:${ref.owner}/${ref.name}`);
     useFiles.setState({ githubError: null });
   }
+  // A design is a new file each time it is kept, and the pictures it uses once each.
+  for (const row of await designRows(db)) {
+    const object = toObject(row);
+    const design = designOf(object);
+    const ref = repositories.get(object.spaceId);
+    if (!design || !ref || !(await getBlob(design.hash))) continue;
+    const mark = `github:${ref.owner}/${ref.name}`;
+    // Sent already, but its picture can come after it.
+    if (design.stored && ((await getBlob(thumbKey(design.hash)))?.online.includes(mark) ?? true)) continue;
+    const path = design.stored?.path ?? designPath(object.title, design.hash);
+    for (const piece of designPieces(design, path)) {
+      const record = await getBlob(piece.key);
+      if (!record || record.online.includes(mark) || record.blob.size > MAX_GITHUB_SIZE) continue;
+      await putRepositoryFile(ref, piece.path, record.blob, object.title || 'un design');
+      await markOnline(piece.key, mark);
+    }
+    await setFilePlace(db, object.id, formatPlace({ ...ref, path }));
+    useFiles.setState({ githubError: null });
+  }
 }
 
 /** What this device alone has, and could send. */
@@ -188,7 +214,27 @@ async function waiting(db: PowerSyncDatabase): Promise<Array<{ spaceId: Id; key:
       if (record && !record.online.includes(object.spaceId) && record.blob.size <= MAX_ONLINE_SIZE) out.push({ spaceId: object.spaceId, key, blob: record.blob });
     }
   }
+  for (const row of await designRows(db)) {
+    const object = toObject(row);
+    const design = designOf(object);
+    if (!design || design.stored || elsewhere.has(object.spaceId)) continue;
+    for (const { key } of designPieces(design, '')) {
+      const record = await getBlob(key);
+      if (record && !record.online.includes(object.spaceId) && record.blob.size <= MAX_ONLINE_SIZE) out.push({ spaceId: object.spaceId, key, blob: record.blob });
+    }
+  }
   return out;
+}
+
+/** Takes the replaced states of designs off the online storage, once the current one is there. */
+async function removeStale(db: PowerSyncDatabase): Promise<void> {
+  for (const local of await getLocalDesigns()) {
+    if (!local.stale?.length || !local.base) continue;
+    const row = await db.getOptional<Row>('SELECT * FROM objects WHERE id = ?', [local.id]);
+    if (!row?.space_id || !(await getBlob(local.base))?.online.includes(row.space_id)) continue;
+    await online.remove(local.stale.flatMap((hash) => [storagePath(row.space_id!, hash), storagePath(row.space_id!, thumbKey(hash))]));
+    await patchLocalDesign(local.id, { stale: [] });
+  }
 }
 
 /** Files that signing out now would lose. */
@@ -199,6 +245,12 @@ export async function unsentFiles(db: PowerSyncDatabase): Promise<number> {
     const file = fileOf(object);
     const record = file && (await getBlob(file.hash));
     if (record && !file.stored && !record.online.includes(object.spaceId)) n++;
+  }
+  for (const row of await designRows(db)) {
+    const object = toObject(row);
+    const design = designOf(object);
+    const record = design && (await getBlob(design.hash));
+    if (record && !design.stored && !record.online.includes(object.spaceId)) n++;
   }
   return n;
 }
@@ -234,6 +286,7 @@ export function sendFiles(db: PowerSyncDatabase): Promise<void> {
         await markOnline(key, spaceId);
         useFiles.setState({ noStorage: false });
       }
+      await removeStale(db);
       await trimBlobs();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);

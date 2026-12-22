@@ -1,0 +1,3 @@
+.cache/
+server/.shadow-cljs/
+server/.cpcache/

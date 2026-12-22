@@ -20,6 +20,8 @@ interface UiState {
   addDialog: AddRequest | null;
   /** Steam, MyAnimeList and TMDB. */
   accountsOpen: boolean;
+  /** The design open in Penpot, to edit or to present. */
+  design: { id: Id; mode: 'edit' | 'present' } | null;
   /** The book open in the reader (its file's id). */
   readingId: Id | null;
   /** Visual theme of this device. Not data: it never leaves the browser. */
@@ -35,6 +37,7 @@ interface UiState {
   setAddDialog(request: AddRequest | null): void;
   setAccountsOpen(open: boolean): void;
   read(fileId: Id | null): void;
+  openDesign(design: { id: Id; mode: 'edit' | 'present' } | null): void;
   setTheme(theme: Theme): void;
 }
 
@@ -96,6 +99,7 @@ export const useUi = create<UiState>((set) => ({
   spaceDialog: null,
   addDialog: null,
   accountsOpen: false,
+  design: null,
   readingId: null,
   theme: loadTheme(),
 
@@ -110,6 +114,7 @@ export const useUi = create<UiState>((set) => ({
   setAddDialog: (addDialog) => set({ addDialog }),
   setAccountsOpen: (accountsOpen) => set({ accountsOpen }),
   read: (readingId) => set({ readingId }),
+  openDesign: (design) => set({ design }),
   setTheme: (theme) => {
     applyTheme(theme);
     try {

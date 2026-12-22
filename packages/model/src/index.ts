@@ -19,3 +19,4 @@ export * from './notes';
 export * from './files';
 export * from './media';
 export * from './accounts';
+export * from './designs';

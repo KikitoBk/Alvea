@@ -2,7 +2,7 @@ import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import type { PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
 import { LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
 import { CommandPalette } from './components/CommandPalette';
 import { SpaceDialog, useInviteFromLink } from './components/Spaces';
@@ -15,6 +15,7 @@ import { CombDock } from './components/CombDock';
 import { LiquidLens } from './components/LiquidLens';
 import { Hexagon } from './components/ui';
 import { openDatabase } from './data/db';
+import { useDesignKeeper } from './data/designs';
 import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from './data/hooks';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
@@ -36,6 +37,7 @@ const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ defa
 const AddMedia = lazy(() => import('./components/AddMedia'));
 const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
 const EpubReader = lazy(() => import('./pages/EpubReader'));
+const DesignEditor = lazy(() => import('./pages/DesignEditor'));
 const ViewSettings = lazy(() => import('./views/ViewSettings').then((m) => ({ default: m.ViewSettings })));
 import { defaultTypeFor } from './views/viewModel';
 
@@ -68,6 +70,24 @@ export function App() {
 function firstKind(view: ViewDef): AddKind | undefined {
   const value = view.query.filters?.find((f) => f.field === 'media_kind')?.value;
   return (Array.isArray(value) ? value[0] : value) as AddKind | undefined;
+}
+
+/** The design being edited, and for a moment the one just left (see DesignEditor). */
+function Designs() {
+  const db = useDb();
+  const design = useUi((s) => s.design);
+  const [last, setLast] = useState(design);
+  useEffect(() => {
+    if (!design) return;
+    // Another one opened meanwhile: the first is kept as it is.
+    setLast((before) => {
+      if (before && before.id !== design.id) void import('./data/designs').then((m) => m.closeDesign(db, before.id));
+      return design;
+    });
+  }, [db, design]);
+  const gone = useCallback(() => setLast(null), []);
+  const shown = design ?? last;
+  return shown && <DesignEditor key={shown.id} id={shown.id} mode={shown.mode} away={!design} onGone={gone} />;
 }
 
 function Splash({ children }: { children: React.ReactNode }) {
@@ -114,6 +134,8 @@ function Workspace() {
   useGitHubReturn();
   useShareMyGitHub();
   useFileSender(db);
+  useDesignKeeper(db);
+  const openDesign = useUi((s) => s.openDesign);
   useMediaAccountSync();
   useSharedAddress();
   const addDialog = useUi((s) => s.addDialog);
@@ -147,8 +169,9 @@ function Workspace() {
     const id = await createObject(db, { spaceId: target.id, type, title: '', properties });
     // Made from a view of a list: it goes in it, or it would vanish.
     if (!typeKey && within) await createRelation(db, id, within, 'relation.belongs_to');
-    // A note is written where it is.
+    // A note is written where it is, a design where one draws.
     if (typeKey !== 'note') select(id);
+    if (type.key === 'design') openDesign({ id, mode: 'edit' });
     return id;
   };
 
@@ -259,6 +282,7 @@ function Workspace() {
           const id = await create({}, 'document');
           if (id) openPage(id);
         }}
+        onCreateDesign={() => void create({}, 'design')}
         onAddLibrary={
           space && !views.some((v) => v.renderer === 'gallery')
             ? async () => {
@@ -286,6 +310,7 @@ function Workspace() {
       <Suspense fallback={null}>
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
         {(accountsOpen || accountsReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
+        <Designs />
         {readingId && <EpubReader key={readingId} id={readingId} />}
       </Suspense>
     </div>

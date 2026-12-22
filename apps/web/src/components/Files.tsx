@@ -14,17 +14,18 @@ type FileInfo = NonNullable<ReturnType<typeof fileOf>>;
 /** The picture of a file on a card: the image itself in small, or the 3D model. Nothing until there is one. */
 export function FileThumb({ object, className = '' }: { object: AlvObject; className?: string }) {
   const file = fileOf(object);
-  const pictured = file && (file.kind === 'image' || file.kind === 'model3d' || file.kind === 'epub');
+  const design = object.typeId === 'type.design';
+  const pictured = file && (design || file.kind === 'image' || file.kind === 'model3d' || file.kind === 'epub');
   const { blob } = useBlob(object.spaceId, pictured ? thumbKey(file.hash) : null, { quiet: true, place: file?.stored ? { ...file.stored, path: thumbPath(file.hash) } : null });
   const url = useBlobUrl(blob);
   if (!url || !file) return null;
-  return <img src={url} alt="" draggable={false} data-testid="file-thumb" className={`${file.kind !== 'model3d' ? 'object-cover' : 'object-contain'} ${className}`} />;
+  return <img src={url} alt="" draggable={false} data-testid="file-thumb" className={`${file.kind !== 'model3d' && !design ? 'object-cover' : 'object-contain'} ${className}`} />;
 }
 
 /** A file, shown for what it is: image, sound, film, PDF, text or 3D model. */
 export function FilePreview({ object, large = false }: { object: AlvObject; large?: boolean }) {
   const file = fileOf(object);
-  if (!file) return null;
+  if (!file || object.typeId === 'type.design') return null;
   return <Preview key={file.hash} object={object} file={file} large={large} />;
 }
 
@@ -81,7 +82,7 @@ function ShareFile({ blob, name }: { blob: Blob; name: string }) {
 }
 
 /** Says when a file is only here, and why. */
-function Whereabouts({ object, file }: { object: AlvObject; file: FileInfo }) {
+export function Whereabouts({ object, file }: { object: AlvObject; file: Pick<FileInfo, 'hash' | 'size' | 'stored'> }) {
   const signedIn = useAccount((s) => s.mode === 'account');
   const online = useFileOnline(object.spaceId, file.hash);
   const { noStorage, githubError } = useFiles();

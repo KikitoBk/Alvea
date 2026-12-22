@@ -1,6 +1,7 @@
 import { baseRelationTypeId, type Id } from '@alvea/model';
 import { ArrowLeft } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
 import { TypeIcon } from '../components/ui';
 import { useDb, useObject, useObjectIndex, useObjectTypes, useRelationsOf, useSpaces } from '../data/hooks';
@@ -120,6 +121,7 @@ export function PageView({ id }: { id: Id }) {
       />
 
       <FilePreview object={object} large />
+      {type?.key === 'design' && <DesignPreview object={object} large />}
       {type?.key === 'collection' && (
         <Suspense fallback={null}>
           <ListItems object={object} large />

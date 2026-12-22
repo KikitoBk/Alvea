@@ -6,6 +6,7 @@ import { createRelation, deleteObject, deleteRelation, patchObject } from '../da
 import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
 import { AttachedFiles, FilePreview } from './Files';
+import { DesignPreview } from './Designs';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
 import { Hexagon, SectionTitle, TypeIcon } from './ui';
@@ -64,6 +65,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
       <div className="flex-1 overflow-y-auto">
         <TitleEditor key={object.id} object={object} type={type} />
         {pageId !== object.id && <FilePreview object={object} />}
+        {type?.key === 'design' && pageId !== object.id && <DesignPreview object={object} />}
 
         {type && MEDIA.has(type.key) && (
           <Suspense fallback={null}>

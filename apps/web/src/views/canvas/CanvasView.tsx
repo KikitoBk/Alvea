@@ -35,7 +35,7 @@ import {
   type Space,
   type ViewDef,
 } from '@alvea/model';
-import { CalendarDays, Paperclip, SquareCheck, StickyNote } from 'lucide-react';
+import { CalendarDays, Paperclip, PenTool, SquareCheck, StickyNote } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FileThumb, pickFiles, useAddFiles } from '../../components/Files';
 import { Badge, TypeIcon } from '../../components/ui';
@@ -67,7 +67,7 @@ export interface CanvasViewProps {
   spaces: Map<string, Space>;
   showSpace: boolean;
   /** Creates an object in the current space and returns its id. A note stays closed: it is written in place. */
-  onCreate: (properties?: PropertyValues, typeKey?: 'task' | 'note') => Promise<Id | undefined>;
+  onCreate: (properties?: PropertyValues, typeKey?: 'task' | 'note' | 'design') => Promise<Id | undefined>;
   /** Where added files go. */
   spaceId: Id | null;
 }
@@ -233,6 +233,11 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     const id = await onCreate();
     if (id) await place([{ id, x: at.x - CARD_WIDTH / 2, y: at.y - 30 }]);
   };
+  const createDesignAt = async (clientX: number, clientY: number) => {
+    const at = screenToFlowPosition({ x: clientX, y: clientY });
+    const id = await onCreate({}, 'design');
+    if (id) await place([{ id, x: at.x - CARD_WIDTH / 2, y: at.y - 30 }]);
+  };
   const addFilesAt = async (files: File[], clientX: number, clientY: number) => {
     if (!spaceId || files.length === 0) return;
     const at = screenToFlowPosition({ x: clientX, y: clientY });
@@ -299,6 +304,9 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
             </Tool>
             <Tool label="Tâche" title="Créer une tâche" onClick={() => void createTaskAt(...middle())}>
               <SquareCheck size={16} />
+            </Tool>
+            <Tool label="Design" title="Dessiner une interface dans Penpot" onClick={() => void createDesignAt(...middle())}>
+              <PenTool size={16} />
             </Tool>
             <Tool label="Fichier" title="Ajouter des fichiers, ou les déposer ici" onClick={() => pickFiles((files) => void addFilesAt(files, ...middle()))}>
               <Paperclip size={16} />

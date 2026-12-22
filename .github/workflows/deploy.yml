@@ -32,6 +32,12 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:backend
+      # Penpot's editor: its official files, at the version pinned in penpot.json.
+      - uses: actions/cache@v5
+        with:
+          path: packages/penpot/.cache
+          key: penpot-${{ hashFiles('packages/penpot/penpot.json') }}
+      - run: pnpm penpot
       - run: pnpm --filter @alvea/web build
         env:
           ALVEA_BASE: /Alvea/

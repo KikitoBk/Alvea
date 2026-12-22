@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "penpot": "pnpm --filter @alvea/penpot editor",
     "dev": "pnpm --filter @alvea/web dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test",

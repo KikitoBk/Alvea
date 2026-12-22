@@ -1,0 +1,17 @@
+{
+  "name": "@alvea/penpot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0",
+  "scripts": {
+    "editor": "node scripts/editor.mjs",
+    "server": "node scripts/server.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "date-fns": "^4.4.0",
+    "fflate": "^0.8.2",
+    "rolldown": "^1.5.1"
+  }
+}

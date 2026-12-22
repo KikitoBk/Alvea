@@ -3,6 +3,7 @@
  * the SQLite database: files are big, and sync has no business with them.
  * A file is kept under the hash of its content, a thumbnail beside it.
  */
+import { clearLocalDesigns } from './designStore';
 
 export interface StoredBlob {
   key: string;
@@ -66,8 +67,13 @@ export async function markOnline(key: string, spaceId: string): Promise<void> {
   changed(key);
 }
 
+export async function deleteBlob(key: string): Promise<void> {
+  await run('readwrite', (s) => s.delete(key));
+}
+
 export async function clearBlobs(): Promise<void> {
   await run('readwrite', (s) => s.clear());
+  await clearLocalDesigns();
   changed('*');
 }
 

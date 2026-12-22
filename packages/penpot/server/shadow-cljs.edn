@@ -1,0 +1,32 @@
+{:deps {:aliases [:build]}
+ :builds
+ {:server
+  {:target :esm
+   :runtime :custom
+   :output-dir "../dist"
+   :devtools {:enabled false}
+   :modules {:server {:prepend "globalThis.zipjs ??= {};\n"
+                      :exports {open alvea.penpot.server/open-design
+                                close alvea.penpot.server/close-design
+                                dump alvea.penpot.server/dump
+                                thumbnails alvea.penpot.server/thumbnails
+                                call alvea.penpot.server/call
+                                addMedia alvea.penpot.server/add-media
+                                addThumbnail alvea.penpot.server/add-thumbnail
+                                asset alvea.penpot.server/asset
+                                toPenpot alvea.penpot.server/to-penpot
+                                describe alvea.penpot.server/describe}}}
+   :js-options {;; Zipping is done in sw.js: this package does not go through the optimiser.
+                :resolve {"@zip.js/zip.js" {:target :global :global "zipjs"}}
+                :js-package-dirs ["../node_modules"]
+                :entry-keys ["module" "browser" "main"]
+                :export-conditions ["module" "import" "browser" "require" "default"]}
+   :compiler-options {:output-feature-set :es2020
+                      :output-wrapper false
+                      :warnings {:fn-deprecated false}}
+   :release {:compiler-options {:fn-invoke-direct true
+                                :optimizations :advanced
+                                :pretty-print false
+                                :source-map false
+                                :elide-asserts true
+                                :anon-fn-naming-policy :off}}}}}
