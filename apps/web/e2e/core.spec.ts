@@ -77,7 +77,7 @@ test('Ctrl+K finds an object and opens its context', async ({ page }) => {
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.waitForTimeout(1000); // the home graph is still laying itself out
   await page.keyboard.press('Control+k');
-  await page.getByPlaceholder('Chercher un objet').fill('stack v1');
+  await page.getByPlaceholder(/Chercher/).fill('stack v1');
   await expect(page.getByRole('option', { name: /Stack v1/ })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('context-panel')).toContainText('Décision');
@@ -95,7 +95,7 @@ test('the reset action wipes local data and recreates the demo', async ({ page }
 
   page.once('dialog', (d) => void d.accept());
   await page.keyboard.press('Control+k');
-  await page.getByPlaceholder('Chercher un objet').fill('réinitialiser');
+  await page.getByPlaceholder(/Chercher/).fill('réinitialiser');
   await expect(page.getByRole('option', { name: /Réinitialiser/ })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
 

@@ -10,7 +10,7 @@ const row = (page: Page, title: string) => page.getByTestId('table-row').filter(
 
 async function palette(page: Page, query: string, option: string | RegExp) {
   await page.keyboard.press('Control+k');
-  await page.getByPlaceholder('Chercher un objet, une alvéole, une action…').fill(query);
+  await page.getByPlaceholder(/Chercher/).fill(query);
   await page.getByRole('option', { name: option }).first().click();
 }
 async function start(page: Page) {

@@ -7,7 +7,7 @@ test('writing a page with an @mention links the two objects', async ({ page }) =
   // Documents open on their page from search.
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('Spécification');
-  await page.getByRole('option', { name: /Spécification v2/ }).click();
+  await page.getByRole('option', { name: /^Spécification v2/ }).click();
   const editor = page.getByTestId('page-editor');
   await expect(editor).toBeVisible();
 
@@ -35,7 +35,7 @@ test('writing a page with an @mention links the two objects', async ({ page }) =
   await expect(page.getByTestId('sync-badge')).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('Spécification');
-  await page.getByRole('option', { name: /Spécification v2/ }).click();
+  await page.getByRole('option', { name: /^Spécification v2/ }).click();
   await expect(page.getByTestId('page-editor')).toContainText('Le graphe vient de @Graphe des relations et du canvas.');
 
   // Removing the mention removes the relation.

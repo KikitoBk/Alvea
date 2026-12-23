@@ -15,6 +15,7 @@ import { EmbeddedView, openOnce } from '../views/EmbeddedView';
 import { RENDERER_ICONS } from '../views/rendererIcons';
 import { PageBlocksContext, type PageBlocks, type PageInsert } from './pageBlocks';
 import { MentionContext, type MentionTarget } from './mentions';
+import { useFound } from './found';
 import { People, useMe } from './People';
 import type { Person, Written } from './PageEditor';
 
@@ -164,6 +165,9 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   }, [db, object, types, views, openPage]);
   const placed = useMemo(() => pagesIn(object?.content), [object?.content]);
 
+  const article = useRef<HTMLElement>(null);
+  useFound(id, article);
+
   const mentionsType = baseRelationTypeId('mentions');
   const mentionedIn = relations
     .filter((r) => r.typeId === mentionsType && r.toId === id)
@@ -203,6 +207,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
 
   return (
     <article
+      ref={article}
       data-drop-object={object.id}
       data-drop-space={object.spaceId}
       className="mx-auto flex h-full max-w-[820px] flex-col [&>*]:shrink-0 overflow-y-auto px-2 pb-24" data-testid="page-view">

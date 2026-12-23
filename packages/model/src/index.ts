@@ -33,3 +33,4 @@ export * from './move';
 export * from './pages';
 export * from './places';
 export * from './trees';
+export * from './search';
