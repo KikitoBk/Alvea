@@ -31,3 +31,4 @@ export * from './undo';
 export * from './backup';
 export * from './move';
 export * from './pages';
+export * from './trees';

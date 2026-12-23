@@ -1,5 +1,6 @@
 import type { Id } from './types';
 import type { Row, TableRows } from './sync';
+import { isTreeRow, treeRowId } from './trees';
 import { pageBlocks, pageContent, pagePrint, templateLink } from './templates';
 
 /**
@@ -58,7 +59,7 @@ export function makeBackup(rows: TableRows, spaces: ReadonlySet<Id>, me: string,
       views: only('views', views),
       objects: only('objects', objects),
       relations: only('relations', list(rows, 'relations').filter(inside)),
-      view_items: only('view_items', list(rows, 'view_items').filter((i) => kept.has(String(i.view_id)))),
+      view_items: only('view_items', list(rows, 'view_items').filter((i) => (isTreeRow(i) ? ids.has(String(i.object_id)) : kept.has(String(i.view_id))))),
       activity: only('activity', list(rows, 'activity').filter((a) => ids.has(String(a.object_id)))),
     },
   };
@@ -136,6 +137,9 @@ export function compareBackup({ tables }: Backup, here: TableRows): SpaceDiff[] 
   const spaces = new Set(list(here, 'spaces').map((s) => s.id));
   const objects = new Map(list(here, 'objects').map((o) => [o.id, o]));
   const views = new Set(list(here, 'views').map((v) => v.id));
+  // A tree changes by its rows.
+  const rows = new Map(list(here, 'view_items').map((i) => [i.id, i.layout]));
+  const trees = new Set(list(tables, 'view_items').filter((i) => isTreeRow(i) && rows.get(i.id) !== i.layout).map((i) => String(i.object_id)));
   return list(tables, 'spaces').map((space) => {
     const d: SpaceDiff = { id: space.id, name: String(space.name ?? 'Sans nom'), icon: space.icon as string | null, here: spaces.has(space.id), total: 0, missing: 0, trashed: 0, changed: 0, views: 0 };
     for (const o of list(tables, 'objects')) {
@@ -144,7 +148,7 @@ export function compareBackup({ tables }: Backup, here: TableRows): SpaceDiff[] 
       d.total++;
       if (!now || props(now).erased) d.missing++;
       else if (now.deleted_at) d.trashed++;
-      else if (wayBack(o, now)) d.changed++;
+      else if (wayBack(o, now) || trees.has(o.id)) d.changed++;
     }
     d.views = list(tables, 'views').filter((v) => v.space_id === space.id && !views.has(v.id)).length;
     return d;
@@ -256,7 +260,17 @@ export function planRestore(backup: Backup, here: TableRows, { spaces, back, me,
     placed.set(v.id, { id, made: true, space: v.space_id, owner: home ? me : null });
   }
   const items = new Map(list(here, 'view_items').map((i) => [i.id, i]));
+  const spaceOf = new Map([...list(here, 'objects'), ...list(from, 'objects').filter((o) => returned.has(o.id) && !now.has(o.id))].map((o) => [o.id, o.space_id]));
   for (const i of list(from, 'view_items')) {
+    if (isTreeRow(i)) {
+      // Of the alvéoles chosen, like the tree itself.
+      const tree = String(i.object_id);
+      if (!inside(i) || !exists(tree) || i.id !== treeRowId(tree, i.id.slice(tree.length + 1))) continue;
+      const is = items.get(i.id);
+      if (!is && (back || returned.has(tree))) insert.view_items!.push({ ...i, space_id: spaceOf.get(tree) ?? i.space_id, owner_id: null });
+      else if (is && back && is.layout !== i.layout) update.view_items.push({ id: i.id, layout: i.layout });
+      continue;
+    }
     const view = placed.get(String(i.view_id));
     if (!view || !exists(i.object_id)) continue;
     const id = `${view.id}.${String(i.object_id)}`;

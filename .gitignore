@@ -13,3 +13,4 @@ playwright-report/
 !apps/web/.env
 
 apps/web/public/penpot/
+apps/web/public/hestia/

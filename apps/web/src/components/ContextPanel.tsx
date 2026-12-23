@@ -9,6 +9,7 @@ import { trash } from './Trash';
 import { useUi } from '../state/ui';
 import { AttachedFiles, FilePreview } from './Files';
 import { DesignPreview, ElementPreview } from './Designs';
+import { TreePreview } from './Trees';
 import { DiagramPreview } from './Diagrams';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
@@ -154,6 +155,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
       {pageId !== object.id && <FilePreview object={object} />}
       {type?.key === 'design' && pageId !== object.id && !drawn && <DesignPreview object={object} />}
       {type?.key === 'diagram' && pageId !== object.id && <DiagramPreview object={object} />}
+      {type?.key === 'family_tree' && pageId !== object.id && <TreePreview object={object} />}
       {!here && <ElementPreview object={object} />}
 
       {type && MEDIA.has(type.key) && (
@@ -194,7 +196,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
       {beside && <RelationsSection object={object} types={types} />}
       <GitHubPanel object={object} types={types} />
       <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
-      {type?.key !== 'diagram' && <PageSection object={object} />}
+      {type?.key !== 'diagram' && type?.key !== 'family_tree' && <PageSection object={object} />}
       {type?.key === 'project' && <NewFromTemplate projectId={object.id} />}
       <AttachedFiles key={`files-${object.id}`} object={object} />
       {!beside && <RelationsSection object={object} types={types} />}
@@ -419,7 +421,7 @@ function describe(entry: Activity, type: ObjectType | undefined): string {
   if (entry.action !== 'update') return ACTION_LABEL[entry.action];
   const parts = Object.entries(entry.diff).map(([field, [before, after]]) => {
     if (field === 'title') return 'Titre modifié';
-    if (field === 'content') return type?.key === 'design' ? 'Dessin modifié' : type?.key === 'diagram' ? 'Diagramme modifié' : 'Page modifiée';
+    if (field === 'content') return type?.key === 'design' ? 'Dessin modifié' : type?.key === 'diagram' ? 'Diagramme modifié' : type?.key === 'family_tree' ? 'Arbre modifié' : 'Page modifiée';
     if (field === 'file') return 'Fichier remplacé';
     if (field === 'template') return 'Mis à jour depuis son modèle';
     if (field === 'space') return before ? `Déplacé de ${String(before)} vers ${String(after)}` : `Déplacé vers ${String(after)}`;

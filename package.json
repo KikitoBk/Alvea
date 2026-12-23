@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "hestia": "node scripts/hestia.mjs",
     "penpot": "pnpm --filter @alvea/penpot editor",
     "dev": "pnpm --filter @alvea/web dev",
     "build": "pnpm -r build",

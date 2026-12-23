@@ -3,6 +3,8 @@
  * local changes to the server in as few requests as possible.
  */
 
+import { isTreeRow } from './trees';
+
 export type Row = Record<string, unknown> & { id: string };
 export type TableRows = Record<string, Row[]>;
 
@@ -39,6 +41,8 @@ export function adoptRows(tables: TableRows, localUserId: string, userId: string
         break;
       case 'view_items':
         out[table] = rows.map((r) => {
+          // What a family tree is made of goes with the tree (decision 0037).
+          if (isTreeRow(r)) return { ...r, space_id: spaceOfObject.get(String(r.object_id)) ?? r.space_id ?? null, owner_id: null };
           const view = viewById.get(String(r.view_id));
           return { ...r, space_id: view?.space_id ?? null, owner_id: view?.owner_id ?? null };
         });

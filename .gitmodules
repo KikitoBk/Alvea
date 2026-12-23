@@ -1,0 +1,4 @@
+[submodule "modules/hestia"]
+	path = modules/hestia
+	url = https://github.com/KikitoBk/Hestia.git
+	branch = main

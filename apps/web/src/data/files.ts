@@ -1,4 +1,4 @@
-import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, designOf, designPath, designPieces, fileKind, fileOf, formatPlace, parseRepo, repositoryPath, storagePath, thumbKey, thumbPath, type GitHubPlace, type RepoRef, type AlvObject, type Id, type ObjectType } from '@alvea/model';
+import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, designOf, designPath, designPieces, fileKind, fileOf, formatPlace, parseRepo, repositoryPath, storagePath, thumbKey, thumbPath, treeMedia, TREE_TYPE, type GitHubPlace, type RepoRef, type AlvObject, type Id, type ObjectType } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
@@ -144,6 +144,7 @@ export function typed(blob: Blob, name: string, mime = blob.type): Blob {
 export function blobsOf(object: AlvObject): string[] {
   const design = designOf(object);
   if (design) return designPieces(design, '').map((p) => p.key);
+  if (object.typeId === TREE_TYPE) return treeMedia(object).flatMap((hash) => [thumbKey(hash), hash]);
   const file = fileOf(object);
   return file ? [file.hash, thumbKey(file.hash)] : [];
 }
@@ -196,7 +197,7 @@ async function keysInUse(db: PowerSyncDatabase) {
   const anywhere = new Set<string>();
   const inSpace = new Set<string>();
   // The trash counts: what is in it can come back.
-  for (const row of await db.getAll<Row>("SELECT * FROM objects WHERE type_id IN ('type.file', 'type.model3d', 'type.component', 'type.design')")) {
+  for (const row of await db.getAll<Row>("SELECT * FROM objects WHERE type_id IN ('type.file', 'type.model3d', 'type.component', 'type.design', 'type.family_tree')")) {
     const o = toObject(row);
     for (const key of blobsOf(o)) {
       anywhere.add(key);
@@ -225,6 +226,8 @@ type Row = ObjectRow & { id: string };
 const fileRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id IN ('type.file', 'type.model3d', 'type.component')");
 
 const designRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id = 'type.design'");
+
+const treeRows = (db: PowerSyncDatabase) => db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id = 'type.family_tree'");
 
 /** The repository that keeps an alvéole's files, when one was chosen. */
 async function fileRepositories(db: PowerSyncDatabase): Promise<Map<Id, RepoRef>> {
@@ -302,6 +305,14 @@ async function waiting(db: PowerSyncDatabase): Promise<Array<{ spaceId: Id; key:
       if (record && !record.online.includes(object.spaceId) && record.blob.size <= MAX_ONLINE_SIZE) out.push({ spaceId: object.spaceId, key, blob: record.blob });
     }
   }
+  // Always on the account, even where files go to a repository: that one can be public.
+  for (const row of await treeRows(db)) {
+    const object = toObject(row);
+    for (const key of blobsOf(object)) {
+      const record = await getBlob(key);
+      if (record && !record.online.includes(object.spaceId) && record.blob.size <= MAX_ONLINE_SIZE) out.push({ spaceId: object.spaceId, key, blob: record.blob });
+    }
+  }
   return out;
 }
 
@@ -330,6 +341,10 @@ export async function unsentFiles(db: PowerSyncDatabase): Promise<number> {
     const design = designOf(object);
     const record = design && (await getBlob(design.hash));
     if (record && !design.stored && !record.online.includes(object.spaceId)) n++;
+  }
+  for (const row of await treeRows(db)) {
+    const object = toObject(row);
+    for (const hash of treeMedia(object)) if ((await getBlob(hash))?.online.includes(object.spaceId) === false) n++;
   }
   return n;
 }

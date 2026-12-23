@@ -170,6 +170,20 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     renderer: 'diagram',
     properties: [{ key: 'source', label: 'Texte du diagramme', kind: 'text', multiline: true, hidden: true }, tags],
   }),
+  // Hestia (decision 0037): the people and their links are rows of its own, the pictures are files.
+  define({
+    key: 'family_tree',
+    name: 'Arbre généalogique',
+    pluralName: 'Arbres généalogiques',
+    icon: 'tree',
+    renderer: 'family_tree',
+    properties: [
+      { key: 'people', label: 'Personnes', kind: 'number', source: 'file' },
+      { key: 'media', label: 'Documents', kind: 'text', source: 'file', hidden: true },
+      { key: 'origin', label: 'Repris de', kind: 'text', source: 'file', hidden: true },
+      tags,
+    ],
+  }),
   // An element of a design one works on (decision 0024): the drawing stays in the design.
   define({
     key: 'component',

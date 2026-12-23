@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, ListTree, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, Workflow } from 'lucide-react';
+import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, ListTree, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
 import { useLayoutEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
@@ -144,6 +144,9 @@ export function CommandPalette({
           <Item value="action nouveau diagramme créer plantuml uml schéma classes séquence états carte mentale planning gantt" onSelect={() => run(() => onCreate('diagram'))}>
             <Workflow size={14} className="text-ink-muted" /> Nouveau diagramme
           </Item>
+          <Item value="action nouvel arbre généalogique créer hestia généalogie famille ancêtres gedcom" onSelect={() => run(() => onCreate('family_tree'))}>
+            <TreeDeciduous size={14} className="text-ink-muted" /> Nouvel arbre généalogique
+          </Item>
           <Item value="action ajouter fichiers importer image pdf modèle 3d stl glb" onSelect={() => run(onAddFiles)}>
             <Paperclip size={14} className="text-ink-muted" /> Ajouter des fichiers
           </Item>
@@ -242,7 +245,7 @@ export function CommandPalette({
                 onSelect={() =>
                   run(() => {
                     // Writing goes straight to the page; anything else opens beside the view.
-                    if (type?.key === 'document' || type?.key === 'decision' || type?.key === 'diagram' || o.content != null) openPage(o.id, o.spaceId);
+                    if (type?.key === 'document' || type?.key === 'decision' || type?.key === 'diagram' || type?.key === 'family_tree' || o.content != null) openPage(o.id, o.spaceId);
                     else {
                       goToSpace(o.spaceId);
                       select(o.id);
