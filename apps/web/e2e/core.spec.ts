@@ -78,7 +78,7 @@ test('Ctrl+K finds an object and opens its context', async ({ page }) => {
   await page.waitForTimeout(1000); // the home graph is still laying itself out
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('stack v1');
-  await expect(page.getByRole('option', { name: /Stack v1/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('option', { name: /^Stack v1/ })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('context-panel')).toContainText('Décision');
 });

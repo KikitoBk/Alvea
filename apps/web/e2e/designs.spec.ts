@@ -170,7 +170,7 @@ test('signed in, a design goes online, another device opens it, and two versions
   await leave(page);
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('copie de cet appareil');
-  await page.getByRole('option', { name: /copie de cet appareil/ }).click();
+  await page.getByRole('option', { name: /copie de cet appareil/ }).first().click();
   await panel.getByRole('button', { name: 'Modifier' }).click();
   await expect(layers(page, 'Ellipse')).toBeVisible({ timeout: 90_000 });
 });

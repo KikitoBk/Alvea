@@ -54,7 +54,7 @@ test('a note is written where one double-clicks, coloured, resized, and found ag
   // An object like any other: search finds it, and the next note takes the same colour.
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('Idée pour le graphe');
-  await page.getByRole('option', { name: /Idée pour le graphe/ }).click();
+  await page.getByRole('option', { name: /^Idée pour le graphe/ }).click();
   await expect(page.getByTestId('context-panel').getByRole('textbox', { name: 'Texte' })).toHaveValue('regrouper par couleur\n- et garder les liens');
 });
 
