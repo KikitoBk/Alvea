@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { enter } from './nav';
 
 test('a view is configured in place: display, types, grouping, filters', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await expect(page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: 'Tâches', exact: true })).toBeVisible();
 
   // A new view, made a list of features, grouped by priority.
@@ -53,9 +54,9 @@ test('a view is configured in place: display, types, grouping, filters', async (
 });
 
 test('the dashboard sums up what its view selects', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Bilan', exact: true }).click();
   const dash = page.getByTestId('dashboard-view');
   await expect(dash).toContainText('21Objets dans cette vue');

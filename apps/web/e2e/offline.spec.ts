@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { enter } from './nav';
 
 test('once visited, the app opens and works without network', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   // The first visit installs the service worker; it serves the app from the next load on.
   await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).active)), { timeout: 30_000 }).toBe(true);
@@ -14,7 +15,7 @@ test('once visited, the app opens and works without network', async ({ page, con
   await expect(page.getByTestId('graph-node')).toHaveCount(25);
 
   // Views loaded on demand are there too, and writing works.
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Tableau', exact: true }).click();
   await expect(page.getByTestId('kanban-card').first()).toBeVisible();
   await page.getByRole('button', { name: 'Tâches', exact: true }).click();
@@ -32,7 +33,7 @@ test('once visited, the app opens and works without network', async ({ page, con
 });
 
 test('the palette offers to install the app', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('installer');

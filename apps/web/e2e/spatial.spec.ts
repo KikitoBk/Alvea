@@ -1,15 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enter } from './nav';
 
 /** Canvas and graph: the same objects and relations, laid out in space. */
 
 async function openView(page: Page, space: 'Alvéa' | null, view: string) {
-  await page.goto('/');
-  if (space) await page.getByRole('button', { name: space, exact: true }).click();
+  await page.goto('/?ensemble');
+  if (space) await enter(page, space);
   await page.getByRole('button', { name: view, exact: true }).click();
 }
 
 test('Home opens on the global graph, with one zone per alvéole', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-view')).toBeVisible();
   await expect(page.getByTestId('graph-node')).toHaveCount(25);
   await expect(page.getByTestId('graph-zone')).toHaveCount(2);
@@ -17,7 +18,7 @@ test('Home opens on the global graph, with one zone per alvéole', async ({ page
 });
 
 test('clicking a graph node opens its context', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   const node = page.getByTestId('graph-node').filter({ hasText: 'Spécification v2' });
   await expect(page.locator('[data-testid="graph-view"][data-settled="true"]')).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(900); // the fit animation

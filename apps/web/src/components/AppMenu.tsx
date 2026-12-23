@@ -11,7 +11,7 @@ import { THEMES, useUi } from '../state/ui';
 import { Menu, MenuGroup, MenuItem } from './Menu';
 
 /** Under the alvéole's name: its settings, then the app's. A phone has no room for the name, only for the way in. */
-export function AppMenu({ space, onAddLibrary }: { space: Space | null; onAddLibrary?: () => Promise<void> }) {
+export function AppMenu({ space, name, onAddLibrary }: { space: Space | null; /** Of where one is: it can be a project in the alvéole. */ name: string; onAddLibrary?: () => Promise<void> }) {
   const theme = useUi((s) => s.theme);
   const ui = useUi.getState();
   const mode = useAccount((s) => s.mode);
@@ -24,7 +24,6 @@ export function AppMenu({ space, onAddLibrary }: { space: Space | null; onAddLib
   const undone = useActs((s) => s.undone.at(-1));
   const trashed = useTrash(space?.id ?? null).length;
   const touch = window.matchMedia('(pointer: coarse)').matches;
-  const name = space?.name ?? 'Accueil';
   return (
     <Menu
       label="Réglages"
@@ -36,7 +35,7 @@ export function AppMenu({ space, onAddLibrary }: { space: Space | null; onAddLib
       button={(open) => (
         <>
           <MenuIcon size={18} className="text-ink-muted sm:hidden" />
-          <span className="lens-title font-display text-[15px] max-sm:hidden">{name}</span>
+          <span className="lens-title font-display max-w-44 truncate text-[15px] max-sm:hidden">{name}</span>
           <ChevronDown size={14} className={`text-ink-faint transition-transform max-sm:hidden ${open ? 'rotate-180' : ''}`} />
         </>
       )}

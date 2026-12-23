@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { enter } from './nav';
 
 test.setTimeout(90_000);
 test.use({ timezoneId: 'Europe/Paris', locale: 'fr-FR' });
@@ -17,9 +18,9 @@ const bell = (page: Page) => page.getByRole('button', { name: /^Notifications/ }
 async function start(page: Page, space = 'Alvéa') {
   await page.clock.install({ time: new Date('2026-12-15T09:00:00+01:00') });
   await page.route(/graphql\.anilist\.co|api\.tvmaze\.com|api\.mangabaka\.org|wikidata\.org/, (r) => r.abort());
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: space, exact: true }).click();
+  await enter(page, space);
   await expect(views(page).getByRole('button', { name: 'Tâches', exact: true })).toBeVisible();
 }
 /** Things already there, in the alvéole « Alvéa ». */

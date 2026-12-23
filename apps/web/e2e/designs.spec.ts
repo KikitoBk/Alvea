@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
+import { enter } from './nav';
 
 // The editor is not in the repository: `pnpm penpot` brings it (packages/penpot).
 test.skip(!existsSync('public/penpot/sw.js'), 'pnpm penpot');
@@ -37,9 +38,9 @@ const layerRow = (page: Page, name: string) => penpot(page).locator('[class*="la
 const layers = (page: Page, name: string) => penpot(page).getByText(name, { exact: true }).first();
 
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Personnel', exact: true }).click();
+  await enter(page, 'Personnel');
 }
 
 test('one draws in Penpot inside Alvéa, comes back to it, presents it, even offline', async ({ page, context }) => {
@@ -130,10 +131,10 @@ test('signed in, a design goes online, another device opens it, and two versions
     const kept = online.has(path) && content.get(path.split('/').at(-1)!);
     return kept ? route.fulfill({ body: Buffer.from(kept, 'base64'), contentType: 'application/octet-stream' }) : route.fulfill({ status: 400, json: { statusCode: '404', error: 'not_found', message: 'Object not found' } });
   });
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await signIn(page);
   await page.keyboard.press('Escape');
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Personnel', exact: true }).click();
+  await enter(page, 'Personnel');
   await newDesign(page);
   await draw(page);
   await expect(layers(page, 'Board')).toBeVisible();

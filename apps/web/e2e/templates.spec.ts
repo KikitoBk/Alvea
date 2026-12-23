@@ -32,7 +32,7 @@ async function gddFor(page: Page, title: string, project?: string) {
 }
 
 test('projects follow one GDD template: each keeps what it wrote, and takes the rest', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await palette(page, 'modèle de gdd', 'Créer un modèle de GDD');
   await expect(bar(page)).toContainText('Aucun document ne le suit');
@@ -49,7 +49,7 @@ test('projects follow one GDD template: each keeps what it wrote, and takes the 
 
   // Kept open in another tab while the template changes: it follows there too.
   const other = await context.newPage();
-  await other.goto('/');
+  await other.goto('/?ensemble');
   await expect(other.getByTestId('sync-badge')).toBeVisible({ timeout: 15_000 });
   await open(other, 'GDD Orbite');
 
@@ -99,7 +99,7 @@ test('projects follow one GDD template: each keeps what it wrote, and takes the 
 });
 
 test('any document becomes a template, and one already written can follow it', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   const write = async (title: string, lines: string[]) => {
     await palette(page, 'nouveau document', 'Nouveau document');

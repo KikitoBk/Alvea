@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enter } from './nav';
 
 test.setTimeout(90_000);
 
@@ -8,9 +9,9 @@ const openMenu = (page: Page) => page.getByRole('button', { name: 'Créer', exac
 const pick = (page: Page, group: string, name: string) => menu(page).getByRole('group', { name: group }).getByRole('menuitem', { name, exact: true }).click();
 
 async function start(page: Page, space?: string) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  if (space) await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: space, exact: true }).click();
+  if (space) await enter(page, space);
 }
 
 test('makes each kind of thing from the list, without any shortcut', async ({ page }) => {

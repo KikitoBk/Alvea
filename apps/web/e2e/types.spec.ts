@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
+import { enter } from './nav';
 
 test.setTimeout(120_000);
 
@@ -12,11 +13,8 @@ async function palette(page: Page, query: string, option: string | RegExp) {
   await page.getByPlaceholder('Chercher un objet, une alvéole, une action…').fill(query);
   await page.getByRole('option', { name: option }).first().click();
 }
-async function enter(page: Page, space: string) {
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: space, exact: true }).click();
-}
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await enter(page, 'Alvéa');
 }

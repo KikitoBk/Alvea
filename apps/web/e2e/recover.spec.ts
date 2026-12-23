@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fakeBackend, signIn } from './fake-backend';
+import { enter } from './nav';
 
 /** Taking back, the trash, and backups (decision 0034). */
 
@@ -10,9 +11,9 @@ const sql = (page: Page, text: string, params: unknown[] = []) =>
 const one = async (page: Page, title: string) => (await sql(page, 'SELECT * FROM objects WHERE title = ?', [title]))[0];
 
 async function open(page: Page, view?: string) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   if (view) await page.getByRole('button', { name: view, exact: true }).click();
 }
 async function find(page: Page, title: string) {

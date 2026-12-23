@@ -1,7 +1,8 @@
-import type { Space } from '@alvea/model';
 import { House, Plus, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useHere } from '../data/places';
 import { useUi } from '../state/ui';
+import { Glyph } from './Places';
 import { useNarrow } from './narrow';
 
 /** Cell geometry: pointy-top hexagon, circumradius R. */
@@ -11,33 +12,27 @@ const STEP = 1.5 * R + 3; // vertical distance between rows, with a hairline gap
 
 /**
  * Navigation as an actual piece of comb: cells zig-zag down the left edge,
- * each one a hexagon of liquid glass. The open alvéole is filled with molten amber.
+ * each one a hexagon of liquid glass. Search, the Home and its two alvéoles, the
+ * way to where one is: that one is filled with molten amber.
  */
-export function CombDock({ spaces }: { spaces: Space[] }) {
+export function CombDock() {
   // Narrow screens: the comb lies along the bottom edge instead of the left one.
   const narrow = useNarrow();
-  const spaceId = useUi((s) => s.spaceId);
-  const goToSpace = useUi((s) => s.goToSpace);
-  const select = useUi((s) => s.select);
-  const setPaletteOpen = useUi((s) => s.setPaletteOpen);
-  const setSpaceDialog = useUi((s) => s.setSpaceDialog);
-
-  const go = (id: string | null) => {
-    goToSpace(id);
+  const here = useHere();
+  const { goToSpace, select, setPaletteOpen, setSpaceDialog } = useUi.getState();
+  const go = (step: () => void) => () => {
+    step();
     select(null);
   };
 
+  // The two doors stay; under the one that is open, the way to where one is.
+  const at = here.path.at(-1)?.key;
+  const way = here.path.slice(1).slice(narrow ? -1 : -3);
+  const steps = here.doors.flatMap((d) => (d.key === here.path[0]?.key ? [d, ...way] : [d]));
   const cells: Array<{ key: string; label: string; hint?: string; active: boolean; onClick: () => void; glyph: ReactNode }> = [
     { key: 'search', label: 'Rechercher', hint: 'Ctrl K', active: false, onClick: () => setPaletteOpen(true), glyph: <Search size={17} /> },
-    { key: 'home', label: 'Accueil', active: spaceId === null, onClick: () => go(null), glyph: <House size={17} /> },
-    ...spaces.map((s) => ({
-      key: s.id,
-      label: s.name,
-      hint: s.kind === 'personal' ? 'perso' : 'groupe',
-      active: spaceId === s.id,
-      onClick: () => go(s.id),
-      glyph: <span className="font-display text-[17px] font-bold">{s.icon}</span>,
-    })),
+    { key: 'home', label: 'Accueil', active: here.path.length === 0, onClick: go(() => goToSpace(null)), glyph: <House size={17} /> },
+    ...steps.map((s) => ({ key: s.key, label: s.name, active: s.key === at, onClick: go(s.go), glyph: <Glyph of={here.doors.includes(s) ? { door: s === here.doors[0] ? 'personal' : 'group' } : s.glyph} size={17} /> })),
     { key: 'new', label: 'Nouvelle alvéole', active: false, onClick: () => setSpaceDialog({ mode: 'create' }), glyph: <Plus size={17} /> },
   ];
 
@@ -102,7 +97,7 @@ function CombCell({
       </button>
       {/* Label on hover or keyboard focus, so the comb stays a pure shape at rest. */}
       <span
-        className="glass-strong pointer-events-none absolute top-1/2 left-full ml-3 flex -translate-x-1 -translate-y-1/2 max-md:hidden items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-ink opacity-0 transition duration-150 group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:translate-x-0 group-hover:opacity-100"
+        className="glass-strong pointer-events-none absolute top-1/2 left-full ml-3 flex -translate-x-1 -translate-y-1/2 max-md:hidden items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-ink opacity-0 transition duration-150 group-has-[:focus-visible]:translate-x-0 group-has-[:focus-visible]:opacity-100 group-hover:translate-x-0 group-hover:opacity-100"
         aria-hidden
       >
         {label}

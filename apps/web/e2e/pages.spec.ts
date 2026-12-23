@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('writing a page with an @mention links the two objects', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
 
   // Documents open on their page from search.

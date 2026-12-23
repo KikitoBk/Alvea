@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay, MouseSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core';
-import { canHold, isPage, sortPages, type AlvObject, type Id, type PageNode, type Space } from '@alvea/model';
+import { canHold, isPage, isPlace, sortPages, type AlvObject, type Id, type PageNode, type Space } from '@alvea/model';
 import { ChevronRight, CornerLeftUp, Ellipsis, FilePlus, FolderInput, ListTree, PencilLine, Plus, Trash as TrashIcon, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { useDb, useSpaces, type TypeIndex } from '../data/hooks';
 import { childPages, newPage, pathOf, putPage, usePageTree, usePages, type Pages } from '../data/pages';
 import { patchObject } from '../data/repo';
+import { openThere } from '../data/places';
 import { useUi } from '../state/ui';
 import { Dialog } from './Dialog';
 import { Menu, MenuItem } from './Menu';
@@ -52,11 +53,12 @@ const underPointer: Modifier = ({ activatorEvent, draggingNodeRect: r, transform
 const top = (spaceId: Id) => `top:${spaceId}`;
 
 /** The tree of one alvéole, or of each of them. */
-export function PageTree({ spaceId, types, current = null, wanted, onOpened }: { spaceId: Id | null; types: TypeIndex; current?: Id | null; wanted?: (o: AlvObject) => boolean; onOpened?: () => void }) {
+export function PageTree({ spaceId, types, current = null, wanted, root = null, onOpened }: { spaceId: Id | null; /** Only what is in this project or list. */ root?: Id | null; types: TypeIndex; current?: Id | null; wanted?: (o: AlvObject) => boolean; onOpened?: () => void }) {
   const db = useDb();
   const spaces = useSpaces();
   const pages = usePages();
-  const roots = usePageTree(spaceId, wanted);
+  const whole = usePageTree(spaceId, wanted);
+  const roots = useMemo(() => (root ? (nodeOf(whole, root)?.children ?? []) : whole), [whole, root]);
   const openPage = useUi((s) => s.openPage);
   const opened = useBranches();
   const [dragged, setDragged] = useState<Id | null>(null);
@@ -71,7 +73,7 @@ export function PageTree({ spaceId, types, current = null, wanted, onOpened }: {
     onOpened?.();
   };
   const add = async (space: Id, parent: AlvObject | null) => {
-    const id = await newPage(db, types, { spaceId: space, parentId: parent?.id });
+    const id = await newPage(db, types, { spaceId: space, parentId: parent?.id ?? root });
     if (parent) toggle(parent.id, true);
     if (id) go(id, space);
   };
@@ -81,7 +83,11 @@ export function PageTree({ spaceId, types, current = null, wanted, onOpened }: {
     pages,
     spaces: spaceMap,
     isOpen: (node, depth) => opened[node.object.id] ?? (depth === 0 || way.has(node.object.id)),
-    open: (o) => go(o.id, o.spaceId),
+    open: (o) => {
+      if (!isPlace(o)) return go(o.id, o.spaceId);
+      useUi.getState().enter(o);
+      onOpened?.();
+    },
     add: (parent) => void add(parent.spaceId, parent),
   };
 
@@ -95,7 +101,7 @@ export function PageTree({ spaceId, types, current = null, wanted, onOpened }: {
     const to = space ?? (parent && spaceMap.get(parent.spaceId));
     if (!to || (parent && !canHold(parent.id, id, pages.parents))) return;
     if (parent) toggle(parent.id, true);
-    void putPage(db, pages, id, { parentId: parent?.id ?? null, space: to });
+    void putPage(db, pages, id, { parentId: parent?.id ?? root, space: to });
   };
 
   const shown = spaceId === null ? spaces.filter((s) => roots.some((r) => r.object.spaceId === s.id)) : spaces.filter((s) => s.id === spaceId);
@@ -119,7 +125,7 @@ export function PageTree({ spaceId, types, current = null, wanted, onOpened }: {
                   ))}
                 </ul>
               )}
-              <TopZone id={top(space.id)} active={dragged !== null && pages.parents.has(dragged)}>
+              <TopZone id={top(space.id)} active={dragged !== null && (pages.parents.get(dragged) ?? null) !== root}>
                 <button type="button" onClick={() => void add(space.id, null)} className="mt-0.5 flex h-9 w-full items-center gap-2 rounded-xl px-2.5 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted">
                   <Plus size={15} /> Nouvelle page
                 </button>
@@ -141,6 +147,14 @@ export function PageTree({ spaceId, types, current = null, wanted, onOpened }: {
       </DndContext>
     </Tree.Provider>
   );
+}
+
+function nodeOf(nodes: readonly PageNode[], id: Id): PageNode | undefined {
+  for (const n of nodes) {
+    const found = n.object.id === id ? n : nodeOf(n.children, id);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /** Where a page let go leaves the one it is in. */
@@ -278,7 +292,6 @@ export function PagesButton({ object, types }: { object: AlvObject; types: TypeI
 /** What a page is in, each a way back up. */
 export function Crumbs({ object }: { object: AlvObject }) {
   const path = pathOf(usePages(), object.id);
-  const openPage = useUi((s) => s.openPage);
   if (path.length === 0) return null;
   // Deep down, the middle is left out: the alvéole's tree shows it all.
   const shown = path.length > 3 ? [path[0]!, null, ...path.slice(-2)] : path;
@@ -288,7 +301,7 @@ export function Crumbs({ object }: { object: AlvObject }) {
         <span key={o?.id ?? 'more'} className="flex min-w-0 items-center">
           {i > 0 && <ChevronRight size={13} className="shrink-0 text-ink-faint" aria-hidden />}
           {o ? (
-            <button type="button" onClick={() => openPage(o.id)} className="max-w-44 min-w-0 truncate rounded-lg px-1.5 py-1 text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
+            <button type="button" onClick={() => openThere(o)} className="max-w-44 min-w-0 truncate rounded-lg px-1.5 py-1 text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
               {o.title || 'Sans titre'}
             </button>
           ) : (

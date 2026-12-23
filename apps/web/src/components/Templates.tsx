@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { useDb, useObject, useObjectIndex, useSpaces, type TypeIndex } from '../data/hooks';
 import { changeFollowing, createFromTemplate, createTemplate, followPageTemplate, patchObject, stopFollowing } from '../data/repo';
 import { useTemplates } from '../data/templates';
+import { useHere } from '../data/places';
 import { useUi } from '../state/ui';
 import { FIELD } from './githubShared';
 
@@ -67,6 +68,7 @@ function NewDocument({ types, templateId, projectId, defaultSpaceId, onDone }: {
   const templates = useTemplates();
   const index = useObjectIndex();
   const spaces = useSpaces();
+  const { inside } = useHere();
   const openPage = useUi((s) => s.openPage);
   const goToSpace = useUi((s) => s.goToSpace);
   const newGdd = useNewGddTemplate(types);
@@ -74,7 +76,7 @@ function NewDocument({ types, templateId, projectId, defaultSpaceId, onDone }: {
   const nameOf = useMemo(() => new Map(spaces.map((s) => [s.id, s.name])), [spaces]);
 
   const [picked, setPicked] = useState(templateId);
-  const [place, setPlace] = useState<string | null>(projectId ? `project:${projectId}` : null);
+  const [place, setPlace] = useState<string | null>(projectId ? `project:${projectId}` : inside?.typeId === 'type.project' ? `project:${inside.id}` : null);
   const [title, setTitle] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 

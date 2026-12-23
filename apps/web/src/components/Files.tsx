@@ -364,7 +364,7 @@ const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? fa
  * is under them, else added to the alvéole. The canvas takes its own drops,
  * to put them where they fall.
  */
-export function FileDrop({ spaceId }: { spaceId: Id | null }) {
+export function FileDrop({ spaceId, insideId }: { spaceId: Id | null; /** The project or list one is in. */ insideId?: Id }) {
   const add = useAddFiles();
   const select = useUi((s) => s.select);
   const { adding, error } = useFiles();
@@ -377,7 +377,7 @@ export function FileDrop({ spaceId }: { spaceId: Id | null }) {
       const attachTo = target?.dataset.dropObject;
       const space = target?.dataset.dropSpace ?? spaceId;
       if (!space || files.length === 0) return;
-      void add(files, { spaceId: space, attachTo }).then((ids) => {
+      void add(files, { spaceId: space, attachTo: attachTo ?? insideId }).then((ids) => {
         if (!attachTo && ids.length === 1) select(ids[0]!);
       });
     };
@@ -413,7 +413,7 @@ export function FileDrop({ spaceId }: { spaceId: Id | null }) {
       window.removeEventListener('drop', onDrop);
       window.removeEventListener('paste', onPaste);
     };
-  }, [add, select, spaceId]);
+  }, [add, select, spaceId, insideId]);
 
   return (
     <>

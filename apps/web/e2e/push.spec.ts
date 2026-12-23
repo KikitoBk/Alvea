@@ -38,7 +38,7 @@ async function server(page: Page, { push = true } = {}) {
       return Promise.resolve(current as PushSubscription);
     };
   });
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await signIn(page);
@@ -98,7 +98,7 @@ test('with a server that does not do it, nothing is asked and the app says so', 
 
 test('what the server sends is shown with the app closed, and once', async ({ page, context }) => {
   await context.grantPermissions(['notifications']);
-  await page.goto('/');
+  await page.goto('/?ensemble');
   // Ready is not yet activated: a message that arrives in between is lost.
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state)).toBe('activated');

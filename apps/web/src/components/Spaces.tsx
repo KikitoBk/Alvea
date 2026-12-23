@@ -3,13 +3,14 @@ import { Check, Copy, LogOut, Shapes, Trash, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountsEnabled, joinWithCode, useAccount } from '../data/account';
 import { say } from '../data/acts';
-import { useDb, useInviteCode, useMembers, useObjects, useSpaces } from '../data/hooks';
+import { useDb, useInviteCode, useMembers, useObjects, useObjectTypes, useSpaces } from '../data/hooks';
 import { eraseSpace } from '../data/move';
-import { createInvite, createSpace, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
+import { useHere } from '../data/places';
+import { createInvite, createObject, createRelation, createSpace, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { GitHubSection } from './GitHub';
 import { GitHubProjects } from './GitHubProjects';
-import { useUi } from '../state/ui';
+import { useUi, type PlaceKind } from '../state/ui';
 
 /** Where a pending invitation waits while the person signs in. */
 const PENDING_KEY = 'alvea.invite';
@@ -63,7 +64,7 @@ export function SpaceDialog() {
       >
         {dialog.mode === 'create' ? (
           <Shell title="Nouvelle alvéole" onClose={close}>
-            <CreateSpace onDone={close} />
+            <CreatePlace wanted={dialog.kind} onDone={close} />
           </Shell>
         ) : dialog.mode === 'join' ? (
           <Shell title="Rejoindre une alvéole" onClose={close}>
@@ -97,60 +98,84 @@ function Shell({ title, onClose, children }: { title: ReactNode; onClose(): void
 
 const FIELD = 'h-11 w-full rounded-xl bg-field px-3.5 ring-1 ring-line outline-none ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber';
 
-function KindChoice({ value, onChange }: { value: Space['kind']; onChange(kind: Space['kind']): void }) {
-  const options: Array<{ kind: Space['kind']; label: string; hint: string }> = [
-    { kind: 'personal', label: 'Perso', hint: 'pour toi' },
-    { kind: 'group', label: 'Groupe', hint: 'à partager' },
-  ];
+const KINDS: Record<PlaceKind, { label: string; hint: string }> = {
+  project: { label: 'Projet', hint: 'pages, tâches, fichiers' },
+  collection: { label: 'Liste', hint: 'films, jeux, livres…' },
+  personal: { label: 'Perso', hint: 'pour toi' },
+  group: { label: 'Groupe', hint: 'à partager' },
+};
+
+function KindChoice<K extends PlaceKind>({ value, kinds, onChange }: { value: K; kinds: readonly K[]; onChange(kind: K): void }) {
   return (
     <div role="radiogroup" aria-label="Genre d’alvéole" className="grid grid-cols-2 gap-1 rounded-2xl bg-well p-1">
-      {options.map((o) => (
+      {kinds.map((kind) => (
         <button
-          key={o.kind}
+          key={kind}
           type="button"
           role="radio"
-          aria-checked={value === o.kind}
-          onClick={() => onChange(o.kind)}
-          className={`flex flex-col items-center rounded-xl py-2 transition-colors ${value === o.kind ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}
+          aria-checked={value === kind}
+          onClick={() => onChange(kind)}
+          className={`flex flex-col items-center rounded-xl py-2 transition-colors ${value === kind ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}
         >
-          <span className="font-semibold">{o.label}</span>
-          <span className="text-[12px] opacity-75">{o.hint}</span>
+          <span className="font-semibold">{KINDS[kind].label}</span>
+          <span className="text-[12px] opacity-75">{KINDS[kind].hint}</span>
         </button>
       ))}
     </div>
   );
 }
+const SPACE_KINDS = ['personal', 'group'] as const;
 
-function CreateSpace({ onDone }: { onDone(): void }) {
+/** A new alvéole: a project or a list where one is, or one that stands by itself, with its own members (decision 0037). */
+function CreatePlace({ wanted, onDone }: { wanted?: PlaceKind; onDone(): void }) {
   const db = useDb();
-  const goToSpace = useUi((s) => s.goToSpace);
+  const here = useHere();
+  const types = useObjectTypes();
+  const { goToSpace, enter } = useUi.getState();
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<Space['kind']>('personal');
+  const [kind, setKind] = useState<PlaceKind>(wanted ?? (here.space ? 'project' : (here.door ?? 'personal')));
   const [library, setLibrary] = useState(false);
+  const within = kind === 'project' || kind === 'collection';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    const id = await createSpace(db, name, kind, library);
-    goToSpace(id);
+    const title = name.trim();
+    if (!title) return;
+    if (within) {
+      const type = types.byKey.get(kind);
+      const spaceId = here.space?.id;
+      if (!type || !spaceId) return;
+      const id = await createObject(db, { spaceId, type, title });
+      if (here.inside) await createRelation(db, id, here.inside.id, 'relation.belongs_to');
+      onDone();
+      enter({ id, spaceId });
+      return;
+    }
+    goToSpace(await createSpace(db, title, kind, library));
     onDone();
   };
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <input className={FIELD} autoFocus required placeholder="Nom de l’alvéole" value={name} onChange={(e) => setName(e.target.value)} />
-      <KindChoice value={kind} onChange={setKind} />
-      <label className="flex items-start gap-2.5 px-1 py-1">
-        <input type="checkbox" className="mt-0.5 size-4 accent-amber" checked={library} onChange={(e) => setLibrary(e.target.checked)} />
-        <span>
-          Médiathèque
-          <span className="block text-[13px] text-ink-muted">Avec les vues Jeux, Films et séries, Animes et mangas, Livres, Vidéos, Liens et Listes.</span>
-        </span>
-      </label>
+      <KindChoice value={kind} kinds={here.space ? (['project', 'collection', ...SPACE_KINDS] as const) : SPACE_KINDS} onChange={setKind} />
+      {within ? (
+        <p className="px-1 text-ink-muted">
+          Dans {here.name}{here.space?.kind === 'group' ? ', avec les mêmes membres.' : '.'}
+        </p>
+      ) : (
+        <label className="flex items-start gap-2.5 px-1 py-1">
+          <input type="checkbox" className="mt-0.5 size-4 accent-amber" checked={library} onChange={(e) => setLibrary(e.target.checked)} />
+          <span>
+            Médiathèque
+            <span className="block text-[13px] text-ink-muted">Avec les vues Jeux, Films et séries, Animes et mangas, Livres, Vidéos, Liens et Listes.</span>
+          </span>
+        </label>
+      )}
       <button type="submit" className="btn-amber mt-1 h-11 rounded-xl font-semibold">
         Créer l’alvéole
       </button>
-      <button type="button" onClick={() => useUi.getState().setSpaceDialog({ mode: 'github' })} className="self-center rounded-lg px-2 py-1 text-[13px] text-ink-muted hover:text-ink">
+      <button type="button" onClick={() => useUi.getState().setSpaceDialog({ mode: 'github', spaceId: here.space?.id })} className="self-center rounded-lg px-2 py-1 text-[13px] text-ink-muted hover:text-ink">
         Partir d’un dépôt GitHub
       </button>
     </form>
@@ -268,7 +293,7 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
   return (
     <Shell title={<NameField space={space} />} onClose={onClose}>
       <div className="flex flex-col gap-5">
-        <KindChoice value={space.kind} onChange={(kind) => void setSpaceKind(db, space.id, kind)} />
+        <KindChoice value={space.kind} kinds={SPACE_KINDS} onChange={(kind) => void setSpaceKind(db, space.id, kind)} />
 
         <section>
           <h3 className="mb-2 text-[13px] font-semibold text-ink-muted">Membres</h3>

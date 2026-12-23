@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { EMAIL, USER_ID, fakeBackend, fakeJwt, signIn } from './fake-backend';
+import { overview } from './nav';
 
 /** GitHub for someone who never opens it: repositories, a pull request to read, review and merge. */
 function makeGitHub() {
@@ -98,7 +99,7 @@ test('connects with GitHub once, then adds a repository in its own alvéole', as
   const asked = await fakeGitHubSignIn(page);
   const github = makeGitHub();
   await page.route('https://api.github.com/**', github.handle);
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await openProjects(page);
   await page.getByRole('button', { name: 'Se connecter avec GitHub' }).click();
 
@@ -112,6 +113,7 @@ test('connects with GitHub once, then adds a repository in its own alvéole', as
 
   await projects.getByRole('button', { name: 'Ajouter kilian/alvea' }).click();
   await expect(projects).toHaveCount(0);
+  await overview(page);
   await page.getByRole('button', { name: 'Tous les objets', exact: true }).click();
   await expect(page.getByTestId('table-row')).toHaveCount(3);
 
@@ -130,7 +132,7 @@ test('joins GitHub to an account that already exists, and says when it was refus
   await fakeBackend(page);
   const asked = await fakeGitHubSignIn(page, { answer: 'denied' });
   await page.route('https://api.github.com/**', makeGitHub().handle);
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await signIn(page);
   await openPalette(page, 'projet github', /projet GitHub/);
   await page.getByRole('button', { name: 'Se connecter avec GitHub' }).click();
@@ -143,7 +145,7 @@ test('an answer from GitHub nobody asked for is ignored', async ({ page }) => {
   await fakeBackend(page);
   await fakeGitHubSignIn(page);
   await page.goto(`/#access_token=${fakeJwt()}&refresh_token=r&expires_in=3600&token_type=bearer&provider_token=gho_piege`);
-  await expect(page.getByTestId('graph-node').first()).toBeVisible();
+  await expect(page.getByTestId('alveole').first()).toBeVisible();
   await expect(page.getByTestId('sync-badge')).toHaveAttribute('data-mode', 'local');
   expect(await page.evaluate(() => localStorage.getItem('alvea.github.token'))).toBeNull();
 });
@@ -152,7 +154,7 @@ test('creates a repository from Alvéa', async ({ page }) => {
   const github = makeGitHub();
   await page.route('https://api.github.com/**', github.handle);
   await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'gho_test'));
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await openProjects(page);
   const projects = page.getByTestId('github-projects');
   await projects.getByRole('button', { name: 'Nouveau dépôt' }).click();
@@ -168,7 +170,7 @@ test('reads, reviews and merges a pull request without leaving Alvéa', async ({
   const github = makeGitHub();
   await page.route('https://api.github.com/**', github.handle);
   await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'gho_test'));
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await openProjects(page);
   await page.getByRole('button', { name: 'Ajouter kilian/alvea' }).click();
   await expect(page.getByTestId('github-projects')).toHaveCount(0);

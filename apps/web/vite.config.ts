@@ -29,6 +29,8 @@ export default defineConfig({
         theme_color: '#0d0906',
         background_color: '#0d0906',
         // The phone's share menu: a video or a page goes straight to the add dialog.
+        // Held down, the icon offers everything at once.
+        shortcuts: [{ name: 'Vue d’ensemble', url: '.?ensemble', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] }],
         share_target: { action: '.?partage', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },

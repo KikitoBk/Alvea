@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Id, MediaKind } from '@alvea/model';
+import type { Id, MediaKind, SpaceKind } from '@alvea/model';
 
 /**
  * Navigation state only: which space, which view, which object is open.
@@ -8,9 +8,15 @@ import type { Id, MediaKind } from '@alvea/model';
 interface UiState {
   /** null = Home (every space). */
   spaceId: Id | null;
+  /** From the Home, one of its two alvéoles (decision 0037): what is mine, what is shared. */
+  door: SpaceKind | null;
+  /** The project or list one went in, in the alvéole. */
+  insideId: Id | null;
+  /** Everything at once, in the views; else the alvéoles one goes through. */
+  overview: boolean;
   /** The alvéole last opened: what is made from the Home goes there. */
   lastSpaceId: Id | null;
-  /** Last view opened in each space; key "home" for Home. */
+  /** Last view opened in each place (see `placeKey`). */
   viewBySpace: Record<string, Id>;
   selectedId: Id | null;
   /** Object whose page is open full screen, over the current view. */
@@ -39,6 +45,11 @@ interface UiState {
   theme: Theme;
 
   goToSpace(spaceId: Id | null): void;
+  /** Into the alvéole of the Home for what is mine, or shared. */
+  goToDoor(door: SpaceKind): void;
+  /** Into a project, a list. */
+  enter(place: { id: Id; spaceId: Id }): void;
+  setOverview(overview: boolean): void;
   openView(spaceId: Id | null, viewId: Id): void;
   /** Opens an object's page (and selects it, so its properties sit beside). `spaceId`: when it is seen from another alvéole. */
   openPage(id: Id, spaceId?: Id): void;
@@ -90,7 +101,10 @@ export interface AddRequest {
   listId?: Id;
 }
 
-export type SpaceDialog = { mode: 'create' } | { mode: 'settings'; spaceId: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
+export type SpaceDialog = { mode: 'create'; kind?: PlaceKind } | { mode: 'settings'; spaceId: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
+
+/** What can be made as an alvéole. */
+export type PlaceKind = SpaceKind | 'project' | 'collection';
 
 export const THEMES = [
   { id: 'ambre', name: 'Ambre vivant' },
@@ -118,47 +132,72 @@ export function applyTheme(theme: Theme) {
 
 const STORAGE_KEY = 'alvea.ui';
 
-function loadPersisted(): Pick<UiState, 'spaceId' | 'lastSpaceId' | 'viewBySpace'> {
+function loadPersisted(): Pick<UiState, 'lastSpaceId' | 'viewBySpace'> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { spaceId: null, lastSpaceId: null, viewBySpace: {}, ...(JSON.parse(raw) as object) };
+    const { lastSpaceId = null, viewBySpace = {} } = raw ? (JSON.parse(raw) as Partial<UiState>) : {};
+    return { lastSpaceId, viewBySpace };
   } catch {
     // Storage can be unavailable (private mode…): start fresh.
   }
-  return { spaceId: null, lastSpaceId: null, viewBySpace: {} };
+  return { lastSpaceId: null, viewBySpace: {} };
 }
 
 /**
- * Pages open one from another: each has its place in the browser's history, so
- * that "Retour", the phone's back and a reload do what one expects. The address
- * does not change: a page is only there for who has its alvéole.
+ * Where one is. Alvéoles open one in another and pages one from another: each
+ * has its place in the browser's history, so that "Retour", the phone's back
+ * and a reload do what one expects. The address does not change: a place is
+ * only there for who has its alvéole. The app itself always opens on the Home.
  */
-interface PageState {
-  /** Null: a view, that one left for a page. */
-  page: Id | null;
-  space: Id | null;
+type Nav = Pick<UiState, 'spaceId' | 'door' | 'insideId' | 'overview' | 'pageId'>;
+const HOME: Nav = { spaceId: null, door: null, insideId: null, overview: false, pageId: null };
+const navOf = (state: unknown): Nav => ({ ...HOME, ...((state as { alvea?: Partial<Nav> } | null)?.alvea ?? {}) });
+const sameNav = (a: Nav, b: Nav) => (Object.keys(HOME) as (keyof Nav)[]).every((k) => a[k] === b[k]);
+const pick = ({ spaceId, door, insideId, overview, pageId }: Nav): Nav => ({ spaceId, door, insideId, overview, pageId });
+
+/** How one came to where one is: the comb opens from the cell one clicked, or closes back. */
+export const arrival: { way: 'in' | 'out' | null; from: { x: number; y: number } | null } = { way: null, from: null };
+const depth = (n: Nav) => (n.insideId ? 3 : n.spaceId ? 2 : n.door ? 1 : 0);
+
+function travel(patch: Partial<Nav>, more: Partial<UiState> = {}) {
+  const s = useUi.getState();
+  const was = pick(s);
+  const next = { ...was, ...patch };
+  if (!sameNav(was, next)) window.history.pushState({ alvea: next }, '');
+  arrive(was, next);
+  useUi.setState({ ...next, lastSpaceId: next.spaceId ?? s.lastSpaceId, ...more });
 }
-const pageOf = (state: unknown): Id | null => {
-  const page = (state as Partial<PageState> | null)?.page;
-  return typeof page === 'string' ? page : null;
-};
-/** From a page to a view: back leads to that page again. */
-function leftForView() {
-  if (pageOf(window.history.state) !== null && useUi.getState().pageId !== null) window.history.pushState(null, '');
+/** The same place, known better now: nothing to come back to. */
+export function settleIn(spaceId: Id) {
+  const next = { ...pick(useUi.getState()), door: null, spaceId };
+  window.history.replaceState({ alvea: next }, '');
+  useUi.setState({ ...next, lastSpaceId: spaceId });
 }
+function arrive(was: Nav, next: Nav) {
+  arrival.way = sameNav(was, next) ? null : depth(next) >= depth(was) ? 'in' : 'out';
+}
+
 /** On a phone the panel would cover the page it goes with. */
 const beside = (pageId: Id) => ({ selectedId: window.matchMedia('(max-width: 767px)').matches ? null : pageId });
 
-/** Reloaded on a page: still there. */
-const opened = pageOf(window.history.state);
+/** Reloaded: still there. "?ensemble" is the shortcut of the installed app, straight to everything at once. */
+const start = navOf(window.history.state);
+{
+  const q = new URLSearchParams(window.location.search);
+  if (q.has('ensemble')) {
+    Object.assign(start, HOME, { overview: true });
+    window.history.replaceState({ alvea: start }, '', window.location.pathname);
+  }
+}
 
-export const spaceKey = (spaceId: Id | null) => spaceId ?? 'home';
+/** The view one looks through is remembered for each place. */
+export const placeKey = (n: Pick<UiState, 'spaceId' | 'door' | 'insideId'>) => n.insideId ?? n.spaceId ?? (n.door ? `door:${n.door}` : 'home');
 
 export const useUi = create<UiState>((set, get) => ({
   ...loadPersisted(),
+  ...start,
   selectedId: null,
-  ...(opened && beside(opened)),
-  pageId: opened,
+  ...(start.pageId && beside(start.pageId)),
   movingPageId: null,
   paletteOpen: false,
   spaceDialog: null,
@@ -172,23 +211,21 @@ export const useUi = create<UiState>((set, get) => ({
   readingId: null,
   theme: loadTheme(),
 
-  goToSpace: (spaceId) => {
-    leftForView();
-    set((s) => ({ spaceId, lastSpaceId: spaceId ?? s.lastSpaceId, pageId: null }));
-  },
+  goToSpace: (spaceId) => travel({ ...HOME, spaceId }),
+  goToDoor: (door) => travel({ ...HOME, door }),
+  enter: ({ id, spaceId }) => travel({ ...HOME, spaceId, insideId: id }, { selectedId: null }),
+  setOverview: (overview) => travel({ overview, pageId: null }),
   openView: (spaceId, viewId) => {
-    leftForView();
-    set((s) => ({ spaceId, lastSpaceId: spaceId ?? s.lastSpaceId, pageId: null, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } }));
+    const s = get();
+    const place = spaceId === s.spaceId ? { spaceId, door: s.door, insideId: s.insideId } : { spaceId, door: null, insideId: null };
+    travel({ ...place, overview: true, pageId: null }, { viewBySpace: { ...s.viewBySpace, [placeKey(place)]: viewId } });
   },
   openPage: (pageId, spaceId) => {
     const s = get();
-    const at = spaceId ?? s.spaceId;
-    if (s.pageId === null) window.history.replaceState({ page: null, space: s.spaceId } satisfies PageState, '');
-    if (s.pageId !== pageId) window.history.pushState({ page: pageId, space: at } satisfies PageState, '');
-    set({ pageId, spaceId: at, lastSpaceId: at ?? s.lastSpaceId, ...beside(pageId) });
+    travel(spaceId && spaceId !== s.spaceId ? { ...HOME, overview: s.overview, spaceId, pageId } : { pageId }, beside(pageId));
   },
   leavePage: () => {
-    if (pageOf(window.history.state) !== null && window.history.length > 1) window.history.back();
+    if (navOf(window.history.state).pageId !== null && window.history.length > 1) window.history.back();
     else set({ pageId: null });
   },
   setMovingPage: (movingPageId) => set({ movingPageId }),
@@ -217,15 +254,14 @@ export const useUi = create<UiState>((set, get) => ({
 applyTheme(useUi.getState().theme);
 
 window.addEventListener('popstate', (e) => {
-  const pageId = pageOf(e.state);
-  const space = (e.state as PageState | null)?.space;
-  if (pageId === null) return useUi.setState(space === undefined ? { pageId: null } : { pageId: null, spaceId: space });
-  useUi.setState({ pageId, spaceId: space ?? null, ...beside(pageId) });
+  const next = navOf(e.state);
+  arrive(pick(useUi.getState()), next);
+  useUi.setState({ ...next, ...(next.pageId && beside(next.pageId)) });
 });
 
 useUi.subscribe((s) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ spaceId: s.spaceId, lastSpaceId: s.lastSpaceId, viewBySpace: s.viewBySpace }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lastSpaceId: s.lastSpaceId, viewBySpace: s.viewBySpace }));
   } catch {
     // Not critical: navigation just won't be restored.
   }

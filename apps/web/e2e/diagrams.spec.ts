@@ -14,7 +14,7 @@ async function palette(page: Page, query: string, option: string | RegExp) {
   await page.getByRole('option', { name: option }).first().click();
 }
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
 }
 

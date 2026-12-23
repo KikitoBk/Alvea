@@ -86,7 +86,7 @@ async function person(browser: Browser, name: string, server: Map<string, Row>, 
   await fakeBackend(page);
   await objectsOf(page, server);
   await hub.on(page);
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await signIn(page);
   await page.keyboard.press('Escape');

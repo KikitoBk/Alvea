@@ -1,4 +1,4 @@
-import { QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPropertyValue, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
+import { QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPropertyValue, isPlace, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
 import { ChevronDown, Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
@@ -12,6 +12,7 @@ import { DesignPreview, ElementPreview } from './Designs';
 import { DiagramPreview } from './Diagrams';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
+import { EnterPlace } from './Places';
 import { NewFromTemplate } from './Templates';
 import { Hexagon, SectionTitle, TypeIcon, typeColor } from './ui';
 
@@ -151,6 +152,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
   return (
     <>
       <TitleEditor key={object.id} object={object} type={type} />
+      {isPlace(object) && !beside && <EnterPlace object={object} />}
       {pageId !== object.id && <FilePreview object={object} />}
       {type?.key === 'design' && pageId !== object.id && !drawn && <DesignPreview object={object} />}
       {type?.key === 'diagram' && pageId !== object.id && <DiagramPreview object={object} />}

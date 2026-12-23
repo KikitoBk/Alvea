@@ -1,0 +1,71 @@
+import { isPlace, placesAround, readPlaces, type AlvObject, type Places, type Space, type SpaceKind } from '@alvea/model';
+import { createContext, useContext, useMemo } from 'react';
+import { useUi } from '../state/ui';
+import { useAllRelations, useObjectIndex } from './hooks';
+
+/** Alvéoles in alvéoles (decision 0037): where one is, and the way there. */
+
+export interface Step {
+  key: string;
+  name: string;
+  /** What stands in its cell: a letter, or the icon of its type. */
+  glyph: { letter: string } | { icon: string } | { door: SpaceKind };
+  go(): void;
+}
+
+export interface Here {
+  places: Places;
+  spaces: readonly Space[];
+  space: Space | null;
+  door: SpaceKind | null;
+  /** The project or list one is in. */
+  inside: AlvObject | null;
+  name: string;
+  /** From the Home, itself left out, to here. */
+  path: Step[];
+  /** The two alvéoles of the Home. */
+  doors: Step[];
+}
+
+export const DOOR_NAMES: Record<SpaceKind, string> = { personal: 'Personnel', group: 'Partagé' };
+
+export const spaceStep = (s: Space): Step => ({ key: s.id, name: s.name, glyph: { letter: s.icon || s.name.slice(0, 1) }, go: () => useUi.getState().goToSpace(s.id) });
+
+/** With a single alvéole of one's own, the door is that alvéole: nothing to choose behind it. */
+export function doorStep(kind: SpaceKind, spaces: readonly Space[]): Step {
+  const mine = spaces.filter((s) => s.kind === 'personal');
+  if (kind === 'personal' && mine.length === 1) return spaceStep(mine[0]!);
+  return { key: `door:${kind}`, name: DOOR_NAMES[kind], glyph: { door: kind }, go: () => useUi.getState().goToDoor(kind) };
+}
+
+export function useWhere(spaces: readonly Space[], iconOf: (o: AlvObject) => string): Here {
+  const objects = useObjectIndex();
+  const relations = useAllRelations();
+  const { spaceId, door, insideId } = useUi();
+  const places = useMemo(() => readPlaces(objects, relations), [objects, relations]);
+  return useMemo(() => {
+    // One may be gone (another device, the trash): then one is in what held it.
+    const space = spaces.find((s) => s.id === spaceId) ?? null;
+    const found = insideId ? objects.get(insideId) : undefined;
+    const inside = space && found && isPlace(found) && found.spaceId === space.id ? found : null;
+    const at = space ? null : door;
+    const doors = [doorStep('personal', spaces), doorStep('group', spaces)];
+    const placeStep = (o: AlvObject): Step => ({ key: o.id, name: o.title || 'Sans titre', glyph: { icon: iconOf(o) }, go: () => useUi.getState().enter(o) });
+    const path: Step[] = [];
+    const first = space?.kind ?? at;
+    if (first) path.push(doors[first === 'personal' ? 0 : 1]!);
+    if (space && path[0]!.key !== space.id) path.push(spaceStep(space));
+    if (inside) path.push(...[...placesAround(places, inside.id), inside.id].map((id) => placeStep(objects.get(id)!)));
+    return { places, spaces, space, door: at, inside, name: path.at(-1)?.name ?? 'Accueil', path, doors };
+  }, [places, objects, spaces, spaceId, door, insideId, iconOf]);
+}
+
+export const HereContext = createContext<Here | null>(null);
+export const useHere = (): Here => useContext(HereContext)!;
+
+/** Opening what holds a page: one goes in a project or a list, the rest is a page. */
+export function openThere(object: Pick<AlvObject, 'id' | 'spaceId' | 'typeId' | 'deletedAt'>) {
+  if (isPlace(object)) useUi.getState().enter(object);
+  else useUi.getState().openPage(object.id);
+}
+

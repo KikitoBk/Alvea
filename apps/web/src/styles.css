@@ -1307,3 +1307,81 @@ html[data-theme="miel"] .reader {
 .embedded-view table {
   min-width: 540px;
 }
+
+/* ---------------------------------------------------------------------------
+ * Alvéoles one goes through (decision 0037)
+ * ------------------------------------------------------------------------- */
+.alveole {
+  --cell-glyph: var(--color-amber-strong);
+  color: var(--color-ink);
+  transition: transform 260ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.alveole:hover,
+.alveole:focus-visible {
+  transform: scale(1.035);
+  outline: none;
+  z-index: 1;
+}
+.alveole__edge {
+  stroke: var(--comb-stroke);
+  stroke-width: 1.5;
+  transition: stroke 200ms;
+}
+.alveole:hover .alveole__edge,
+.alveole:focus-visible .alveole__edge {
+  stroke: var(--cell-edge-lit);
+}
+/* The amber at the bottom of the cell rises under the pointer. */
+.alveole__glow {
+  background: radial-gradient(90% 60% at 50% 108%, var(--cell-amber), transparent 70%);
+  opacity: 0.45;
+  transition: opacity 240ms;
+}
+.alveole:hover .alveole__glow,
+.alveole:focus-visible .alveole__glow {
+  opacity: 1;
+}
+.alveole.is-empty {
+  color: var(--color-ink-muted);
+  --cell-glyph: var(--color-ink-muted);
+}
+.alveole.is-empty .alveole__edge {
+  stroke-dasharray: 5 6;
+}
+.alveole.is-empty .alveole__glow {
+  opacity: 0;
+}
+/* Covers are dimmed enough for a name to be read on any of them. */
+.alveole.has-picture {
+  color: #fff6e6;
+}
+.alveole.has-picture .alveole__glow {
+  background: radial-gradient(78% 42% at 50% 50%, rgb(14 8 3 / 0.86), rgb(14 8 3 / 0.62) 45%, rgb(14 8 3 / 0.16));
+  opacity: 1;
+}
+.alveole.has-picture:hover .alveole__glow {
+  opacity: 0.86;
+}
+:root {
+  --cell-amber: rgb(255 160 50 / 0.42);
+  --cell-edge-lit: #ffc46b;
+}
+html[data-theme="miel"] {
+  --cell-amber: rgb(255 255 255 / 0.65);
+  --cell-edge-lit: var(--color-ink);
+}
+html[data-theme="miel"] .alveole {
+  --cell-glyph: var(--color-ink);
+}
+.arrive[data-arrive="in"] {
+  animation: arrive-in 340ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.arrive[data-arrive="out"] {
+  animation: arrive-out 300ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+@keyframes arrive-in {
+  from { opacity: 0; transform: scale(0.55); }
+}
+@keyframes arrive-out {
+  from { opacity: 0; transform: scale(1.14); }
+}

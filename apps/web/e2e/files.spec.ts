@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { crc32 } from 'node:zlib';
 import { fakeBackend, signIn } from './fake-backend';
+import { enter } from './nav';
 
 /** A 20 mm cube, as a slicer writes it: binary STL. */
 function cubeStl(size = 20): Buffer {
@@ -21,9 +22,9 @@ function cubeStl(size = 20): Buffer {
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHxcCAk+Uzr4AAAAASUVORK5CYII=', 'base64');
 
 async function openAlveole(page: Page, view?: string) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   if (view) await page.getByRole('button', { name: view, exact: true }).click();
 }
 

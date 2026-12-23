@@ -17,14 +17,14 @@ export function libraryKind(view: ViewDef | undefined, types: TypeIndex): AddKin
 }
 
 /** Making something from a view: of its type, in what it shows. `made` says what to do with it once there. */
-export function useCreate({ view, types, allTypes, spaceId, made }: { view: ViewDef | undefined; types: TypeIndex; allTypes: TypeIndex; spaceId: Id | undefined; made(id: Id, typeKey: string): void }) {
+export function useCreate({ view, types, allTypes, spaceId, insideId, made }: { view: ViewDef | undefined; types: TypeIndex; allTypes: TypeIndex; spaceId: Id | undefined; /** The project or list one is in. */ insideId?: Id; made(id: Id, typeKey: string): void }) {
   const db = useDb();
   return async (properties: PropertyValues = {}, typeKey?: string, listId?: Id): Promise<Id | undefined> => {
     const within = view?.query.within;
     const adds = libraryKind(view, types);
     // Looked for in a catalogue, or pasted, rather than typed.
     if (!typeKey && adds !== null) {
-      useUi.getState().setAddDialog({ kind: adds, spaceId, listId: listId ?? within });
+      useUi.getState().setAddDialog({ kind: adds, spaceId, listId: listId ?? within ?? insideId });
       return undefined;
     }
     // Views over every type (canvas, graph) create tasks; typed views create their type.
@@ -33,7 +33,7 @@ export function useCreate({ view, types, allTypes, spaceId, made }: { view: View
     // A type of one's own lives in its alvéole, wherever it is used from.
     const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title: '', properties });
     // Made from a view of a list: it goes in it, or it would vanish.
-    const holder = typeKey ? listId : within;
+    const holder = (typeKey ? listId : within) ?? insideId;
     if (holder) await createRelation(db, id, holder, 'relation.belongs_to');
     made(id, type.key);
     return id;

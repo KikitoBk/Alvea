@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enter } from './nav';
 
 /**
  * The core promise of Alvéa: one piece of data, several views. A change made
@@ -6,8 +7,8 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 async function openAlveaSpace(page: Page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await page.goto('/?ensemble');
+  await enter(page, 'Alvéa');
   await expect(page.getByRole('heading', { name: 'Alvéa' })).toBeVisible();
 }
 
@@ -71,7 +72,7 @@ test('the context panel shows relations and history', async ({ page }) => {
 });
 
 test('Ctrl+K finds an object and opens its context', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByRole('heading', { name: 'Accueil' })).toBeVisible();
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.waitForTimeout(1000); // the home graph is still laying itself out
@@ -83,9 +84,9 @@ test('Ctrl+K finds an object and opens its context', async ({ page }) => {
 });
 
 test('the reset action wipes local data and recreates the demo', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Tâches', exact: true }).click();
   const title = page.getByTestId('table-row').first().getByRole('textbox', { name: 'Titre' });
   await title.fill('Titre modifié');
@@ -99,14 +100,14 @@ test('the reset action wipes local data and recreates the demo', async ({ page }
   await page.keyboard.press('Enter');
 
   await expect(page.getByTestId('graph-node').first()).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Tâches', exact: true }).click();
   await expect(page.getByTestId('table-row')).toHaveCount(10);
   await expect(page.locator('input[value="Titre modifié"]')).toHaveCount(0);
 });
 
 test('the theme is chosen in the palette and remembered on this device', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'ambre');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
 

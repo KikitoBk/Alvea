@@ -1,7 +1,7 @@
 import { Command } from 'cmdk';
-import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, ListTree, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, Workflow } from 'lucide-react';
+import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutGrid, LayoutTemplate, ListTree, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, Workflow } from 'lucide-react';
 import { useLayoutEffect } from 'react';
-import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
+import { QUIET_TYPE_KEYS, isPlace, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
 import { THEMES, useUi } from '../state/ui';
 import { usePwa } from '../pwa';
@@ -167,6 +167,9 @@ export function CommandPalette({
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil
           </Item>
+          <Item value="vue d'ensemble tout voir graphe global" onSelect={() => run(() => useUi.getState().setOverview(true))}>
+            <LayoutGrid size={14} className="text-ink-muted" /> Vue d’ensemble
+          </Item>
           <Item value="nouvelle alvéole créer espace" onSelect={() => run(() => setSpaceDialog({ mode: 'create' }))}>
             <HexIcon size={14} className="text-ink-muted" /> Nouvelle alvéole
           </Item>
@@ -241,6 +244,12 @@ export function CommandPalette({
                 value={`${o.title || 'Sans titre'} ${type?.name ?? ''} ${space?.name ?? ''} ${o.id}`}
                 onSelect={() =>
                   run(() => {
+                    if (isPlace(o)) {
+                      useUi.getState().enter(o);
+                      // What one does with a repository is in its panel.
+                      if (o.typeId === 'type.repository') select(o.id);
+                      return;
+                    }
                     // Writing goes straight to the page; anything else opens beside the view.
                     if (type?.key === 'document' || type?.key === 'decision' || type?.key === 'diagram' || o.content != null) openPage(o.id, o.spaceId);
                     else {

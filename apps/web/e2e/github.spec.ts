@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { enter } from './nav';
 
 /** GitHub's API, faked: a public repository with two issues and a merged pull request. */
 async function fakeGitHub(page: Page, issues: () => object[]) {
@@ -40,9 +41,9 @@ test('a GitHub repository brings its issues and pull requests in, linked', async
     issue(2, 'Corrige le saut du graphe', { pull_request: { merged_at: '2026-12-20T10:00:00Z' }, state: 'closed', body: 'Fixes #1' }),
     issue(3, 'Thème clair', { state: 'closed' }),
   ]);
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
 
@@ -79,9 +80,9 @@ test('a GitHub repository brings its issues and pull requests in, linked', async
 
 test('an unknown or private repository is explained', async ({ page }) => {
   await fakeGitHub(page, () => []);
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const section = page.getByTestId('github-section');

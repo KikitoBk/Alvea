@@ -1,18 +1,20 @@
 import { expect, test } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
+import { enter } from './nav';
 
 test('creating and renaming an alvéole', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
 
   await page.getByRole('button', { name: 'Nouvelle alvéole' }).click();
   await page.getByPlaceholder('Nom de l’alvéole').fill('atelier bois');
   await page.getByRole('button', { name: 'Créer l’alvéole' }).click();
 
-  // It opens at once, with its default views, under its letter in the comb.
+  // It opens at once, under its letter in the comb; its default views are a click away.
   const dock = page.getByRole('navigation', { name: 'Navigation principale' });
   const cell = dock.getByRole('button', { name: 'atelier bois', exact: true });
   await expect(cell).toContainText('A');
+  await page.getByRole('button', { name: 'Vue d’ensemble', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Tâches', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
@@ -34,12 +36,12 @@ test('inviting with a link, and joining with a code', async ({ page }) => {
       ? route.fulfill({ json: 'space-from-server' })
       : route.fulfill({ status: 400, json: { code: 'P0001', message: 'invite_not_found' } });
   });
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await signIn(page);
 
   // Invite to "Alvéa": a link, uploaded as an invitation, and the alvéole becomes a group.
-  await page.getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   await page.getByRole('button', { name: /Créer un lien d’invitation/ }).click();

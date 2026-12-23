@@ -7,7 +7,7 @@ const title = (page: Page) => page.getByRole('textbox', { name: 'Titre de la pag
 const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true }).getByTestId('page-row').first();
 
 async function newDocument(page: Page, name: string) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Document', exact: true }).click();
@@ -60,7 +60,7 @@ test('a sub-page is made in the text, with a way up, back and in the tree', asyn
   await expect(page.getByRole('region', { name: 'Sous-pages' })).not.toContainText('Combat');
 
   // The tree beside.
-  await page.getByRole('button', { name: 'Pages', exact: true }).click();
+  await page.getByTestId('page-view').getByRole('button', { name: 'Pages', exact: true }).click();
   const tree = page.getByRole('complementary', { name: 'Pages de l’alvéole' });
   await expect(tree.getByRole('treeitem', { name: 'Règles du jeu' }).getByRole('treeitem')).toHaveCount(2);
   await tree.getByRole('button', { name: 'Personnages', exact: true }).click();

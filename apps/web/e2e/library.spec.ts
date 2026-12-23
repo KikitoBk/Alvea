@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
+import { alveole, dock, enter, overview } from './nav';
 
 const SVG = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${color}"/></svg>`;
 const picture = (route: Route) => route.fulfill({ contentType: 'image/svg+xml', body: SVG(route.request().url().includes('mqdefault') ? '#822' : '#268') });
@@ -18,7 +19,7 @@ async function catalogues(page: Page) {
 }
 
 async function makeLibrary(page: Page) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('nouvelle alvéole');
@@ -26,6 +27,7 @@ async function makeLibrary(page: Page) {
   await page.getByPlaceholder('Nom de l’alvéole').fill('Loisirs');
   await page.getByRole('checkbox', { name: /Médiathèque/ }).check();
   await page.getByRole('button', { name: 'Créer l’alvéole' }).click();
+  await page.getByRole('button', { name: 'Vue d’ensemble', exact: true }).click();
   await expect(page.getByTestId('gallery-view')).toBeVisible();
 }
 const view = (page: Page, name: string) => page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name, exact: true }).click();
@@ -114,6 +116,10 @@ test('videos and links come from a pasted or shared address, with lists and tags
   await dialog.getByRole('checkbox', { name: 'Lien important' }).check();
   await dialog.getByRole('button', { name: 'Ajouter le lien' }).click();
   await expect(panel.getByRole('link', { name: 'Ouvrir le lien' })).toHaveAttribute('href', /docs\.godotengine\.org/);
+  // Opened by the share, the app is at its Home.
+  await dock(page).getByRole('button', { name: 'Personnel', exact: true }).click();
+  await alveole(page, 'Loisirs').click();
+  await overview(page);
   await view(page, 'Liens');
   await expect(page.getByTestId('list-row')).toHaveCount(1);
 });
@@ -148,7 +154,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
     return route.fulfill({ status: 302, headers: { location: `${q.get('redirect_uri')}?code=le-code&state=${q.get('state')}` } });
   });
 
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await signIn(page);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+k');
@@ -168,7 +174,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   expect(new URL(page.url()).search).toBe('');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Personnel', exact: true }).click();
+  await enter(page, 'Personnel');
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('vues médiathèque');
   await page.getByRole('option', { name: /Ajouter les vues de médiathèque/ }).click();

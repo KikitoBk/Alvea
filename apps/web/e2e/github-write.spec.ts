@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { enter } from './nav';
 
 /**
  * A small GitHub that remembers: issues change when Alvéa writes to them.
@@ -81,9 +82,9 @@ async function setup(page: Page, { token = true } = {}) {
   const github = makeGitHub();
   await page.route('https://api.github.com/**', github.handle);
   if (token) await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'github_pat_test'));
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const section = page.getByTestId('github-section');

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
+import { goInto, overview } from './nav';
 
 /** Alvéoles one can put right: things move between them, and one can be deleted (decision 0035). */
 
@@ -14,7 +15,7 @@ const panel = (page: Page) => page.getByTestId('context-panel');
 const said = (page: Page) => page.getByTestId('act-toast');
 
 async function start(page: Page) {
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
 }
 async function newSpace(page: Page, name: string, library = false) {
@@ -29,6 +30,7 @@ async function newSpace(page: Page, name: string, library = false) {
 test('a list made in the wrong alvéole goes to the right one, with its games', async ({ page }) => {
   await start(page);
   await newSpace(page, 'Films', true);
+  await overview(page);
   // In a gallery, a list is named where it is wanted, and shows while it is still empty.
   await page.getByRole('button', { name: 'Jeux', exact: true }).click();
   await page.getByRole('button', { name: 'Nouvelle liste' }).click();
@@ -53,6 +55,9 @@ test('a list made in the wrong alvéole goes to the right one, with its games', 
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('Mes jeux');
   await page.getByRole('option', { name: /Mes jeux/ }).first().click();
+  // One is in the list, where its games are; its panel is a click away.
+  await expect(page.getByTestId('poster')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Réglages de Mes jeux' }).click();
   await panel(page).getByRole('button', { name: 'Dans Films : changer d’alvéole' }).click();
   await panel(page).getByRole('menuitem', { name: 'Mes loisirs' }).click();
   await expect(said(page)).toContainText('« Mes jeux » est dans Mes loisirs, avec l’élément qu’il contient.');
@@ -101,7 +106,7 @@ test('an alvéole can be deleted, with all that is in it', async ({ page }) => {
   await page.keyboard.press('Escape');
   await newSpace(page, 'Film');
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Projet', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Tâche', exact: true }).click();
   await expect(panel(page)).toBeVisible();
   await panel(page).getByRole('button', { name: 'Fermer' }).click();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
@@ -138,7 +143,7 @@ test('a file kept online is sent to the other alvéole before it leaves the firs
   await start(page);
   await signIn(page);
   await page.keyboard.press('Escape');
-  await dock(page).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await goInto(page, 'Alvéa');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHxcCAk+Uzr4AAAAASUVORK5CYII=', 'base64');
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Créer', exact: true }).click();

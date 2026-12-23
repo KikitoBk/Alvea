@@ -1,0 +1,103 @@
+import { isPage, parentsOf } from './pages';
+import type { AlvObject, Id, Relation } from './types';
+
+/**
+ * Alvéoles in alvéoles (decision 0037). A project, a list and a repository are
+ * places: one goes in, and finds what belongs to them. Nothing is stored for
+ * that: like the tree of pages, it is read from "belongs to".
+ */
+
+const HOLDS = 'relation.belongs_to';
+const PLACES = new Set(['type.project', 'type.collection', 'type.repository']);
+
+export const isPlace = (o: Pick<AlvObject, 'typeId' | 'deletedAt'> | null | undefined): boolean => Boolean(o && !o.deletedAt && PLACES.has(o.typeId));
+
+type Link = Pick<Relation, 'fromId' | 'toId' | 'typeId' | 'createdAt'>;
+type Objects = ReadonlyMap<Id, AlvObject>;
+
+export interface Places {
+  objects: Objects;
+  parents: ReadonlyMap<Id, Id>;
+  /** What each object holds: several can hold the same thing (a film in two lists). */
+  held: ReadonlyMap<Id, readonly Id[]>;
+}
+
+export function readPlaces(objects: Objects, relations: readonly Link[]): Places {
+  const held = new Map<Id, Id[]>();
+  for (const r of relations) if (r.typeId === HOLDS && r.fromId !== r.toId && objects.has(r.fromId) && objects.has(r.toId)) held.set(r.toId, [...(held.get(r.toId) ?? []), r.fromId]);
+  return { objects, parents: parentsOf(objects, relations), held };
+}
+
+/** Everything in it, at any depth. */
+export function insideOf({ held }: Pick<Places, 'held'>, id: Id): Set<Id> {
+  const out = new Set<Id>();
+  const queue = [id];
+  for (const at of queue)
+    for (const child of held.get(at) ?? [])
+      if (child !== id && !out.has(child)) {
+        out.add(child);
+        queue.push(child);
+      }
+  return out;
+}
+
+/** The places around an object, outermost first. */
+export function placesAround({ objects, parents }: Places, id: Id): Id[] {
+  const out: Id[] = [];
+  const seen = new Set([id]);
+  for (let at = parents.get(id); at !== undefined && !seen.has(at); at = parents.get(at)) {
+    seen.add(at);
+    if (isPlace(objects.get(at))) out.unshift(at);
+  }
+  return out;
+}
+
+export interface PlaceContent {
+  /** The places right in it. */
+  places: AlvObject[];
+  /** The pages that are in none of these. */
+  pages: AlvObject[];
+  /** All the rest that is in none of these, last changed first. */
+  others: AlvObject[];
+}
+
+/**
+ * What one finds on going in: an alvéole (`insideId` null), or a place in it.
+ * Whatever is there is in one of the three, so that nothing seems lost.
+ * `quiet`: what is only read elsewhere (commits, people).
+ */
+export function contentOf(places: Places, spaceId: Id, insideId: Id | null, quiet: (o: AlvObject) => boolean): PlaceContent {
+  const { objects, held } = places;
+  const byName = (a: AlvObject, b: AlvObject) => a.title.localeCompare(b.title, 'fr', { numeric: true, sensitivity: 'base' }) || a.id.localeCompare(b.id);
+  const subs: AlvObject[] = [];
+  const loose: AlvObject[] = [];
+  if (insideId) {
+    // As far as the next place, not through it: what is in there is seen there.
+    const seen = new Set([insideId]);
+    for (const at of seen)
+      if (at === insideId || !isPlace(objects.get(at)))
+        for (const id of held.get(at) ?? [])
+          if (!seen.has(id)) {
+            seen.add(id);
+            (isPlace(objects.get(id)) ? subs : loose).push(objects.get(id)!);
+          }
+  } else {
+    const here = [...objects.values()].filter((o) => o.spaceId === spaceId && !o.deletedAt);
+    const reached = new Set<Id>();
+    const show = (o: AlvObject) => {
+      subs.push(o);
+      reached.add(o.id);
+      for (const id of insideOf(places, o.id)) reached.add(id);
+    };
+    const found = here.filter(isPlace).sort(byName);
+    for (const o of found) if (placesAround(places, o.id).length === 0) show(o);
+    // Two that hold each other: one of them comes first, or neither would be seen.
+    for (const o of found) if (!reached.has(o.id)) show(o);
+    loose.push(...here.filter((o) => !isPlace(o) && !reached.has(o.id)));
+  }
+  return {
+    places: subs.sort((a, b) => Number(!a.title) - Number(!b.title) || byName(a, b)),
+    pages: loose.filter(isPage),
+    others: loose.filter((o) => !isPage(o) && !quiet(o)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)),
+  };
+}

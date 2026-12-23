@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
+import { enter } from './nav';
 
 /** A repository of `owner`, seen by whoever holds the token (`me`). */
 function makeRepo({ me = 'kilian', owner = 'kilian', type = 'User' } = {}) {
@@ -61,7 +62,7 @@ async function addMembers(page: Page, members: Array<{ id: string; name: string;
 }
 
 async function openAccess(page: Page, repo: string) {
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Alvéa', exact: true }).click();
+  await enter(page, 'Alvéa');
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const section = page.getByTestId('github-section');
@@ -77,7 +78,7 @@ test('invites the members of the alvéole into its repository', async ({ page })
   await fakeBackend(page);
   await page.route('https://api.github.com/**', github.handle);
   await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'gho_test'));
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await signIn(page);
   await addMembers(page, [
@@ -132,7 +133,7 @@ test('my GitHub name reaches the others as soon as I connect', async ({ page }) 
   await fakeBackend(page);
   await page.route('https://api.github.com/**', makeRepo().handle);
   await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'gho_test'));
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await signIn(page);
   await addMembers(page, [{ id: 'u-camille', name: 'Camille' }]);
@@ -149,7 +150,7 @@ test('accepts an invitation without opening GitHub', async ({ page }) => {
   github.received.push({ id: 42, repository: { full_name: 'kilian/alvea' }, inviter: { login: 'kilian' }, html_url: 'https://github.com/kilian/alvea/invitations' });
   await page.route('https://api.github.com/**', github.handle);
   await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'gho_test'));
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   const access = await openAccess(page, 'kilian/alvea');
   await expect(access).toContainText('Seul un administrateur du dépôt peut y inviter');
@@ -165,7 +166,7 @@ test('in an organisation, one chooses what the invited can do', async ({ page })
   github.people.delete('agence');
   await page.route('https://api.github.com/**', github.handle);
   await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'gho_test'));
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   const access = await openAccess(page, 'agence/alvea');
   await access.getByRole('combobox', { name: 'Droits des personnes invitées' }).selectOption('pull');

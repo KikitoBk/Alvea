@@ -9,7 +9,7 @@ import { EMAIL, fakeBackend, signIn, USER_ID } from './fake-backend';
 
 test('signing in keeps this device’s alvéoles and sends them as the account’s', async ({ page }) => {
   const writes = await fakeBackend(page);
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await expect(page.getByTestId('sync-badge')).toHaveAttribute('data-mode', 'local');
 
@@ -55,7 +55,7 @@ test('when the sync does not pass, the app says why and keeps everything', async
     writes.push(route.request());
     return route.fulfill({ status: 201, body: '' });
   });
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await signIn(page);
   const badge = page.getByTestId('sync-badge');
@@ -75,7 +75,7 @@ test('when the sync does not pass, the app says why and keeps everything', async
 
 test('before the first sync, what the server lacks is sent again', async ({ page }) => {
   const writes = await fakeBackend(page);
-  await page.goto('/');
+  await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await signIn(page);
   await expect.poll(() => writes.filter((r) => r.url().includes('/rest/v1/activity')).length, { timeout: 30_000 }).toBeGreaterThan(0);
