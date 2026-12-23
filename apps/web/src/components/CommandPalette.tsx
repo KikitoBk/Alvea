@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutGrid, LayoutTemplate, ListTree, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
+import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, FolderInput, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutGrid, LayoutTemplate, ListTree, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
 import { useLayoutEffect } from 'react';
 import { QUIET_TYPE_KEYS, isPlace, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
@@ -179,6 +179,11 @@ export function CommandPalette({
           {currentSpace && (
             <Item value="réglages alvéole membres inviter partager renommer" onSelect={() => run(() => setSpaceDialog({ mode: 'settings', spaceId: currentSpace }))}>
               <Settings2 size={14} className="text-ink-muted" /> Réglages et membres de l’alvéole
+            </Item>
+          )}
+          {currentSpace && (
+            <Item value="déplacer alvéole ranger ailleurs groupe projet changer d'endroit" onSelect={() => run(() => useUi.getState().setMovingPlace({ id: useUi.getState().insideId ?? currentSpace }))}>
+              <FolderInput size={14} className="text-ink-muted" /> Déplacer cette alvéole
             </Item>
           )}
           <Item value="types propriétés d'objets personnalisés champs base de données régler" onSelect={() => run(() => setTypeDialog({ spaceId: currentSpace ?? undefined }))}>

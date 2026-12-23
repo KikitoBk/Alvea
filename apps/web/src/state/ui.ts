@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Id, MediaKind, SpaceKind } from '@alvea/model';
+import type { Destination, Id, MediaKind, SpaceKind } from '@alvea/model';
 
 /**
  * Navigation state only: which space, which view, which object is open.
@@ -21,6 +21,9 @@ interface UiState {
   selectedId: Id | null;
   /** Object whose page is open full screen, over the current view. */
   pageId: Id | null;
+  /** The alvéole one is choosing a place for (behind one `door`, or anywhere), or, with `to`, about to put there. */
+  movingPlace: MovingPlace | null;
+  setMovingPlace(moving: MovingPlace | null): void;
   /** The page one is choosing a place for. */
   movingPageId: Id | null;
   paletteOpen: boolean;
@@ -102,6 +105,12 @@ export interface AddRequest {
 }
 
 export type SpaceDialog = { mode: 'create'; kind?: PlaceKind } | { mode: 'settings'; spaceId: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
+
+export interface MovingPlace {
+  id: Id;
+  to?: Destination;
+  door?: SpaceKind;
+}
 
 /** What can be made as an alvéole. */
 export type PlaceKind = SpaceKind | 'project' | 'collection';
@@ -223,6 +232,7 @@ export const useUi = create<UiState>((set, get) => ({
   selectedId: null,
   ...(start.pageId && beside(start.pageId)),
   movingPageId: null,
+  movingPlace: null,
   paletteOpen: false,
   spaceDialog: null,
   addDialog: null,
@@ -252,6 +262,7 @@ export const useUi = create<UiState>((set, get) => ({
     if (navOf(window.history.state).pageId !== null && window.history.length > 1) window.history.back();
     else set({ pageId: null });
   },
+  setMovingPlace: (movingPlace) => set({ movingPlace }),
   setMovingPage: (movingPageId) => set({ movingPageId }),
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),

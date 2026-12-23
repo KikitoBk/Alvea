@@ -30,6 +30,7 @@ import { useAgendaSender, usePushKeeper } from './data/push';
 import { useReleaseKeeper } from './data/releases';
 import { NoticeBell, NoticeToast } from './components/Notices';
 import { ActToast } from './components/ActToast';
+import { CarryPlaces, MovePlaceDialog } from './components/MovePlace';
 import { MovePageDialog } from './components/PageTree';
 import { PlaceScreen } from './components/Places';
 import { TrashDialog } from './components/Trash';
@@ -265,6 +266,7 @@ function Workspace() {
 
   return (
     <HereContext.Provider value={here}>
+    <CarryPlaces>
     <div className="relative h-full overflow-hidden">
       <Ambient />
       <LiquidLens />
@@ -374,6 +376,7 @@ function Workspace() {
       <ActToast />
       <TrashDialog />
       <MovePageDialog types={types} />
+      <MovePlaceDialog types={types} />
       <SpaceDialog />
       <TemplateDialog types={types} defaultSpaceId={target?.id ?? null} />
       <Suspense fallback={null}>
@@ -385,6 +388,7 @@ function Workspace() {
         {readingId && <EpubReader key={readingId} id={readingId} />}
       </Suspense>
     </div>
+    </CarryPlaces>
     </HereContext.Provider>
   );
 }

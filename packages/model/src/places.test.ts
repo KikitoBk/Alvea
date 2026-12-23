@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentOf, insideOf, placesAround, readPlaces, type AlvObject } from './index';
+import { canGoIn, contentOf, insideOf, looseIn, placeRows, placesAround, readPlaces, type AlvObject } from './index';
 
 const o = (id: string, type = 'task', over: Partial<AlvObject> = {}): AlvObject => ({ id, spaceId: 's', typeId: `type.${type}`, title: id, properties: {}, content: null, createdAt: '1', updatedAt: '1', deletedAt: null, ...over });
 const inside = (fromId: string, toId: string, createdAt = '1') => ({ fromId, toId, typeId: 'relation.belongs_to', createdAt });
@@ -53,5 +53,23 @@ describe('places', () => {
       visit(null);
       expect(seen.size).toBe(12);
     }
+  });
+});
+
+describe('changing place', () => {
+  it('offers the places of an alvéole, but not what is moved nor what it holds', () => {
+    const places = read([...list, o('Suite', 'project')], [...links, inside('Suite', 'Jeu')]);
+    const rows = (moving: string) => placeRows(places, 's', moving).map((r) => `${'-'.repeat(r.depth)}${r.object.id}`);
+    expect(rows('Films')).toEqual(['Jeu', '-Musique', '-Suite']);
+    expect(rows('Musique')).toEqual(['Films', 'Jeu', '-Suite']);
+    expect(rows('Jeu')).toEqual(['Films']);
+    expect(canGoIn(places, 'Jeu', 'Suite')).toBe(false);
+    expect(canGoIn(places, 'Films', 'GDD')).toBe(false);
+  });
+  it('a whole alvéole is held by what is in nothing else, circles included', () => {
+    expect(looseIn(read(list, links), 's').sort()).toEqual(['Films', 'Jeu', 'Notes', 'Ranger']);
+    const circle = read([o('A', 'project'), o('B', 'project'), o('C')], [inside('A', 'B'), inside('B', 'A')]);
+    expect(looseIn(circle, 's')).toEqual(['C', 'A']);
+    expect(looseIn(read([o('depot', 'repository'), o('github:s:k/a#1', 'issue'), o('person:s:u', 'person')], []), 's')).toEqual(['depot']);
   });
 });

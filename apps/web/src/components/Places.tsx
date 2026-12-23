@@ -1,11 +1,12 @@
 import { QUIET_TYPE_KEYS, TREE_TYPE, contentOf, coverOf, insideOf, isWritten, isPage, type AlvObject, type Id, type PropertyValues, type Space, type SpaceKind, type ViewDef } from '@alvea/model';
-import { ArrowRight, ChevronRight, Hexagon as HexIcon, Plus, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react';
+import { ArrowRight, ChevronRight, FolderInput, Hexagon as HexIcon, Plus, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react';
 import { Suspense, useCallback, useMemo, type ReactNode } from 'react';
 import { DOOR_NAMES, doorStep, spaceStep, useHere, type Here, type Step } from '../data/places';
 import type { TypeIndex } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { ViewBody } from '../views/ViewBody';
 import { Arrive, Comb, type CombItem } from './Comb';
+import { usePlaceDrop } from './MovePlace';
 import { PageTree } from './PageTree';
 import { Hexagon, TypeIcon } from './ui';
 
@@ -92,6 +93,7 @@ function Door({ here, kind, types }: { here: Here; kind: SpaceKind; types: TypeI
         hint: spaceHint(places),
         glyph: <Glyph of={spaceStep(s).glyph} size={30} />,
         inside: some(places.map((o) => small(<TypeIcon name={types.of(o)?.icon ?? 'box'} size={14} />, o.id))),
+        movable: true,
         onClick: () => useUi.getState().goToSpace(s.id),
       };
     });
@@ -105,6 +107,7 @@ function Door({ here, kind, types }: { here: Here; kind: SpaceKind; types: TypeI
 }
 
 const OTHERS = 12;
+const WAY_BUTTON = 'grid size-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink';
 
 function Inside({ here, space, types, objects, onCreate }: { here: Here; space: Space; types: TypeIndex; objects: AlvObject[]; onCreate: CreateHere }) {
   const { places, inside } = here;
@@ -124,13 +127,14 @@ function Inside({ here, space, types, objects, onCreate }: { here: Here; space: 
       hint: held.length === 0 ? 'vide' : o.typeId === 'type.project' && pages > 0 ? count(pages, 'page', 'pages') : count(held.length, 'élément', 'éléments'),
       glyph: covers.length > 0 ? null : <TypeIcon name={types.of(o)?.icon ?? 'box'} size={26} />,
       picture: covers.length > 0 ? <Covers urls={covers.slice(0, covers.length > 3 ? 4 : covers.length > 1 ? 2 : 1)} /> : undefined,
+      movable: true,
       onClick: () => useUi.getState().enter(o),
     };
   });
   // One goes in a family tree too: it is a whole board, in Hestia (decision 0037).
   for (const o of content.others.filter(isTree)) {
     const people = Number(o.properties.people ?? 0);
-    items.push({ key: o.id, name: o.title || 'Sans titre', hint: people > 0 ? count(people, 'personne', 'personnes') : 'vide', glyph: <TypeIcon name={types.of(o)?.icon ?? 'tree'} size={26} />, onClick: () => openPage(o.id) });
+    items.push({ key: o.id, name: o.title || 'Sans titre', hint: people > 0 ? count(people, 'personne', 'personnes') : 'vide', glyph: <TypeIcon name={types.of(o)?.icon ?? 'tree'} size={26} />, movable: true, onClick: () => openPage(o.id) });
   }
   const bare = Boolean(inside) && items.length === 0;
   const make = () => setSpaceDialog({ mode: 'create', kind: 'project' });
@@ -157,12 +161,15 @@ function Inside({ here, space, types, objects, onCreate }: { here: Here; space: 
   return (
     <Arrive className={SCROLL}>
       <Way here={here}>
+        <button type="button" onClick={() => useUi.getState().setMovingPlace({ id: inside?.id ?? space.id })} title="Déplacer cette alvéole" aria-label={`Déplacer ${here.name}`} className={WAY_BUTTON}>
+          <FolderInput size={17} />
+        </button>
         <button
           type="button"
           onClick={() => (inside ? select(inside.id) : setSpaceDialog({ mode: 'settings', spaceId: space.id }))}
           title={inside ? 'Propriétés, relations, historique' : 'Réglages et membres'}
           aria-label={`Réglages de ${here.name}`}
-          className="grid size-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink"
+          className={WAY_BUTTON}
         >
           <SlidersHorizontal size={17} />
         </button>
@@ -219,6 +226,16 @@ function Covers({ urls }: { urls: string[] }) {
   );
 }
 
+/** One step up: a way there, and a place to let go what one carries. */
+function Crumb({ step }: { step: Pick<Step, 'key' | 'name' | 'go'> }) {
+  const drop = usePlaceDrop('way', step.key);
+  return (
+    <button ref={drop.ref} data-drop={drop.state} type="button" onClick={step.go} className="crumb max-w-48 truncate rounded-lg px-1.5 py-1 text-[15px] text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
+      {step.name}
+    </button>
+  );
+}
+
 /** The way here from the Home, each step a way back up; the last one is here. */
 function Way({ here, children }: { here: Here; children?: ReactNode }) {
   const up = [{ key: 'home', name: 'Accueil', go: () => useUi.getState().goToSpace(null) }, ...here.path.slice(0, -1)];
@@ -228,9 +245,7 @@ function Way({ here, children }: { here: Here; children?: ReactNode }) {
         <nav aria-label="Chemin" className="flex min-w-0 flex-wrap items-baseline">
           {up.map((s) => (
             <span key={s.key} className="flex min-w-0 items-baseline">
-              <button type="button" onClick={s.go} className="max-w-48 truncate rounded-lg px-1.5 py-1 text-[15px] text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
-                {s.name}
-              </button>
+              <Crumb step={s} />
               <ChevronRight size={14} className="shrink-0 self-center text-ink-faint" aria-hidden />
             </span>
           ))}

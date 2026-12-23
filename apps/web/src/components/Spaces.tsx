@@ -1,10 +1,11 @@
 import { INVITE_PARAM, inviteCodeFrom, inviteLink, type Space } from '@alvea/model';
-import { Check, Copy, LogOut, Shapes, Trash, UserPlus, X } from 'lucide-react';
+import { Check, Copy, FolderInput, LogOut, Shapes, Trash, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountsEnabled, joinWithCode, useAccount } from '../data/account';
 import { say } from '../data/acts';
 import { useDb, useInviteCode, useMembers, useObjects, useObjectTypes, useSpaces } from '../data/hooks';
 import { eraseSpace } from '../data/move';
+import { turnSpace } from '../data/placeMoves';
 import { useHere } from '../data/places';
 import { createInvite, createObject, createRelation, createSpace, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
 import { currentUserId } from '../data/user';
@@ -263,6 +264,8 @@ function JoinSpace({ initialCode, onDone }: { initialCode?: string; onDone(): vo
   );
 }
 
+const PLAIN = 'flex h-10 items-center gap-2 rounded-xl px-3.5 font-medium text-ink-muted ring-1 ring-line transition-colors ring-inset hover:bg-ink/[0.06] hover:text-ink';
+
 function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void }) {
   const db = useDb();
   const space = useSpaces().find((s) => s.id === spaceId);
@@ -293,7 +296,7 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
   return (
     <Shell title={<NameField space={space} />} onClose={onClose}>
       <div className="flex flex-col gap-5">
-        <KindChoice value={space.kind} kinds={SPACE_KINDS} onChange={(kind) => void setSpaceKind(db, space.id, kind)} />
+        <KindChoice value={space.kind} kinds={SPACE_KINDS} onChange={(kind) => void turnSpace(db, space, kind)} />
 
         <section>
           <h3 className="mb-2 text-[13px] font-semibold text-ink-muted">Membres</h3>
@@ -327,16 +330,28 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
 
         <GitHubSection spaceId={space.id} />
 
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            useUi.getState().setTypeDialog({ spaceId: space.id });
-          }}
-          className="flex h-10 items-center gap-2 self-start rounded-xl px-3.5 font-medium text-ink-muted ring-1 ring-line transition-colors ring-inset hover:bg-ink/[0.06] hover:text-ink"
-        >
-          <Shapes size={15} /> Types et propriétés
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              useUi.getState().setTypeDialog({ spaceId: space.id });
+            }}
+            className={PLAIN}
+          >
+            <Shapes size={15} /> Types et propriétés
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              useUi.getState().setMovingPlace({ id: space.id });
+            }}
+            className={PLAIN}
+          >
+            <FolderInput size={15} /> Déplacer…
+          </button>
+        </div>
 
         <div className="flex flex-col items-start gap-1 border-t border-line pt-4">
           {!alone && mine && (

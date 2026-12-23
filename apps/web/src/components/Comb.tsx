@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { arrival } from '../state/ui';
+import { useCarry, usePlaceDrop } from './MovePlace';
 
 /**
  * Alvéoles as real cells, side by side: each one is a way in (decision 0038).
@@ -15,6 +16,8 @@ export interface CombItem {
   picture?: ReactNode;
   /** Small cells: what one will find there. */
   inside?: ReactNode[];
+  /** It can be taken, and put in another (decision 0039). */
+  movable?: boolean;
   /** The way to make one, rather than one. */
   empty?: boolean;
   onClick(): void;
@@ -61,16 +64,24 @@ export function Comb({ items, size, label, centered = false }: { items: CombItem
 
 function Cell({ item, r }: { item: CombItem; r: number }) {
   const large = r > 125;
+  const carry = useCarry(item);
+  const drop = usePlaceDrop('cell', item.key);
   return (
     <button
+      ref={(el) => {
+        carry.ref(el);
+        drop.ref(el);
+      }}
+      {...carry.listeners}
       type="button"
       data-testid="alveole"
+      data-drop={drop.state}
       onClick={(e) => {
         const box = e.currentTarget.getBoundingClientRect();
         arrival.from = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
         item.onClick();
       }}
-      className={`alveole group/cell relative flex size-full flex-col items-center justify-center text-center ${item.empty ? 'is-empty' : ''} ${item.picture ? 'has-picture' : ''}`}
+      className={`alveole group/cell relative flex size-full flex-col items-center justify-center text-center ${item.empty ? 'is-empty' : ''} ${item.picture ? 'has-picture' : ''} ${item.movable ? 'is-movable' : ''} ${carry.taken ? 'is-taken' : ''}`}
       style={{ paddingInline: r * 0.2 }}
     >
       <span className={`alveole__body comb-cell absolute inset-0 ${item.empty ? '' : 'liquid'}`} aria-hidden>

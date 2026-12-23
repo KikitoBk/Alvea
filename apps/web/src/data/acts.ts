@@ -32,11 +32,13 @@ export const forgetActs = () => useActs.setState({ done: [], undone: [], said: n
 const MOST = 100;
 /** Making something, then placing it: one action, if it follows at once. */
 const AT_ONCE = 3000;
+/** What `asOne` does is an action by itself, however soon it comes. */
+let apart = false;
 
 function keep(act: Act) {
   useActs.setState(({ done }) => {
     const last = done.at(-1);
-    const near = last && !last.why && act.at - last.at < AT_ONCE;
+    const near = last && !apart && !last.why && act.at - last.at < AT_ONCE;
     const [a, b] = [last?.changes[0], act.changes[0]];
     // A view being set up writes at each touch.
     const setting = near && last.changes.length === 1 && act.changes.length === 1 && a!.table === 'views' && a!.id === b!.id && a!.before && b!.after;
@@ -100,11 +102,15 @@ export async function act<T>(db: PowerSyncDatabase, work: (tx: Transaction, name
 /** Several transactions made as one (a large restore). */
 export async function asOne<T>(label: string, work: () => Promise<T>): Promise<T> {
   const first = useActs.getState().done;
+  apart = true;
   try {
     return await work();
   } finally {
+    apart = false;
     const { done } = useActs.getState();
     const mine = done.filter((a) => !first.includes(a));
-    if (mine.length > 0) useActs.setState({ done: [...done.filter((a) => !mine.includes(a)), { label, changes: mine.flatMap((a) => a.changes), at: Date.now() }], undone: [] });
+    // One that cannot be taken back stands for all: half of it would be left otherwise.
+    const final = mine.findLast((a) => a.why);
+    if (mine.length > 0) useActs.setState({ done: [...done.filter((a) => !mine.includes(a)), final ?? { label, changes: mine.flatMap((a) => a.changes), at: Date.now() }], undone: [] });
   }
 }

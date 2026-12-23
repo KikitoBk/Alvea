@@ -101,3 +101,58 @@ export function contentOf(places: Places, spaceId: Id, insideId: Id | null, quie
     others: loose.filter((o) => !isPage(o) && !quiet(o)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Changing place (decision 0039)
+
+/** Where an alvéole can go: in another one (at its top, or in one of its places), or by itself, mine or shared. */
+export type Destination = { spaceId: Id; parentId: Id | null } | { alone: 'personal' | 'group' };
+
+/** Whether an object can go in a place: not in itself, nor in what it holds. A repository holds what GitHub says, nothing else. */
+export function canGoIn(places: Pick<Places, 'objects' | 'held'>, id: Id, parentId: Id): boolean {
+  const parent = places.objects.get(parentId);
+  return isPlace(parent) && parent!.typeId !== 'type.repository' && parentId !== id && !insideOf(places, id).has(parentId);
+}
+
+export interface PlaceRow {
+  object: AlvObject;
+  depth: number;
+}
+/** The places of an alvéole one can put `moving` in, each under the one that holds it. */
+export function placeRows(places: Places, spaceId: Id, moving: Id): PlaceRow[] {
+  const out: PlaceRow[] = [];
+  const seen = new Set<Id>();
+  const visit = (insideId: Id | null, depth: number) => {
+    for (const object of contentOf(places, spaceId, insideId, () => true).places) {
+      if (seen.has(object.id) || object.spaceId !== spaceId || !canGoIn(places, moving, object.id)) continue;
+      seen.add(object.id);
+      out.push({ object, depth });
+      visit(object.id, depth + 1);
+    }
+  };
+  visit(null, 0);
+  return out;
+}
+
+/**
+ * What to put right in a project so that it holds a whole alvéole: what is in
+ * nothing else, and one of each circle. What comes from GitHub follows its
+ * repository, and people are of the alvéole itself.
+ */
+export function looseIn({ objects, held }: Pick<Places, 'objects' | 'held'>, spaceId: Id): Id[] {
+  const here = [...objects.values()].filter((o) => o.spaceId === spaceId && !o.deletedAt && !/^(github|person):/.test(o.id));
+  const inSomething = new Set(here.flatMap((o) => held.get(o.id) ?? []));
+  const out = here.filter((o) => !inSomething.has(o.id)).map((o) => o.id);
+  const reached = new Set<Id>();
+  const reach = (id: Id) => {
+    reached.add(id);
+    for (const x of insideOf({ held }, id)) reached.add(x);
+  };
+  out.forEach(reach);
+  for (const o of here)
+    if (!reached.has(o.id)) {
+      out.push(o.id);
+      reach(o.id);
+    }
+  return out;
+}

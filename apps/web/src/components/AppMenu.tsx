@@ -1,7 +1,8 @@
 import { sinceBackup, type Space } from '@alvea/model';
-import { Archive, ChevronDown, Cloud, Download, GalleryVerticalEnd, Gamepad2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
+import { Archive, ChevronDown, Cloud, Download, FolderInput, GalleryVerticalEnd, Gamepad2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
 import { useAccount } from '../data/account';
 import { useActs } from '../data/acts';
+import { useHere } from '../data/places';
 import { lastBackup } from '../data/lastBackup';
 import { useDb, useTrash } from '../data/hooks';
 import { useResetDevice } from '../data/reset';
@@ -20,6 +21,7 @@ export function AppMenu({ space, name, onAddLibrary }: { space: Space | null; /*
   const openInstall = usePwa((s) => s.setInstallDialog);
   const reset = useResetDevice();
   const db = useDb();
+  const inside = useHere().inside;
   const last = useActs((s) => s.done.at(-1));
   const undone = useActs((s) => s.undone.at(-1));
   const trashed = useTrash(space?.id ?? null).length;
@@ -51,6 +53,9 @@ export function AppMenu({ space, name, onAddLibrary }: { space: Space | null; /*
               <MenuGroup title="Cette alvéole">
                 <MenuItem icon={<Settings2 size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'settings', spaceId: space.id }))}>
                   Réglages et membres
+                </MenuItem>
+                <MenuItem icon={<FolderInput size={16} />} onClick={run(() => ui.setMovingPlace({ id: inside?.id ?? space.id }))}>
+                  Déplacer {inside ? name : 'l’alvéole'}…
                 </MenuItem>
                 <MenuItem icon={<Shapes size={16} />} onClick={run(() => ui.setTypeDialog({ spaceId: space.id }))}>
                   Types et propriétés

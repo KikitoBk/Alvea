@@ -463,7 +463,55 @@ export async function renameSpace(db: PowerSyncDatabase, spaceId: Id, name: stri
 }
 
 export async function setSpaceKind(db: PowerSyncDatabase, spaceId: Id, kind: 'personal' | 'group'): Promise<void> {
-  await db.execute('UPDATE spaces SET kind = ?, updated_at = ? WHERE id = ?', [kind, new Date().toISOString(), spaceId]);
+  await act(db, async (tx, name) => {
+    const space = await tx.getOptional<{ name: string | null; kind: string | null }>('SELECT name, kind FROM spaces WHERE id = ?', [spaceId]);
+    if (!space || space.kind === kind) return;
+    name(`passage de ${quoted(space.name ?? '')} en ${kind === 'group' ? 'groupe' : 'perso'}`);
+    await tx.execute('UPDATE spaces SET kind = ?, updated_at = ? WHERE id = ?', [kind, nowIso(), spaceId]);
+  });
+}
+
+/** A project or a list that holds a whole alvéole, before it goes in another one (decision 0039). Not an action by itself. */
+export async function wrapSpace(db: PowerSyncDatabase, spaceId: Id, typeId: 'type.project' | 'type.collection', title: string, loose: readonly Id[]): Promise<Id> {
+  const at = nowIso();
+  const id = newId();
+  await db.writeTransaction(async (tx) => {
+    await tx.execute('INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)', [id, spaceId, typeId, title, '{}', at, at]);
+    await logActivity(tx, id, 'create', { title: [null, title] }, at);
+    for (const child of loose) {
+      await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), spaceId, child, id, 'relation.belongs_to', at]);
+      await logActivity(tx, child, 'relate', { 'relation.relation.belongs_to': [null, id] }, at);
+    }
+  });
+  return id;
+}
+
+/** The alvéole did not go after all: it is as it was. */
+export async function dropWrapper(db: PowerSyncDatabase, id: Id): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    await tx.execute('DELETE FROM relations WHERE to_id = ? OR from_id = ?', [id, id]);
+    await tx.execute('DELETE FROM objects WHERE id = ?', [id]);
+  });
+}
+
+/**
+ * A project or a list that became an alvéole: what it held is right in that
+ * alvéole. What was written on it stays, as a page; without that it goes to
+ * the trash there.
+ */
+export async function unwrapPlace(db: PowerSyncDatabase, id: Id, written: boolean): Promise<void> {
+  const at = nowIso();
+  await db.writeTransaction(async (tx) => {
+    for (const r of await tx.getAll<{ id: string; from_id: string }>("SELECT id, from_id FROM relations WHERE to_id = ? AND type_id = 'relation.belongs_to'", [id])) {
+      await tx.execute('DELETE FROM relations WHERE id = ?', [r.id]);
+      await logActivity(tx, r.from_id, 'unrelate', { 'relation.relation.belongs_to': [id, null] }, at);
+    }
+    if (written) await tx.execute("UPDATE objects SET type_id = 'type.document', updated_at = ? WHERE id = ?", [at, id]);
+    else {
+      await tx.execute('UPDATE objects SET deleted_at = ?, updated_at = ? WHERE id = ?', [at, at, id]);
+      await logActivity(tx, id, 'delete', { deletedAt: [null, at] }, at);
+    }
+  });
 }
 
 /**

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useHere } from '../data/places';
 import { useUi } from '../state/ui';
 import { Glyph } from './Places';
+import { usePlaceDrop } from './MovePlace';
 import { useNarrow } from './narrow';
 
 /** Cell geometry: pointy-top hexagon, circumradius R. */
@@ -47,13 +48,14 @@ export function CombDock() {
       }
     >
       {cells.map(({ key, ...cell }, i) => (
-        <CombCell key={key} index={i} narrow={narrow} {...cell} />
+        <CombCell key={key} id={key} index={i} narrow={narrow} {...cell} />
       ))}
     </nav>
   );
 }
 
 function CombCell({
+  id,
   index,
   narrow,
   label,
@@ -62,6 +64,7 @@ function CombCell({
   onClick,
   glyph,
 }: {
+  id: string;
   index: number;
   narrow: boolean;
   label: string;
@@ -70,12 +73,15 @@ function CombCell({
   onClick: () => void;
   glyph: ReactNode;
 }) {
+  const drop = usePlaceDrop('dock', id);
   // Zig-zag: odd rows shift right by half a cell, which is how a comb tessellates.
   const left = narrow ? index * (W + 4) : (index % 2) * (W / 2);
   const top = narrow ? 0 : index * STEP;
   return (
     <div className="group absolute" style={{ left, top, width: W, height: 2 * R }}>
       <button
+        ref={drop.ref}
+        data-drop={drop.state}
         type="button"
         onClick={onClick}
         aria-label={label}
