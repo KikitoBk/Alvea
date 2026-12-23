@@ -8,7 +8,7 @@ import type { Id, MediaKind, SpaceKind } from '@alvea/model';
 interface UiState {
   /** null = Home (every space). */
   spaceId: Id | null;
-  /** From the Home, one of its two alvéoles (decision 0037): what is mine, what is shared. */
+  /** From the Home, one of its two alvéoles (decision 0038): what is mine, what is shared. */
   door: SpaceKind | null;
   /** The project or list one went in, in the alvéole. */
   insideId: Id | null;

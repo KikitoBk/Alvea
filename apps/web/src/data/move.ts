@@ -1,4 +1,4 @@
-import { designOf, fileOf, movesWith, type AlvObject, type Id } from '@alvea/model';
+import { designOf, fileOf, movesWith, TREE_TYPE, type AlvObject, type Id } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { say } from './acts';
 import { useAccount } from './account';
@@ -33,7 +33,7 @@ async function bringHere(objects: readonly AlvObject[]): Promise<AlvObject[]> {
   for (const o of objects) {
     const main = designOf(o) ?? fileOf(o);
     // A repository keeps it under its own address: it does not move.
-    if (!main || main.stored) continue;
+    if (o.typeId !== TREE_TYPE && (!main || main.stored)) continue;
     let whole = true;
     for (const key of blobsOf(o)) {
       if (await getBlob(key)) continue;

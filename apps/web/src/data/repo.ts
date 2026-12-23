@@ -61,8 +61,7 @@ import {
   inOrder,
   type RestorePlan,
   type RowChange,
-  type StoredRow,
-} from '@alvea/model';
+  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal } from './acts';
 import { currentUserId } from './user';
@@ -203,6 +202,8 @@ export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to:
     for (const o of objects) {
       if (!places.has(o.spaceId)) places.set(o.spaceId, await nameOf(o.spaceId));
       await tx.execute('UPDATE objects SET space_id = ?, type_id = ?, updated_at = ? WHERE id = ?', [to, typeIds.get(o.typeId) ?? o.typeId, at, o.id]);
+      // What a tree is made of goes along (decision 0037); places in the views left behind do not.
+      if (o.typeId === TREE_TYPE) for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM view_items WHERE view_id = ?', [o.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to, id]);
       await tx.execute('DELETE FROM view_items WHERE object_id = ? AND space_id = ?', [o.id, o.spaceId]);
       // A link is of the alvéole of what it starts from.
       for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE from_id = ?', [o.id])) await tx.execute('UPDATE relations SET space_id = ? WHERE id = ?', [to, id]);
@@ -671,6 +672,37 @@ export async function saveDesign(db: PowerSyncDatabase, id: Id, { hash, media, b
     await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...rest, hash, media: media.join(' '), boards }), at, id]);
     await logContentEdit(tx, id, at);
   });
+}
+
+/**
+ * A step made in a family tree (decision 0037). Hestia undoes its own steps, so
+ * this is not an action of Alvéa's. A large one (an import) goes in several
+ * transactions: each is sent whole.
+ */
+export async function saveTree(db: PowerSyncDatabase, id: Id, changes: ReadonlyArray<{ id: Id; text: string | null }>, now: { people: number; files: readonly string[] }): Promise<{ files: boolean }> {
+  const at = nowIso();
+  let files = false;
+  for (let i = 0; i === 0 || i < changes.length; i += 400)
+    await db.writeTransaction(async (tx) => {
+      const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+      if (!row) throw new Error('Cet arbre n’existe plus.');
+      const object = toObject(row);
+      if (i === 0) {
+        // With the first ones, the files: a picture is never shown before one knows it has to be kept.
+        const media = withMedia(treeMedia(object), now.files);
+        files = media !== null;
+        const properties = { ...object.properties, people: now.people, ...(media ? { media: media.join(' ') } : {}) };
+        await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(properties), at, id]);
+        await logContentEdit(tx, id, at);
+      }
+      for (const { id: record, text } of changes.slice(i, i + 400)) {
+        const rowId = treeRowId(id, record);
+        if (text === null) await tx.execute('DELETE FROM view_items WHERE id = ?', [rowId]);
+        else if (await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [rowId])) await tx.execute('UPDATE view_items SET layout = ? WHERE id = ?', [text, rowId]);
+        else await tx.execute('INSERT INTO view_items (id, view_id, space_id, owner_id, object_id, layout) VALUES (?, ?, ?, NULL, ?, ?)', [rowId, id, object.spaceId, id, text]);
+      }
+    });
+  return { files };
 }
 
 // ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { arrival } from '../state/ui';
 
 /**
- * Alvéoles as real cells, side by side: each one is a way in (decision 0037).
+ * Alvéoles as real cells, side by side: each one is a way in (decision 0038).
  * Every other row is shifted by half a cell, which is how a comb holds.
  */
 export interface CombItem {

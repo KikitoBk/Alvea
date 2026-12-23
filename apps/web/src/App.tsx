@@ -35,6 +35,7 @@ import { PlaceScreen } from './components/Places';
 import { TrashDialog } from './components/Trash';
 import { useUndoKeys } from './data/undo';
 import { useSharedAddress } from './shared';
+import { useTreeFromHestia } from './data/trees';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
 import { RENDERER_ICONS } from './views/rendererIcons';
@@ -160,6 +161,7 @@ function Workspace() {
   const newGddTemplate = useNewGddTemplate(types);
   useMediaAccountSync();
   useSharedAddress();
+  useTreeFromHestia(db, spaces, allTypes);
   const addDialog = useUi((s) => s.addDialog);
   const setAddDialog = useUi((s) => s.setAddDialog);
   const typeDialog = useUi((s) => s.typeDialog);
@@ -213,14 +215,14 @@ function Workspace() {
     if (comb && space && (typeKey === 'project' || typeKey === 'collection')) return useUi.getState().setSpaceDialog({ mode: 'create', kind: typeKey });
     const id = await create({}, typeKey);
     if (!id) return;
-    if (typeKey === 'document' || typeKey === 'diagram') openPage(id);
+    if (typeKey === 'document' || typeKey === 'diagram' || typeKey === 'family_tree') openPage(id);
     // On a canvas a note is written in place; from a menu, in its panel.
     else if (typeKey === 'note') select(id);
   };
   const createFromView = async () => {
     if (!overview && makes) return make(makes.key);
     const id = await create();
-    if (id && (makes?.key === 'document' || makes?.key === 'diagram')) openPage(id);
+    if (id && (makes?.key === 'document' || makes?.key === 'diagram' || makes?.key === 'family_tree')) openPage(id);
   };
   const onGddTemplate = async () => {
     const id = target && (await newGddTemplate(target.id));

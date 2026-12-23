@@ -21,6 +21,7 @@ import type { Person, Written } from './PageEditor';
 // The editor and its styles weigh more than the rest of the app: loaded on first page.
 const PageEditor = lazy(() => import('./PageEditor'));
 const DiagramPage = lazy(() => import('./DiagramPage'));
+const TreePage = lazy(() => import('./TreePage'));
 
 const ListItems = lazy(() => import('../components/MediaPanel').then((m) => ({ default: m.ListItems })));
 
@@ -190,6 +191,13 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
     return (
       <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture du diagramme…</p>}>
         <DiagramPage key={object.id} object={object} type={type} />
+      </Suspense>
+    );
+
+  if (type?.key === 'family_tree')
+    return (
+      <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture de l’arbre…</p>}>
+        <TreePage key={object.id} object={object} type={type} />
       </Suspense>
     );
 

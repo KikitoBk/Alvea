@@ -1,4 +1,4 @@
-import { QUIET_TYPE_KEYS, contentOf, coverOf, insideOf, isWritten, isPage, type AlvObject, type Id, type PropertyValues, type Space, type SpaceKind, type ViewDef } from '@alvea/model';
+import { QUIET_TYPE_KEYS, TREE_TYPE, contentOf, coverOf, insideOf, isWritten, isPage, type AlvObject, type Id, type PropertyValues, type Space, type SpaceKind, type ViewDef } from '@alvea/model';
 import { ArrowRight, ChevronRight, Hexagon as HexIcon, Plus, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react';
 import { Suspense, useCallback, useMemo, type ReactNode } from 'react';
 import { DOOR_NAMES, doorStep, spaceStep, useHere, type Here, type Step } from '../data/places';
@@ -10,7 +10,7 @@ import { PageTree } from './PageTree';
 import { Hexagon, TypeIcon } from './ui';
 
 /**
- * Going through one's alvéoles (decision 0037): the Home and its two, the
+ * Going through one's alvéoles (decision 0038): the Home and its two, the
  * groups, an alvéole with its projects and lists, one of these with what it
  * holds. Everything at once is one click away, in the views.
  */
@@ -127,14 +127,21 @@ function Inside({ here, space, types, objects, onCreate }: { here: Here; space: 
       onClick: () => useUi.getState().enter(o),
     };
   });
-  items.push({ key: 'new', name: 'Nouvelle alvéole', glyph: <Plus size={24} />, empty: true, onClick: () => setSpaceDialog({ mode: 'create', kind: 'project' }) });
+  // One goes in a family tree too: it is a whole board, in Hestia (decision 0037).
+  for (const o of content.others.filter(isTree)) {
+    const people = Number(o.properties.people ?? 0);
+    items.push({ key: o.id, name: o.title || 'Sans titre', hint: people > 0 ? count(people, 'personne', 'personnes') : 'vide', glyph: <TypeIcon name={types.of(o)?.icon ?? 'tree'} size={26} />, onClick: () => openPage(o.id) });
+  }
+  const bare = Boolean(inside) && items.length === 0;
+  const make = () => setSpaceDialog({ mode: 'create', kind: 'project' });
+  items.push({ key: 'new', name: 'Nouvelle alvéole', glyph: <Plus size={24} />, empty: true, onClick: make });
 
   const pageIds = useMemo(() => new Set(content.pages.map((o) => o.id)), [content.pages]);
   const wanted = useCallback((o: AlvObject) => pageIds.has(o.id), [pageIds]);
 
   // Films, games, books: their covers. The rest: a few lines.
   const media = content.others.filter((o) => MEDIA.has(o.typeId));
-  const rest = content.others.filter((o) => !MEDIA.has(o.typeId));
+  const rest = content.others.filter((o) => !MEDIA.has(o.typeId) && !isTree(o));
   const gallery: ViewDef | null = list || media.length > 0 ? { id: `in:${inside?.id ?? space.id}`, spaceId: space.id, name: '', renderer: 'gallery', query: { within: inside?.id, typeKeys: ['media_item', 'video', 'link'] }, config: { groupBy: 'status' }, position: 0 } : null;
   const lines: ViewDef = { id: `also:${inside?.id ?? space.id}`, spaceId: space.id, name: '', renderer: 'list', query: { sort: [{ field: 'updatedAt', direction: 'desc' }] }, config: { columns: ['status', 'due'] }, position: 0 };
   const view = { types, spaces: spaceMap, showSpace: false, spaceId: space.id };
@@ -167,15 +174,15 @@ function Inside({ here, space, types, objects, onCreate }: { here: Here; space: 
       )}
       {list && covers}
       {/* A project or a list most often holds none: then a line is enough to make one. */}
-      {inside && content.places.length === 0 ? (
-        <button type="button" onClick={items[0]!.onClick} className="-mt-1 flex h-10 items-center gap-2.5 rounded-xl px-2 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted">
+      {bare ? (
+        <button type="button" onClick={make} className="-mt-1 flex h-10 items-center gap-2.5 rounded-xl px-2 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted">
           <HexIcon size={17} /> Nouvelle alvéole dedans
         </button>
       ) : (
         <Comb label={`Alvéoles de ${here.name}`} items={items} size={cellSize} />
       )}
       {!list && covers && <div className="mt-9">{covers}</div>}
-      <div className={`${inside && content.places.length === 0 ? 'mt-5' : 'mt-9'} grid gap-x-10 gap-y-8 ${rest.length > 0 ? 'lg:grid-cols-2' : 'max-w-[820px]'}`}>
+      <div className={`${bare ? 'mt-5' : 'mt-9'} grid gap-x-10 gap-y-8 ${rest.length > 0 ? 'lg:grid-cols-2' : 'max-w-[820px]'}`}>
         <section aria-label="Pages" className="min-w-0">
           <h2 className="font-display mb-2 px-2 text-[20px] font-bold">Pages</h2>
           <PageTree spaceId={space.id} root={inside?.id ?? null} types={types} wanted={wanted} />
@@ -199,6 +206,7 @@ function Inside({ here, space, types, objects, onCreate }: { here: Here; space: 
     </Arrive>
   );
 }
+const isTree = (o: AlvObject) => o.typeId === TREE_TYPE;
 const MEDIA = new Set(['type.media_item', 'type.video', 'type.link']);
 
 function Covers({ urls }: { urls: string[] }) {

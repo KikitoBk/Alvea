@@ -37,48 +37,56 @@ function useProblems(): SyncProblem[] {
   return [blocked ?? status.uploadError?.message, status.downloadError?.message].flatMap((m) => (m ? [syncProblem(m)] : []));
 }
 
+/** In one word and one sentence: is what is on this device also on the account? */
+export function useSyncState(): { kind: 'disabled' | 'local' | 'expired' | 'refused' | 'problem' | 'offline' | 'busy' | 'synced'; label: string } {
+  const mode = useAccount((s) => s.mode);
+  const rejected = useAccount((s) => s.rejected);
+  const status = useStatus();
+  const problem = useProblems().length > 0;
+  const flow = status.dataFlowStatus;
+  if (mode === 'disabled') return { kind: 'disabled', label: 'Sur cet appareil seulement' };
+  if (mode === 'local') return { kind: 'local', label: 'Se connecter pour synchroniser' };
+  if (mode === 'expired') return { kind: 'expired', label: 'Session expirée : se reconnecter' };
+  if (rejected) return { kind: 'refused', label: 'Une modification a été refusée par le serveur' };
+  if (problem) return { kind: 'problem', label: 'La synchro ne passe pas : voir pourquoi' };
+  if (!status.connected && !status.connecting) return { kind: 'offline', label: 'Hors ligne : les modifications attendent le réseau' };
+  if (flow.uploading || flow.downloading || status.connecting) return { kind: 'busy', label: 'Synchronisation…' };
+  return { kind: 'synced', label: 'Synchronisé' };
+}
+
+const SYNC_LOOKS = {
+  local: { icon: Cloud, tone: 'text-ink-faint' },
+  expired: { icon: CloudAlert, tone: 'text-warning' },
+  refused: { icon: CloudAlert, tone: 'text-danger' },
+  problem: { icon: CloudAlert, tone: 'text-warning' },
+  offline: { icon: CloudOff, tone: 'text-ink-muted' },
+  busy: { icon: RefreshCw, tone: 'text-ink-muted' },
+  synced: { icon: CloudCheck, tone: 'text-success' },
+};
+
 /**
  * Sync state at a glance, in the lens bar. Opens the account dialog.
  * Hidden when no backend is configured.
  */
 export function SyncBadge() {
   const mode = useAccount((s) => s.mode);
-  const rejected = useAccount((s) => s.rejected);
   const open = useAccount((s) => s.setDialogOpen);
-  const status = useStatus();
-  const problem = useProblems().length > 0;
-  if (mode === 'disabled') return null;
-
-  const flow = status.dataFlowStatus;
-  const busy = flow.uploading || flow.downloading || status.connecting;
-  const state =
-    mode === 'local'
-      ? { icon: Cloud, label: 'Se connecter pour synchroniser', tone: 'text-ink-faint' }
-      : mode === 'expired'
-        ? { icon: CloudAlert, label: 'Session expirée : se reconnecter', tone: 'text-warning' }
-        : rejected
-          ? { icon: CloudAlert, label: 'Une modification a été refusée par le serveur', tone: 'text-danger' }
-          : problem
-            ? { icon: CloudAlert, label: 'La synchro ne passe pas : voir pourquoi', tone: 'text-warning' }
-            : !status.connected && !status.connecting
-            ? { icon: CloudOff, label: 'Hors ligne : les modifications attendent le réseau', tone: 'text-ink-muted' }
-            : busy
-              ? { icon: RefreshCw, label: 'Synchronisation…', tone: 'text-ink-muted' }
-              : { icon: CloudCheck, label: 'Synchronisé', tone: 'text-success' };
-  const Icon = state.icon;
+  const { kind, label } = useSyncState();
+  if (kind === 'disabled') return null;
+  const { icon: Icon, tone } = SYNC_LOOKS[kind];
 
   return (
     <button
       type="button"
       onClick={() => open(true)}
-      title={state.label}
-      aria-label={state.label}
+      title={label}
+      aria-label={label}
       data-testid="sync-badge"
       data-mode={mode}
       // On a phone, only when something is wrong: the bell takes its place, the account is in the menu.
-      className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/[0.07] ${mode === 'expired' || rejected || (mode === 'account' && problem) ? '' : 'max-sm:hidden'} ${state.tone}`}
+      className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-ink/[0.07] ${kind === 'expired' || kind === 'refused' || kind === 'problem' ? '' : 'max-sm:hidden'} ${tone}`}
     >
-      <Icon size={18} className={busy && !problem && mode === 'account' ? 'animate-spin [animation-duration:2s]' : ''} />
+      <Icon size={18} className={kind === 'busy' ? 'animate-spin [animation-duration:2s]' : ''} />
     </button>
   );
 }

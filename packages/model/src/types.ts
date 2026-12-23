@@ -90,7 +90,7 @@ export interface PropertyDef {
 }
 
 /** Which specialised editor opens the object. */
-export type ObjectRenderer = 'default' | 'document' | 'design' | 'model3d' | 'diagram';
+export type ObjectRenderer = 'default' | 'document' | 'design' | 'model3d' | 'diagram' | 'family_tree';
 
 export interface ObjectType {
   id: Id;

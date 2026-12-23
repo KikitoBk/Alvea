@@ -2,7 +2,7 @@ import { isPage, parentsOf } from './pages';
 import type { AlvObject, Id, Relation } from './types';
 
 /**
- * Alvéoles in alvéoles (decision 0037). A project, a list and a repository are
+ * Alvéoles in alvéoles (decision 0038). A project, a list and a repository are
  * places: one goes in, and finds what belongs to them. Nothing is stored for
  * that: like the tree of pages, it is read from "belongs to".
  */

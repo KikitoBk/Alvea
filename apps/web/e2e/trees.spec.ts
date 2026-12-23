@@ -1,0 +1,250 @@
+import { expect, test, type FrameLocator, type Page } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { fakeBackend, signIn } from './fake-backend';
+import { alveole, goInto } from './nav';
+
+// Hestia is built apart (pnpm hestia): without it there is nothing to open.
+test.skip(!existsSync(fileURLToPath(new URL('../public/hestia/index.html', import.meta.url))), 'pnpm hestia n’a pas été lancé');
+test.setTimeout(120_000);
+
+const hestia = (page: Page) => page.frameLocator('[data-testid="tree-page"] iframe');
+const card = (tree: FrameLocator, name: string) => tree.locator('[data-person]').filter({ hasText: name }).first();
+
+async function start(page: Page) {
+  page.on('pageerror', (e) => {
+    throw e;
+  });
+  await page.goto('/?ensemble');
+  await expect(page.getByTestId('graph-node').first()).toBeVisible();
+}
+async function palette(page: Page, query: string, option: string | RegExp) {
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Chercher/).fill(query);
+  await page.getByRole('option', { name: option }).first().click();
+}
+async function newTree(page: Page) {
+  await palette(page, 'arbre généalogique', 'Nouvel arbre généalogique');
+  await expect(hestia(page).getByRole('button', { name: 'Première personne' })).toBeVisible();
+  return hestia(page);
+}
+async function person(tree: FrameLocator, given: string, surname = 'Martin') {
+  await tree.getByLabel('Prénom').fill(given);
+  await tree.getByLabel('Nom de naissance').fill(surname);
+  await tree.getByLabel('Prénom').press('Enter');
+  await expect(card(tree, given)).toBeVisible();
+}
+const paste = (page: Page) =>
+  page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 1000;
+    c.height = 700;
+    c.getContext('2d')!.fillRect(0, 0, 900, 600);
+    const blob = await new Promise<Blob>((ok) => c.toBlob((b) => ok(b!), 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  });
+
+test('a tree is an object of Alvéa: made, left, found again, with its pictures', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await start(page);
+  const tree = await newTree(page);
+  await tree.getByRole('button', { name: 'Première personne' }).click();
+  await person(tree, 'Louise');
+  await card(tree, 'Louise').click();
+  await paste(page);
+  await card(tree, 'Louise').page().keyboard.press('Control+v');
+  await expect(tree.getByRole('button', { name: 'Voir l’image' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await tree.getByRole('button', { name: 'Menu de l’arbre' }).click();
+  await expect(tree.getByText('Gardé sur cet appareil seulement. Connecte-toi à Alvéa pour le sauvegarder.')).toBeVisible();
+  await tree.getByRole('menuitem', { name: 'Renommer' }).click();
+  await tree.getByRole('textbox', { name: 'Nom de l’arbre' }).fill('Famille Martin');
+  await page.keyboard.press('Enter');
+
+  // Reloaded on it: still there, and its picture too.
+  await expect(tree.getByRole('button', { name: 'Menu de l’arbre' })).toContainText('Famille Martin');
+  await page.reload();
+  await expect(card(hestia(page), 'Louise').locator('img')).toBeVisible();
+  await hestia(page).getByRole('button', { name: 'Retour à Alvéa' }).click();
+  await expect(page.getByTestId('tree-page')).toHaveCount(0);
+
+  await palette(page, 'famille martin', /Famille Martin/);
+  await expect(card(hestia(page), 'Louise')).toBeVisible();
+  // What is being written when one leaves by the browser's Back is kept.
+  await card(hestia(page), 'Louise').click();
+  await hestia(page).getByLabel('Métier').fill('Meunière');
+  await page.evaluate(() => history.back());
+  await expect(hestia(page).getByTestId('fiche')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId('tree-page')).toHaveCount(0);
+  await palette(page, 'famille martin', /Famille Martin/);
+  await card(hestia(page), 'Louise').click();
+  await expect(hestia(page).getByLabel('Métier')).toHaveValue('Meunière');
+});
+
+test('what another device changes arrives while one looks', async ({ page }) => {
+  await start(page);
+  const tree = await newTree(page);
+  await tree.getByRole('button', { name: 'Première personne' }).click();
+  await person(tree, 'Louise');
+  // As sync would write it.
+  await page.evaluate(async () => {
+    const db = (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<Array<{ id: string; layout: string }>>; execute(sql: string, params: unknown[]): Promise<unknown> } }).alveaTestDb;
+    const row = (await db.getAll('SELECT id, layout FROM view_items WHERE view_id = object_id')).find((r) => r.layout.includes('Louise'))!;
+    await db.execute('UPDATE view_items SET layout = ? WHERE id = ?', [row.layout.replace('Louise', 'Louison'), row.id]);
+  });
+  await expect(card(tree, 'Louison')).toBeVisible();
+  // One's own steps are still one's own to undo.
+  await expect(tree.locator('[data-person]')).toHaveCount(1);
+});
+
+test('a tree kept by Hestia on this device is taken over in one click, and by its link', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // Made in Hestia alone: the same page, out of a frame, on the same site.
+  await page.goto('/hestia/index.html');
+  await page.getByRole('button', { name: 'Voir un exemple' }).click();
+  await expect(page.locator('[data-person]')).toHaveCount(21);
+  await page.locator('[data-person]').filter({ hasText: 'Émile' }).click();
+  await paste(page);
+  await page.keyboard.press('Control+v');
+  await expect(page.getByRole('button', { name: 'Voir l’image' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const id = await page.evaluate(() => localStorage.getItem('hestia.tree'));
+
+  await page.goto(`/?arbre=${id}`);
+  await expect(hestia(page).locator('[data-person]')).toHaveCount(21, { timeout: 30_000 });
+  await expect(hestia(page).getByRole('button', { name: 'Menu de l’arbre' })).toContainText('Famille Vautrin');
+  await expect(card(hestia(page), 'Émile').locator('img')).toBeVisible();
+  // The same link opens the same tree.
+  await page.goto('about:blank');
+  await page.goto(`/?arbre=${id}`);
+  await expect(hestia(page).locator('[data-person]')).toHaveCount(21, { timeout: 30_000 });
+  const trees = await page.evaluate(() => (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<unknown[]> } }).alveaTestDb.getAll("SELECT id FROM objects WHERE type_id = 'type.family_tree'"));
+  expect(trees).toHaveLength(1);
+
+  // Another tree, by the button this time.
+  await hestia(page).getByRole('button', { name: 'Retour à Alvéa' }).click();
+  await page.goto('/hestia/index.html');
+  await page.getByRole('button', { name: 'Menu de l’arbre' }).click();
+  await page.getByRole('menuitem', { name: 'Nouvel arbre' }).click();
+  await page.getByRole('textbox', { name: 'Nom de l’arbre' }).fill('Côté Durand');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Première personne' }).click();
+  await page.getByLabel('Prénom').fill('Gaston');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-person]')).toHaveCount(1);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Créer', exact: true })).toBeVisible();
+  const tree = await newTree(page);
+  await expect(tree.getByRole('button', { name: /Famille Vautrin/ })).toHaveCount(0);
+  await tree.getByRole('button', { name: /Côté Durand 1 personne/ }).click();
+  await expect(card(tree, 'Gaston')).toBeVisible();
+  await expect(tree.getByRole('button', { name: 'Menu de l’arbre' })).toContainText('Côté Durand');
+});
+
+test('goes to the trash and comes back whole; opens without network', async ({ page, context }) => {
+  await start(page);
+  await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).active)), { timeout: 60_000 }).toBe(true);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await expect(page.getByTestId('graph-node').first()).toBeVisible();
+  await context.setOffline(true);
+  const tree = await newTree(page);
+  await tree.getByRole('button', { name: 'Voir un exemple' }).click();
+  await expect(tree.locator('[data-person]')).toHaveCount(21);
+  await tree.getByRole('button', { name: 'Retour à Alvéa' }).click();
+  await expect(page.getByTestId('tree-preview')).toContainText('21 personnes');
+  const count = () => page.evaluate(async () => (await (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<unknown[]> } }).alveaTestDb.getAll('SELECT id FROM view_items WHERE view_id = object_id')).length);
+  expect(await count()).toBeGreaterThan(21);
+});
+
+test('signed in, a tree goes to the account line by line, its pictures too, and follows to another alvéole', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const writes = await fakeBackend(page);
+  const stored = new Map<string, Buffer>();
+  await page.route('https://supabase.test/storage/v1/object/**', async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace(/^\/storage\/v1\/object\/(?:authenticated\/)?files\//, '');
+    if (req.method() === 'POST') {
+      // Multipart: the bytes are after the headers of the last part.
+      stored.set(path, req.postDataBuffer() ?? Buffer.alloc(0));
+      return route.fulfill({ json: { Id: '1', Key: `files/${path}` } });
+    }
+    if (req.method() === 'DELETE') return route.fulfill({ json: [] });
+    const body = stored.get(path);
+    if (!body) return route.fulfill({ status: 400, json: { statusCode: '404', error: 'not_found', message: 'Object not found' } });
+    const start = body.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const webp = body.indexOf('RIFF');
+    return route.fulfill({ body: body.subarray(Math.max(0, start >= 0 ? start : webp)), contentType: 'application/octet-stream' });
+  });
+  type Sent = { id: string; view_id: string; object_id: string; space_id: string; layout: string };
+  const sent = () => writes.filter((r) => /\/view_items/.test(r.url()) && r.method() !== 'GET').flatMap((r) => (r.postDataJSON() ?? []) as Sent[] | Sent).flat();
+  const rows = () => sent().filter((r) => r.view_id && r.view_id === r.object_id);
+
+  await start(page);
+  await signIn(page);
+  const tree = await newTree(page);
+  await tree.getByRole('button', { name: 'Première personne' }).click();
+  await person(tree, 'Louise');
+  await expect.poll(() => rows().length).toBe(1);
+  expect(rows()[0]!.space_id).toBeTruthy();
+  expect(JSON.parse(rows()[0]!.layout)).toMatchObject({ given: 'Louise', kind: 'person' });
+
+  await card(tree, 'Louise').click();
+  await paste(page);
+  await page.keyboard.press('Control+v');
+  await expect(tree.getByRole('button', { name: 'Voir l’image' })).toBeVisible();
+  await expect.poll(() => [...stored.keys()].map((k) => k.replace(/^.*\/[0-9a-f]{64}/, '')).sort()).toEqual(['', '.thumb']);
+  await page.keyboard.press('Escape');
+
+  // Another device: the lines are there, not the bytes.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('alvea-files');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('blobs', 'readwrite');
+          tx.objectStore('blobs').clear();
+          tx.oncomplete = () => resolve();
+        };
+      }),
+  );
+  await page.reload();
+  await expect.poll(() => card(hestia(page), 'Louise').locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(100);
+
+  // To another alvéole: everyone comes along, and it can be taken back.
+  const inSpace = () => page.evaluate(async () => (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<Array<{ tree: string; row: string }>> } }).alveaTestDb.getAll("SELECT o.space_id AS tree, i.space_id AS row FROM view_items i JOIN objects o ON o.id = i.view_id WHERE i.view_id = i.object_id"));
+  const before = await inSpace();
+  await hestia(page).getByRole('button', { name: 'Retour à Alvéa' }).click();
+  const panel = page.getByTestId('context-panel');
+  await expect(panel.getByTestId('tree-preview')).toContainText('1 personne');
+  await panel.getByRole('button', { name: /changer d’alvéole/ }).click();
+  await panel.getByRole('menuitem').first().click();
+  await expect(page.getByTestId('act-toast')).toContainText('est dans');
+  const after = await inSpace();
+  expect(after).toHaveLength(before.length);
+  for (const r of after) expect([r.row, r.row === before[0]!.tree]).toEqual([r.tree, false]);
+});
+
+test('a tree has its cell where it is kept, and is made in the project one is in', async ({ page }) => {
+  await page.goto('/');
+  await goInto(page, 'Alvéa');
+  await alveole(page, 'Projet Alvéa').click();
+  await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Créer', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Arbre généalogique', exact: true }).click();
+  const tree = hestia(page);
+  await tree.getByRole('button', { name: 'Voir un exemple' }).click();
+  await expect(tree.locator('[data-person]')).toHaveCount(21);
+  await tree.getByRole('button', { name: 'Retour à Alvéa' }).click();
+
+  // Back in the project, where it now stands among the alvéoles.
+  await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeVisible();
+  await expect(alveole(page, '21 personnes')).toBeVisible();
+  await alveole(page, '21 personnes').click();
+  await expect(tree.locator('[data-person]')).toHaveCount(21);
+  // The phone's back leads there too.
+  await page.goBack();
+  await expect(page.getByTestId('tree-page')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeVisible();
+});

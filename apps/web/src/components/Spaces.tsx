@@ -126,7 +126,7 @@ function KindChoice<K extends PlaceKind>({ value, kinds, onChange }: { value: K;
 }
 const SPACE_KINDS = ['personal', 'group'] as const;
 
-/** A new alvéole: a project or a list where one is, or one that stands by itself, with its own members (decision 0037). */
+/** A new alvéole: a project or a list where one is, or one that stands by itself, with its own members (decision 0038). */
 function CreatePlace({ wanted, onDone }: { wanted?: PlaceKind; onDone(): void }) {
   const db = useDb();
   const here = useHere();

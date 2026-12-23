@@ -23,6 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -38,6 +40,8 @@ jobs:
           path: packages/penpot/.cache
           key: penpot-${{ hashFiles('packages/penpot/penpot.json') }}
       - run: pnpm penpot
+      # Hestia, the family trees: its own repository, at the commit pinned here.
+      - run: pnpm hestia
       - run: pnpm --filter @alvea/web build
         env:
           ALVEA_BASE: /Alvea/

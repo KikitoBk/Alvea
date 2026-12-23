@@ -3,7 +3,7 @@ import { createContext, useContext, useMemo } from 'react';
 import { useUi } from '../state/ui';
 import { useAllRelations, useObjectIndex } from './hooks';
 
-/** Alvéoles in alvéoles (decision 0037): where one is, and the way there. */
+/** Alvéoles in alvéoles (decision 0038): where one is, and the way there. */
 
 export interface Step {
   key: string;

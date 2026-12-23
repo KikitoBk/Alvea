@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { alveole, dock, goInto, overview } from './nav';
 
-/** Alvéoles in alvéoles (decision 0037). */
+/** Alvéoles in alvéoles (decision 0038). */
 
 const here = (page: Page, name: string) => expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
 const way = (page: Page) => page.getByRole('navigation', { name: 'Chemin', exact: true });

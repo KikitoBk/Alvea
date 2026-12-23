@@ -4,7 +4,7 @@ export const dock = (page: Page) => page.getByRole('navigation', { name: 'Naviga
 export const alveole = (page: Page, name: string | RegExp) => page.getByTestId('alveole').filter({ hasText: name }).first();
 export const overview = (page: Page) => page.getByRole('button', { name: 'Vue d’ensemble', exact: true }).click();
 
-/** Into an alvéole of the starter content, going through (decision 0037). */
+/** Into an alvéole of the starter content, going through (decision 0038). */
 export async function goInto(page: Page, name: string) {
   if (name === 'Personnel' || name === 'Accueil') await dock(page).getByRole('button', { name, exact: true }).click();
   else {

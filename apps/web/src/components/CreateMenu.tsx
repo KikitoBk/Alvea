@@ -8,7 +8,7 @@ import { TypeIcon, typeColor } from './ui';
 /** What one makes oneself, by what it is for. The rest comes from a file, a catalogue or GitHub. */
 export const MAKE = {
   work: ['task', 'event', 'project', 'feature', 'bug', 'milestone', 'decision'],
-  write: ['document', 'note', 'design', 'diagram', 'asset'],
+  write: ['document', 'note', 'design', 'diagram', 'family_tree', 'asset'],
 } as const;
 
 /** Everything one can add, in one list: the way in that needs no shortcut (decision 0028). */

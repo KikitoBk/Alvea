@@ -47,10 +47,11 @@ export default defineConfig({
         // PlantUML's emoji (2 MB) are kept the first time a diagram uses one.
         globIgnores: ['**/mc-wa-sqlite*', 'penpot/**', '**/emoji-????????.js'],
         manifestTransforms: [async (entries) => ({ manifest: entries.filter((e) => !FOREIGN_EMOJI_DATA.test(`/${e.url}`)), warnings: [] })],
+        // Hestia (decision 0037) is among them: a family tree opens offline too.
         // The SQLite engine (WASM) is about 2 MB.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/\/penpot\//],
+        navigateFallbackDenylist: [/\/penpot\//, /\/hestia\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
