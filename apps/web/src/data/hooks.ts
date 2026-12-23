@@ -1,7 +1,7 @@
 import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
-import { typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef } from '@alvea/model';
+import { typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, personIn } from '@alvea/model';
 import { toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
 /**
@@ -121,6 +121,19 @@ export function useMembersOf(objectId: Id | null): ReadonlySet<Id> {
 export function useAllRelations(): Relation[] {
   const { data } = useQuery('SELECT * FROM relations');
   return useMemo(() => data.map(toRelation), [data]);
+}
+
+/** Who is in each family tree, by name. */
+export function useTreePeople(): ReadonlyMap<Id, readonly string[]> {
+  const { data } = useQuery<{ view_id: string; layout: string | null }>('SELECT view_id, layout FROM view_items WHERE view_id = object_id');
+  return useMemo(() => {
+    const out = new Map<Id, string[]>();
+    for (const r of data) {
+      const name = personIn(r.layout);
+      if (name) out.set(r.view_id, [...(out.get(r.view_id) ?? []), name]);
+    }
+    return out;
+  }, [data]);
 }
 
 /** View-owned data (canvas positions…), keyed by object id. null until loaded. */

@@ -350,6 +350,37 @@
   width: min(640px, calc(100vw - 32px));
   z-index: 50;
 }
+.palette-list {
+  max-height: calc(var(--seen-height, 100dvh) * 0.62);
+}
+@media (max-width: 767px) {
+  [cmdk-dialog] {
+    top: 12px;
+    width: calc(100vw - 20px);
+  }
+  .palette-list {
+    max-height: calc(var(--seen-height, 100dvh) - 132px);
+  }
+}
+/* The window is the field: it needs no frame of its own. */
+[cmdk-input]:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+[cmdk-item] mark {
+  color: var(--color-amber-strong);
+  background: none;
+  font-weight: 650;
+}
+/* What was looked for, in the page it was found in. */
+::highlight(alvea-found) {
+  color: #241406;
+  background-color: #ffc25e;
+}
+html[data-theme="miel"] ::highlight(alvea-found) {
+  color: #fff3d6;
+  background-color: #2a1503;
+}
 [cmdk-item][data-selected="true"] {
   background: linear-gradient(90deg, rgb(255 181 71 / 0.16), rgb(255 181 71 / 0.04));
   box-shadow: inset 2px 0 0 var(--color-amber);
@@ -1048,6 +1079,12 @@ html[data-theme="miel"] [cmdk-item][data-selected="true"] {
   background: var(--color-ink);
   box-shadow: none;
   color: var(--color-wax);
+}
+html[data-theme="miel"] [cmdk-item] mark {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
 }
 html[data-theme="miel"] [cmdk-item][data-selected="true"] * {
   color: var(--color-wax) !important;

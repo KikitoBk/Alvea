@@ -27,6 +27,8 @@ interface UiState {
   /** The page one is choosing a place for. */
   movingPageId: Id | null;
   paletteOpen: boolean;
+  /** What was looked for in a page that is being opened: shown there, once (decision 0040). */
+  found: { pageId: Id; block?: string; words: string[] } | null;
   /** Alvéole dialog: create one, its settings, or join one with a code. */
   spaceDialog: SpaceDialog | null;
   /** Adding to the library: a game, a film, a video, a link… */
@@ -55,7 +57,7 @@ interface UiState {
   setOverview(overview: boolean): void;
   openView(spaceId: Id | null, viewId: Id): void;
   /** Opens an object's page (and selects it, so its properties sit beside). `spaceId`: when it is seen from another alvéole. */
-  openPage(id: Id, spaceId?: Id): void;
+  openPage(id: Id, spaceId?: Id, found?: { block?: string; words: string[] }): void;
   /** Back to the page one came from, or to the view: also what the phone's own back does. */
   leavePage(): void;
   setMovingPage(id: Id | null): void;
@@ -176,8 +178,13 @@ function travel(patch: Partial<Nav>, more: Partial<UiState> = {}) {
   const next = { ...was, ...patch };
   if (!sameNav(was, next)) window.history.pushState({ alvea: next }, '');
   arrive(was, next);
-  useUi.setState({ ...next, lastSpaceId: next.spaceId ?? s.lastSpaceId, ...more });
+  useUi.setState({ ...next, lastSpaceId: next.spaceId ?? s.lastSpaceId, found: stillFound(next), ...more });
 }
+/** Coming back to a page later is not looking for something in it again. */
+const stillFound = (next: Nav) => {
+  const { found } = useUi.getState();
+  return found?.pageId === next.pageId ? found : null;
+};
 /** The same place, known better now: nothing to come back to. */
 export function settleIn(spaceId: Id) {
   const next = { ...pick(useUi.getState()), door: null, spaceId };
@@ -236,6 +243,7 @@ export const useUi = create<UiState>((set, get) => ({
   movingPageId: null,
   movingPlace: null,
   paletteOpen: false,
+  found: null,
   spaceDialog: null,
   addDialog: null,
   accountsOpen: false,
@@ -256,8 +264,9 @@ export const useUi = create<UiState>((set, get) => ({
     const place = spaceId === s.spaceId ? { spaceId, door: s.door, insideId: s.insideId } : { spaceId, door: null, insideId: null };
     travel({ ...place, overview: true, pageId: null }, { viewBySpace: { ...s.viewBySpace, [placeKey(place)]: viewId } });
   },
-  openPage: (pageId, spaceId) => {
+  openPage: (pageId, spaceId, found) => {
     const s = get();
+    if (found) set({ found: { pageId, ...found } });
     travel(spaceId && spaceId !== s.spaceId ? { ...HOME, overview: s.overview, spaceId, pageId } : { pageId }, beside(pageId));
   },
   leavePage: () => {
@@ -296,7 +305,7 @@ window.addEventListener('popstate', (e) => {
   if (!(e.state as { alvea?: unknown } | null)?.alvea) return window.history.replaceState({ alvea: pick(useUi.getState()) }, '');
   const next = navOf(e.state);
   arrive(pick(useUi.getState()), next);
-  useUi.setState({ ...next, ...(next.pageId && beside(next.pageId)) });
+  useUi.setState({ ...next, found: stillFound(next), ...(next.pageId && beside(next.pageId)) });
 });
 
 useUi.subscribe((s) => {

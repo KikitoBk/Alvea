@@ -43,3 +43,15 @@ export function treeChanges(known: Map<Id, string>, rows: ReadonlyMap<Id, string
   }
   return out;
 }
+
+/** The name of someone in a tree, to find them. All that is read here of what Hestia writes; null for what is not a person. */
+export function personIn(text: string | null): string | null {
+  try {
+    const p = JSON.parse(text ?? 'null') as Record<string, unknown> | null;
+    if (p?.kind !== 'person') return null;
+    const name = [p.given, p.usedName, p.surname && p.usedName ? `(${String(p.surname)})` : p.surname].filter((x) => typeof x === 'string' && x.trim()).join(' ');
+    return name.trim() || null;
+  } catch {
+    return null;
+  }
+}

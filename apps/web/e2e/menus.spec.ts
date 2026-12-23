@@ -80,7 +80,7 @@ test('from the Home, one chooses the alvéole; settings have a list too', async 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'miel');
   await settings.click();
   await page.getByRole('menuitem', { name: 'Rechercher' }).click();
-  await expect(page.getByPlaceholder(/Chercher un objet/)).toBeVisible();
+  await expect(page.getByPlaceholder(/Chercher un nom/)).toBeVisible();
 });
 
 test('both lists fit a phone', async ({ page }) => {

@@ -170,7 +170,7 @@ test('signed in, a design goes online, another device opens it, and two versions
   await leave(page);
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('copie de cet appareil');
-  await page.getByRole('option', { name: /copie de cet appareil/ }).click();
+  await page.getByRole('option', { name: /copie de cet appareil/ }).first().click();
   await panel.getByRole('button', { name: 'Modifier' }).click();
   await expect(layers(page, 'Ellipse')).toBeVisible({ timeout: 90_000 });
 });
@@ -216,7 +216,7 @@ test('an element of a design is linked to a task, exported in Alvéa, and found 
   await expect(editor(page)).toBeHidden({ timeout: 20_000 });
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('Refaire la bannière');
-  await page.getByRole('option', { name: /Refaire la bannière/ }).click();
+  await page.getByRole('option', { name: /^Refaire la bannière/ }).click();
   const panel = page.getByTestId('context-panel');
   await panel.getByRole('button', { name: 'Rectangle' }).click();
   await expect(panel.getByTestId('element-preview').getByTestId('file-thumb')).toBeVisible();

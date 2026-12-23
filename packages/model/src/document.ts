@@ -44,38 +44,53 @@ export function diffMentions(
   };
 }
 
-/** The page as plain text, mentions written as "@title", cut at `max` characters. */
-export function pageExcerpt(content: unknown, titleOf: (id: string) => string | undefined, max = 160): string {
+type TitleOf = (id: string) => string | undefined;
+
+/** The text of one block, without the blocks under it. */
+function textOf(content: unknown, titleOf: TitleOf): string {
   const parts: string[] = [];
-  const visitInline = (node: unknown) => {
-    if (Array.isArray(node)) return node.forEach(visitInline);
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) return node.forEach(visit);
     if (!node || typeof node !== 'object') return;
     const n = node as Record<string, unknown>;
     if (n.type === 'text' && typeof n.text === 'string') parts.push(n.text);
     else if (n.type === MENTION) {
       const props = (n.props ?? {}) as Record<string, unknown>;
       parts.push(`@${titleOf(String(props.id)) ?? String(props.title ?? '')}`);
-    } else if (n.content) visitInline(n.content);
-    else if (n.rows) visitInline(n.rows);
+    } else if (n.content) visit(n.content);
+    else if (n.rows) visit(n.rows);
     else if (Array.isArray(n.cells))
       for (const cell of n.cells) {
-        visitInline(cell);
+        visit(cell);
         parts.push(' ');
       }
   };
-  const visitBlocks = (blocks: unknown) => {
+  visit(content);
+  return parts.join('').replace(/\s+/g, ' ').trim();
+}
+
+/** What is written in a page, block by block, those that say nothing left out. */
+export function blockTexts(content: unknown, titleOf: TitleOf): { id: string; text: string }[] {
+  const out: { id: string; text: string }[] = [];
+  const visit = (blocks: unknown) => {
     if (!Array.isArray(blocks)) return;
     for (const b of blocks) {
       if (!b || typeof b !== 'object') continue;
       const block = b as Record<string, unknown>;
-      const before = parts.length;
-      visitInline(block.content);
-      if (parts.length > before) parts.push(' ');
-      visitBlocks(block.children);
+      const text = textOf(block.content, titleOf);
+      if (text) out.push({ id: String(block.id ?? ''), text });
+      visit(block.children);
     }
   };
-  visitBlocks(pageBlocks(content));
-  const text = parts.join('').replace(/\s+/g, ' ').trim();
+  visit(pageBlocks(content));
+  return out;
+}
+
+/** The page as plain text, mentions written as "@title", cut at `max` characters. */
+export function pageExcerpt(content: unknown, titleOf: TitleOf, max = 160): string {
+  const text = blockTexts(content, titleOf)
+    .map((b) => b.text)
+    .join(' ');
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 

@@ -19,7 +19,7 @@ async function fakeGitHub(page: Page, issues: () => object[]) {
 async function openFromSearch(page: Page, title: string) {
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill(title);
-  await page.getByRole('option', { name: new RegExp(title) }).click();
+  await page.getByRole('option', { name: new RegExp(`^${title}`) }).click();
 }
 
 const issue = (number: number, title: string, extra: object = {}) => ({

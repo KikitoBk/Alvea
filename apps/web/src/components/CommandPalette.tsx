@@ -1,82 +1,23 @@
+import { insideOf, matches, search, searchWords, isPlace, QUIET_TYPE_KEYS, type AlvObject, type Hit, type HitKind, type Id, type Mark, type SearchCache, type Space } from '@alvea/model';
 import { Command } from 'cmdk';
-import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, FolderInput, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutGrid, LayoutTemplate, ListTree, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
-import { useLayoutEffect } from 'react';
-import { QUIET_TYPE_KEYS, isPlace, type AlvObject, type Space } from '@alvea/model';
-import { useObjectIndex, type TypeIndex } from '../data/hooks';
+import { Check, ChevronDown, Palette, Search } from 'lucide-react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useAllRelations, useObjectIndex, useRelationTypes, useTreePeople, type TypeIndex } from '../data/hooks';
+import { useHere } from '../data/places';
 import { THEMES, useUi } from '../state/ui';
-import { usePwa } from '../pwa';
-import { useAccount } from '../data/account';
-import { useResetDevice } from '../data/reset';
+import { usePaletteActions, type PaletteCalls } from './paletteActions';
 import { Hexagon, Kbd, TypeIcon, typeColor } from './ui';
 
-/** Lowercase and strip accents: "reinit" finds "Réinitialiser". */
-const normalize = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+type Props = PaletteCalls & { spaces: Space[]; types: TypeIndex };
 
-const SMALL = new Set(['un', 'une', 'des', 'de', 'du', 'd', 'le', 'la', 'les', 'l', 'a', 'au', 'aux', 'ou', 'et', 'en', 'dans']);
-
-/** Every word typed must appear somewhere; words found at the start of the title rank higher. */
-function filter(value: string, search: string): number {
-  const haystack = normalize(value);
-  // "ajouter des fichiers", "relier steam ou tmdb": the small words find nothing by themselves.
-  const all = normalize(search).split(/[\s,'’]+/).filter(Boolean);
-  const telling = all.filter((w) => !SMALL.has(w));
-  const words = telling.length > 0 ? telling : all;
-  if (words.length === 0) return 1;
-  if (!words.every((w) => haystack.includes(w))) return 0;
-  return haystack.startsWith(words[0]!) ? 1 : 0.5;
-}
-
-/** The built-in types that have no line of their own below. */
-const OTHERS: string[] = ['event', 'project', 'feature', 'bug', 'milestone', 'decision', 'note', 'collection', 'asset'];
-
-/** Ctrl+K / ⌘K: go anywhere, find any object, run an action. */
-export function CommandPalette({
-  spaces,
-  types,
-  onCreate,
-  onAddFiles,
-  onAddLibrary,
-  onCreateGddTemplate,
-  onCalendar,
-  onPages,
-}: {
-  spaces: Space[];
-  types: TypeIndex;
-  onCreate: (typeKey: string) => void;
-  onAddFiles: () => void;
-  onCreateGddTemplate: () => void;
-  onCalendar: () => void;
-  onPages: () => void;
-  /** Adds the library's views to the open alvéole, when it has none. */
-  onAddLibrary?: () => Promise<void>;
-}) {
+/**
+ * Ctrl+K / ⌘K: find anything, go anywhere, run an action. What is found is
+ * decided in the model (`search`, decision 0040); here it is shown and opened.
+ */
+export function CommandPalette(props: Props) {
   const open = useUi((s) => s.paletteOpen);
   const setOpen = useUi((s) => s.setPaletteOpen);
-  const goToSpace = useUi((s) => s.goToSpace);
-  const select = useUi((s) => s.select);
-  const openPage = useUi((s) => s.openPage);
-  const theme = useUi((s) => s.theme);
-  const setTheme = useUi((s) => s.setTheme);
-  const accountMode = useAccount((s) => s.mode);
-  const installed = usePwa((s) => s.installed);
-  const openInstall = usePwa((s) => s.setInstallDialog);
-  const openAccount = useAccount((s) => s.setDialogOpen);
-  const setSpaceDialog = useUi((s) => s.setSpaceDialog);
-  const setTemplateDialog = useUi((s) => s.setTemplateDialog);
-  const setAddDialog = useUi((s) => s.setAddDialog);
-  const setTypeDialog = useUi((s) => s.setTypeDialog);
-  const setAccountsOpen = useUi((s) => s.setAccountsOpen);
-  const currentSpace = useUi((s) => s.spaceId);
-  const objects = useObjectIndex();
-  const reset = useResetDevice();
-  // Commits are many: they come after everything else.
-  const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.of(o)?.key ?? '');
-  const found = [...objects.values()].sort((a, b) => Number(quiet(a)) - Number(quiet(b)));
-  const spaceById = new Map(spaces.map((s) => [s.id, s]));
+  const [value, setValue] = useState('');
 
   // Listening as soon as the page shows: a shortcut typed right away counts.
   useLayoutEffect(() => {
@@ -90,203 +31,296 @@ export function CommandPalette({
     return () => window.removeEventListener('keydown', onKey);
   }, [setOpen]);
 
-  const run = (action: () => void | Promise<void>) => {
-    setOpen(false);
-    void action();
-  };
-
   return (
-    <Command.Dialog
-      open={open}
-      onOpenChange={setOpen}
-      label="Palette de commandes"
-      filter={filter}
-      className="glass-strong animate-pop overflow-hidden rounded-2xl"
-    >
-      <div className="flex items-center gap-2.5 border-b border-line px-4">
-        <Search size={17} className="text-amber" />
-        <Command.Input
-          autoFocus
-          placeholder="Chercher un objet, une alvéole, une action…"
-          className="h-14 flex-1 bg-transparent text-[16px] placeholder:text-ink-faint focus:outline-none"
-        />
-        <Kbd>Échap</Kbd>
-      </div>
-      <Command.List className="max-h-[52vh] overflow-y-auto p-2">
-        <Command.Empty className="px-3 py-6 text-center text-ink-faint">Aucun résultat.</Command.Empty>
-
-        <Command.Group heading="Actions">
-          <Item value="action nouvelle tâche créer" onSelect={() => run(() => onCreate('task'))}>
-            <Plus size={14} className="text-amber" /> Nouvelle tâche
-          </Item>
-          {types.list
-            .filter((t) => t.spaceId !== null || OTHERS.includes(t.key))
-            .map((t) => (
-              <Item key={t.id} value={`action nouveau nouvelle créer ajouter ${t.name} ${t.key === 'collection' ? 'collection jeux films livres' : ''} ${t.id}`} onSelect={() => run(() => onCreate(t.key))}>
-                <span style={{ color: typeColor(t) }}>
-                  <TypeIcon name={t.icon} />
-                </span>
-                Créer : {t.name}
-              </Item>
-            ))}
-          <Item value="action nouveau document page créer écrire" onSelect={() => run(() => onCreate('document'))}>
-            <FileText size={14} className="text-ink-muted" /> Nouveau document
-          </Item>
-          <Item value="action nouveau document depuis un modèle template gdd game design document projet" onSelect={() => run(() => setTemplateDialog({}))}>
-            <LayoutTemplate size={14} className="text-ink-muted" /> Nouveau document depuis un modèle…
-          </Item>
-          <Item value="action créer un modèle de gdd template game design document" onSelect={() => run(onCreateGddTemplate)}>
-            <LayoutTemplate size={14} className="text-ink-muted" /> Créer un modèle de GDD
-          </Item>
-          <Item value="action nouveau design créer dessiner maquette interface penpot" onSelect={() => run(() => onCreate('design'))}>
-            <PenTool size={14} className="text-ink-muted" /> Nouveau design
-          </Item>
-          <Item value="action nouveau diagramme créer plantuml uml schéma classes séquence états carte mentale planning gantt" onSelect={() => run(() => onCreate('diagram'))}>
-            <Workflow size={14} className="text-ink-muted" /> Nouveau diagramme
-          </Item>
-          <Item value="action nouvel arbre généalogique créer hestia généalogie famille ancêtres gedcom" onSelect={() => run(() => onCreate('family_tree'))}>
-            <TreeDeciduous size={14} className="text-ink-muted" /> Nouvel arbre généalogique
-          </Item>
-          <Item value="action ajouter fichiers importer image pdf modèle 3d stl glb" onSelect={() => run(onAddFiles)}>
-            <Paperclip size={14} className="text-ink-muted" /> Ajouter des fichiers
-          </Item>
-          <Item value="ajouter médiathèque jeu film série anime manga livre vidéo youtube lien" onSelect={() => run(() => setAddDialog({}))}>
-            <Clapperboard size={14} className="text-ink-muted" /> Ajouter un jeu, un film, une vidéo, un lien…
-          </Item>
-          {onAddLibrary && (
-            <Item value="vues médiathèque collections galerie jeux films livres" onSelect={() => run(onAddLibrary)}>
-              <GalleryVerticalEnd size={14} className="text-ink-muted" /> Ajouter les vues de médiathèque à cette alvéole
-            </Item>
-          )}
-          <Item value="comptes reliés relier steam myanimelist mal tmdb connecter médiathèque" onSelect={() => run(() => setAccountsOpen(true))}>
-            <Gamepad2 size={14} className="text-ink-muted" /> Relier Steam, MyAnimeList ou TMDB
-          </Item>
-          <Item value="calendrier agenda dates planning ouvrir vue" onSelect={() => run(onCalendar)}>
-            <CalendarDays size={14} className="text-ink-muted" /> Ouvrir le calendrier
-          </Item>
-          <Item value="pages sous-pages arbre documents arborescence notion ouvrir vue" onSelect={() => run(onPages)}>
-            <ListTree size={14} className="text-ink-muted" /> Ouvrir l’arbre des pages
-          </Item>
-          <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
-            <House size={14} className="text-ink-muted" /> Aller à l'accueil
-          </Item>
-          <Item value="vue d'ensemble tout voir graphe global" onSelect={() => run(() => useUi.getState().setOverview(true))}>
-            <LayoutGrid size={14} className="text-ink-muted" /> Vue d’ensemble
-          </Item>
-          <Item value="nouvelle alvéole créer espace" onSelect={() => run(() => setSpaceDialog({ mode: 'create' }))}>
-            <HexIcon size={14} className="text-ink-muted" /> Nouvelle alvéole
-          </Item>
-          {currentSpace && (
-            <Item value="réglages alvéole membres inviter partager renommer" onSelect={() => run(() => setSpaceDialog({ mode: 'settings', spaceId: currentSpace }))}>
-              <Settings2 size={14} className="text-ink-muted" /> Réglages et membres de l’alvéole
-            </Item>
-          )}
-          {currentSpace && (
-            <Item value="déplacer alvéole ranger ailleurs groupe projet changer d'endroit" onSelect={() => run(() => useUi.getState().setMovingPlace({ id: useUi.getState().insideId ?? currentSpace }))}>
-              <FolderInput size={14} className="text-ink-muted" /> Déplacer cette alvéole
-            </Item>
-          )}
-          <Item value="types propriétés d'objets personnalisés champs base de données régler" onSelect={() => run(() => setTypeDialog({ spaceId: currentSpace ?? undefined }))}>
-            <Shapes size={14} className="text-ink-muted" /> Types et propriétés
-          </Item>
-          <Item value="action nouveau type d'objet créer personnalisé" onSelect={() => run(() => setTypeDialog({ spaceId: currentSpace ?? undefined, create: true }))}>
-            <Shapes size={14} className="text-ink-muted" /> Nouveau type d’objet
-          </Item>
-          <Item value="projets github dépôt repository relier ajouter créer connexion issues pull requests" onSelect={() => run(() => setSpaceDialog({ mode: 'github', spaceId: currentSpace ?? undefined }))}>
-            <GitBranch size={14} className="text-ink-muted" /> Ajouter ou créer un projet GitHub
-          </Item>
-          <Item value="corbeille supprimés effacés restaurer récupérer éléments" onSelect={() => run(() => useUi.getState().setTrashOpen(true))}>
-            <Trash size={14} className="text-ink-muted" /> Ouvrir la corbeille
-          </Item>
-          <Item value="sauvegarde sauvegarder exporter télécharger zip backup restaurer importer copie" onSelect={() => run(() => useUi.getState().setBackupOpen(true))}>
-            <Archive size={14} className="text-ink-muted" /> Sauvegarder ou restaurer
-          </Item>
-          {!installed && (
-            <Item value="installer application app écran d'accueil hors ligne" onSelect={() => run(() => openInstall(true))}>
-              <Download size={14} className="text-ink-muted" /> Installer l’app
-            </Item>
-          )}
-          {accountMode !== 'disabled' && (
-            <Item value="rejoindre alvéole invitation code lien" onSelect={() => run(() => setSpaceDialog({ mode: 'join' }))}>
-              <LogIn size={14} className="text-ink-muted" /> Rejoindre une alvéole
-            </Item>
-          )}
-          {accountMode !== 'disabled' && (
-            <Item value="compte connexion synchronisation se connecter déconnecter" onSelect={() => run(() => openAccount(true))}>
-              <Cloud size={14} className="text-ink-muted" />
-              {accountMode === 'local' ? 'Se connecter pour synchroniser' : accountMode === 'expired' ? 'Se reconnecter' : 'Compte et synchronisation'}
-            </Item>
-          )}
-          <Item
-            value="action réinitialiser données démo effacer"
-            onSelect={() => run(reset)}
-          >
-            <RotateCcw size={14} className="text-ink-muted" /> Réinitialiser les données de cet appareil
-          </Item>
-        </Command.Group>
-
-        <Command.Group heading="Apparence">
-          {THEMES.map((t) => (
-            <Item key={t.id} value={`thème apparence couleurs ${t.name}`} onSelect={() => run(() => setTheme(t.id))}>
-              <Palette size={14} className="text-ink-muted" /> Thème {t.name}
-              {t.id === theme && <Check size={14} className="ml-auto text-amber" aria-label="actif" />}
-            </Item>
-          ))}
-        </Command.Group>
-
-        <Command.Group heading="Alvéoles">
-          {spaces.map((s) => (
-            <Item key={s.id} value={`alvéole ${s.name} ${s.id}`} onSelect={() => run(() => goToSpace(s.id))}>
-              <Hexagon size={18}>{s.icon}</Hexagon> {s.name}
-            </Item>
-          ))}
-        </Command.Group>
-
-        <Command.Group heading="Objets">
-          {found.map((o) => {
-            const type = types.of(o);
-            const space = spaceById.get(o.spaceId);
-            return (
-              <Item
-                key={o.id}
-                value={`${o.title || 'Sans titre'} ${type?.name ?? ''} ${space?.name ?? ''} ${o.id}`}
-                onSelect={() =>
-                  run(() => {
-                    if (isPlace(o)) {
-                      useUi.getState().enter(o);
-                      // What one does with a repository is in its panel.
-                      if (o.typeId === 'type.repository') select(o.id);
-                      return;
-                    }
-                    // Writing goes straight to the page; anything else opens beside the view.
-                    if (type?.key === 'document' || type?.key === 'decision' || type?.key === 'diagram' || type?.key === 'family_tree' || o.content != null) openPage(o.id, o.spaceId);
-                    else {
-                      goToSpace(o.spaceId);
-                      select(o.id);
-                    }
-                  })
-                }
-              >
-                <span className="shrink-0" style={{ color: typeColor(type) }}>
-                  <TypeIcon name={type?.icon ?? 'box'} />
-                </span>
-                <span className="truncate">{o.title || 'Sans titre'}</span>
-                <span data-hint className="ml-auto shrink-0 text-[11.5px] text-ink-faint opacity-70">
-                  {type?.name}, {space?.name}
-                </span>
-              </Item>
-            );
-          })}
-        </Command.Group>
-      </Command.List>
+    <Command.Dialog open={open} onOpenChange={setOpen} label="Palette de commandes" shouldFilter={false} value={value} onValueChange={setValue} className="glass-strong animate-pop overflow-hidden rounded-2xl">
+      <Results {...props} onFirst={setValue} />
     </Command.Dialog>
   );
 }
 
-function Item({ value, onSelect, children }: { value: string; onSelect: () => void; children: React.ReactNode }) {
+const TITLES: Record<HitKind, string> = { named: 'Éléments', written: 'Dans le contenu', linked: 'Liés' };
+const SHOWN: Record<HitKind, number> = { named: 7, written: 6, linked: 4 };
+/** On their own page: writing goes straight there, anything else opens beside the view. */
+const ON_PAGE = new Set(['document', 'decision', 'diagram', 'family_tree']);
+
+function Results({ spaces, types, onFirst, ...calls }: Props & { onFirst(value: string): void }) {
+  const here = useHere();
+  const objects = useObjectIndex();
+  const relations = useAllRelations();
+  const relationTypes = useRelationTypes();
+  const people = useTreePeople();
+  const actions = usePaletteActions(types, calls);
+  const theme = useUi((s) => s.theme);
+  const { setPaletteOpen, setTheme, goToSpace, enter, openPage, select } = useUi.getState();
+  const [typed, setTyped] = useState('');
+  const query = useDeferredValue(typed);
+  const asked = searchWords(query).length > 0;
+  const [typeKey, setTypeKey] = useState<string | null>(null);
+  const [only, setOnly] = useState(false);
+  const [whole, setWhole] = useState<ReadonlySet<HitKind>>(new Set());
+  const cache = useRef<SearchCache>(new Map());
+  const spaceById = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
+  useKeyboardHeight();
+
+  // Only where one is: a project with all it holds, an alvéole, or those behind a door.
+  const { space, inside, door, places } = here;
+  const wanted = useMemo(() => {
+    if (!only) return undefined;
+    if (inside) {
+      const held = insideOf(places, inside.id);
+      return (o: AlvObject) => o.id === inside.id || held.has(o.id);
+    }
+    const ids = new Set(space ? [space.id] : spaces.filter((s) => s.kind === door).map((s) => s.id));
+    return (o: AlvObject) => ids.has(o.spaceId);
+  }, [only, inside, space, door, places, spaces]);
+
+  const hits = useMemo(
+    () => search({ objects, relations, relationTypes, typeOf: (o) => types.of(o), spaceName: (id) => spaceById.get(id)?.name, people }, query, { cache: cache.current, wanted }),
+    [objects, relations, relationTypes, types, spaceById, people, query, wanted],
+  );
+
+  // What there is, by type, the most common first.
+  const kinds = useMemo(() => {
+    const count = new Map<string, { key: string; name: string; n: number }>();
+    for (const { object } of hits) {
+      const type = types.of(object);
+      if (!type) continue;
+      const k = count.get(type.key) ?? { key: type.key, name: type.pluralName || type.name, n: 0 };
+      k.n++;
+      count.set(type.key, k);
+    }
+    return [...count.values()].sort((a, b) => b.n - a.n);
+  }, [hits, types]);
+  // The type one chose has nothing left: all of them again.
+  const chosen = kinds.some((k) => k.key === typeKey) ? typeKey : null;
+  const kept = useMemo(() => (chosen ? hits.filter((h) => types.of(h.object)?.key === chosen) : hits), [hits, chosen, types]);
+  const by = (kind: HitKind) => kept.filter((h) => h.kind === kind);
+
+  const recent = useMemo(() => {
+    if (asked) return [];
+    const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.of(o)?.key ?? '') || o.typeId === 'type.component' || o.typeId === 'type.person' || o.id.startsWith('github:');
+    return [...objects.values()].filter((o) => !quiet(o)).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, 5);
+  }, [asked, objects, types]);
+
+  const run = (action: () => void | Promise<void>) => {
+    setPaletteOpen(false);
+    void action();
+  };
+  const open = (o: AlvObject, hit?: Hit) =>
+    run(() => {
+      // Read in the page: one opens it there, whatever it is.
+      if (hit?.passage?.block) return openPage(o.id, o.spaceId, { block: hit.passage.block, words: searchWords(query) });
+      if (isPlace(o)) {
+        enter(o);
+        // What one does with a repository is in its panel.
+        if (o.typeId === 'type.repository') select(o.id);
+        return;
+      }
+      if (ON_PAGE.has(types.of(o)?.key ?? '') || o.content != null) return openPage(o.id, o.spaceId);
+      goToSpace(o.spaceId);
+      select(o.id);
+    });
+
+  /** Where it is, as one would say it: the project or list, else the alvéole. */
+  const whereIs = (o: AlvObject) => {
+    const parent = places.objects.get(places.parents.get(o.id) ?? '');
+    return isPlace(parent) && parent!.title ? parent!.title : spaceById.get(o.spaceId)?.name;
+  };
+  const line = (o: AlvObject, hit?: Hit) => {
+    const type = types.of(o);
+    return (
+      <Command.Item key={o.id} value={`object:${o.id}`} onSelect={() => open(o, hit)} className="flex cursor-default items-start gap-2.5 rounded-xl px-3 py-2.5">
+        <span className="mt-[3px] shrink-0" style={{ color: typeColor(type) }}>
+          <TypeIcon name={type?.icon ?? 'box'} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-3">
+            <span className="truncate">{o.title ? <Marked text={o.title} marks={hit?.title ?? []} /> : 'Sans titre'}</span>
+            <span data-hint className="ml-auto max-w-[45%] shrink-0 truncate text-[11.5px] text-ink-faint opacity-70">
+              {[type?.name, whereIs(o)].filter(Boolean).join(', ')}
+            </span>
+          </span>
+          {hit?.passage && (
+            <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-muted [overflow-wrap:anywhere]">
+              {hit.passage.label && <span className="text-ink-faint">{hit.passage.label} : </span>}
+              <Marked text={hit.passage.text} marks={hit.passage.marks} />
+            </span>
+          )}
+        </span>
+      </Command.Item>
+    );
+  };
+  const group = (kind: HitKind) => {
+    const all = by(kind);
+    if (all.length === 0) return null;
+    const shown = whole.has(kind) ? all.slice(0, 200) : all.slice(0, SHOWN[kind]);
+    return (
+      <Command.Group key={kind} heading={TITLES[kind]}>
+        {shown.map((h) => line(h.object, h))}
+        {!whole.has(kind) && all.length > shown.length && (
+          <Item value={`more:${kind}`} onSelect={() => setWhole((w) => new Set(w).add(kind))}>
+            <ChevronDown size={14} className="text-ink-faint" /> <span className="text-ink-muted">Voir les {all.length - shown.length} autres</span>
+          </Item>
+        )}
+      </Command.Group>
+    );
+  };
+
+  // A type or a place is chosen: then one looks for things, not for what to do.
+  const narrowed = asked && (chosen !== null || only);
+  const doing = narrowed ? [] : actions.filter((a) => matches(`${a.words} ${a.label}`, query) > 0);
+  const looks = narrowed ? [] : THEMES.filter((t) => matches(`thème apparence couleurs ${t.name}`, query) > 0);
+  const alveoles = narrowed ? [] : spaces.filter((s) => matches(`${s.name} alvéole`, query) > 0);
+  const groups: ReactNode[] = [];
+  const act = (doing.length > 0 || looks.length > 0) && [
+    doing.length > 0 && (
+      <Command.Group key="actions" heading="Actions">
+        {doing.map((a) => (
+          <Item key={a.label} value={`action:${a.label}`} onSelect={() => run(a.run)}>
+            {a.icon} {a.label}
+          </Item>
+        ))}
+      </Command.Group>
+    ),
+    looks.length > 0 && (
+      <Command.Group key="looks" heading="Apparence">
+        {looks.map((t) => (
+          <Item key={t.id} value={`theme:${t.id}`} onSelect={() => run(() => setTheme(t.id))}>
+            <Palette size={14} className="text-ink-muted" /> Thème {t.name}
+            {t.id === theme && <Check size={14} className="ml-auto text-amber" aria-label="actif" />}
+          </Item>
+        ))}
+      </Command.Group>
+    ),
+  ];
+  const cells = alveoles.length > 0 && (
+    <Command.Group key="spaces" heading="Alvéoles">
+      {alveoles.map((s) => (
+        <Item key={s.id} value={`space:${s.id}`} onSelect={() => run(() => goToSpace(s.id))}>
+          <Hexagon size={18}>{s.icon}</Hexagon> {s.name}
+        </Item>
+      ))}
+    </Command.Group>
+  );
+  if (!asked) {
+    groups.push(
+      recent.length > 0 && (
+        <Command.Group key="recent" heading="Modifiés récemment">
+          {recent.map((o) => line(o))}
+        </Command.Group>
+      ),
+      act,
+      cells,
+    );
+  } else {
+    // A name one is writing comes before what one could do; the rest after.
+    const named = by('named');
+const start = named[0]?.title[0]?.[0];
+    const sure = start !== undefined && (start === 0 || !/[\p{L}\p{N}]/u.test(named[0]!.object.title[start - 1]!));
+    const called = alveoles.some((s) => matches(s.name, query) === 1);
+    groups.push(...(called ? [cells] : []), ...(sure ? [group('named'), act] : [act, group('named')]), ...(called ? [] : [cells]), group('written'), group('linked'));
+  }
+
+  // The first line is the one Enter opens, as the list changes; what is read from the database comes a moment after the window.
+  const read = objects.size > 0;
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    onFirst(list.current?.querySelector('[cmdk-item]')?.getAttribute('data-value') ?? '');
+    list.current?.scrollTo({ top: 0 });
+  }, [query, chosen, only, read, onFirst]);
+
+  return (
+    <>
+      <div className="flex items-center gap-2.5 border-b border-line px-4">
+        <Search size={17} className="shrink-0 text-amber" />
+        <Command.Input
+          autoFocus
+          value={typed}
+          onValueChange={(v) => {
+            setTyped(v);
+            setWhole(new Set());
+          }}
+          placeholder="Chercher un nom, un mot écrit quelque part, une action…"
+          className="h-14 min-w-0 flex-1 bg-transparent text-[16px] placeholder:text-ink-faint focus:outline-none"
+        />
+        <span className="max-sm:hidden">
+          <Kbd>Échap</Kbd>
+        </span>
+      </div>
+      {asked && (kinds.length > 1 || (here.path.length > 0 && (hits.length > 0 || only))) && (
+        <div role="group" aria-label="Filtrer les résultats" className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2 [scrollbar-width:none]">
+          {here.path.length > 0 && (
+            <Chip on={only} onClick={() => setOnly((o) => !o)}>
+              Dans {here.name}
+            </Chip>
+          )}
+          {kinds.length > 1 &&
+            kinds.map((k) => (
+              <Chip key={k.key} on={chosen === k.key} onClick={() => setTypeKey(chosen === k.key ? null : k.key)}>
+                {k.name} <span className="tabular-nums opacity-65">{k.n}</span>
+              </Chip>
+            ))}
+        </div>
+      )}
+      <Command.List ref={list} className="palette-list overflow-y-auto overscroll-contain p-2">
+        {asked && hits.length + doing.length + looks.length + alveoles.length === 0 && (
+          <p role="status" className="px-3 py-6 text-center text-ink-faint">
+            Rien trouvé{only ? ` dans ${here.name}` : ''}.
+          </p>
+        )}
+        {groups}
+      </Command.List>
+    </>
+  );
+}
+
+function Marked({ text, marks }: { text: string; marks: readonly Mark[] }) {
+  if (marks.length === 0) return text;
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const [start, end] of marks) {
+    out.push(text.slice(at, start), <mark key={start}>{text.slice(start, end)}</mark>);
+    at = end;
+  }
+  return [...out, text.slice(at)];
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick(): void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      // The field keeps the hand: one goes on typing, and a phone its keyboard.
+      onPointerDown={(e) => e.preventDefault()}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={`h-8 shrink-0 rounded-full px-3 text-[13px] whitespace-nowrap transition-colors ${on ? 'ui-active' : 'text-ink-muted ring-1 ring-line ring-inset hover:bg-ink/[0.06] hover:text-ink'}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Item({ value, onSelect, children }: { value: string; onSelect: () => void; children: ReactNode }) {
   return (
     <Command.Item value={value} onSelect={onSelect} className="flex cursor-default items-center gap-2.5 rounded-xl px-3 py-2.5">
       {children}
     </Command.Item>
   );
+}
+
+/** A phone's keyboard covers the page without saying so to the styles: the list ends above it. */
+function useKeyboardHeight() {
+  useLayoutEffect(() => {
+    const seen = window.visualViewport;
+    if (!seen) return;
+    const root = document.documentElement;
+    const read = () => root.style.setProperty('--seen-height', `${seen.height}px`);
+    read();
+    seen.addEventListener('resize', read);
+    return () => {
+      seen.removeEventListener('resize', read);
+      root.style.removeProperty('--seen-height');
+    };
+  }, []);
 }

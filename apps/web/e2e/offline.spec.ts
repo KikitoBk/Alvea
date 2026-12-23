@@ -26,7 +26,7 @@ test('once visited, the app opens and works without network', async ({ page, con
   // So is the page editor.
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('Spécification');
-  await page.getByRole('option', { name: /Spécification v2/ }).click();
+  await page.getByRole('option', { name: /^Spécification v2/ }).click();
   await expect(page.getByTestId('page-editor')).toBeVisible();
 
   await context.setOffline(false);
