@@ -12,6 +12,7 @@ import { currentUserId } from '../data/user';
 import { GitHubSection } from './GitHub';
 import { GitHubProjects } from './GitHubProjects';
 import { useUi, type PlaceKind } from '../state/ui';
+import { useDraft } from './useDraft';
 
 /** Where a pending invitation waits while the person signs in. */
 const PENDING_KEY = 'alvea.invite';
@@ -424,19 +425,18 @@ function DeleteSpace({ space, alone, onDone }: { space: Space; alone: boolean; o
 /** The title, editable in place. */
 function NameField({ space }: { space: Space }) {
   const db = useDb();
-  const [value, setValue] = useState(space.name);
-  useEffect(() => setValue(space.name), [space.name]);
-  const save = () => {
-    if (value.trim() && value.trim() !== space.name) void renameSpace(db, space.id, value);
-    else setValue(space.name);
-  };
+  const { draft, change, leave, cancel } = useDraft(space.name, (name) => (name.trim() && name.trim() !== space.name ? void renameSpace(db, space.id, name) : false));
   return (
     <input
       aria-label="Nom de l’alvéole"
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={save}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      value={draft}
+      onChange={(e) => change(e.target.value)}
+      onBlur={leave}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        // The dialog closes with it.
+        if (e.key === 'Escape') cancel();
+      }}
       className="font-display -mx-2 w-full min-w-0 rounded-lg bg-transparent px-2 text-[26px] font-bold outline-none hover:bg-ink/[0.05] focus:bg-ink/[0.07]"
     />
   );
@@ -472,7 +472,11 @@ function Invite({ space, canManage }: { space: Space; canManage: boolean }) {
   const link = code ? inviteLink(window.location.href, code) : null;
   const copy = async () => {
     if (!link) return;
-    await navigator.clipboard.writeText(link);
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      return; // Refused by the browser: the link is still there to select.
+    }
     setCopied(true);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(false), 1800);

@@ -39,6 +39,7 @@ import { MAKE } from '../../components/CreateMenu';
 import { FileThumb, pickFiles, useAddFiles } from '../../components/Files';
 import { Badge, TypeIcon, typeColor } from '../../components/ui';
 import { useAllRelations, useDb, useRelationTypes, useViewLayouts, type TypeIndex } from '../../data/hooks';
+import { useHere } from '../../data/places';
 import { createRelation, deleteRelation, setViewLayouts } from '../../data/repo';
 import { useUi } from '../../state/ui';
 import { useViewObjects } from '../viewModel';
@@ -81,6 +82,7 @@ export function CanvasView(props: CanvasViewProps) {
 
 function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceId }: CanvasViewProps) {
   const addFiles = useAddFiles();
+  const { inside } = useHere();
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
   const layouts = useViewLayouts<CanvasLayout>(view.id);
@@ -250,7 +252,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   const addFilesAt = async (files: File[], clientX: number, clientY: number) => {
     if (!spaceId || files.length === 0) return;
     const at = screenToFlowPosition({ x: clientX, y: clientY });
-    const ids = await addFiles(files, { spaceId });
+    const ids = await addFiles(files, { spaceId, attachTo: view.query.within ?? inside?.id });
     await place(ids.map((id, i) => ({ id, x: at.x - CARD_WIDTH / 2 + (i % 4) * (CARD_WIDTH + 24), y: at.y - 60 + Math.floor(i / 4) * 240 })));
   };
   const nudge = useRef(0);

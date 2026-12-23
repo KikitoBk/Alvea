@@ -506,7 +506,11 @@ export async function unwrapPlace(db: PowerSyncDatabase, id: Id, written: boolea
       await tx.execute('DELETE FROM relations WHERE id = ?', [r.id]);
       await logActivity(tx, r.from_id, 'unrelate', { 'relation.relation.belongs_to': [id, null] }, at);
     }
-    if (written) await tx.execute("UPDATE objects SET type_id = 'type.document', updated_at = ? WHERE id = ?", [at, id]);
+    if (written) {
+      const { type_id: before } = await tx.get<{ type_id: string }>('SELECT type_id FROM objects WHERE id = ?', [id]);
+      await tx.execute("UPDATE objects SET type_id = 'type.document', updated_at = ? WHERE id = ?", [at, id]);
+      await logActivity(tx, id, 'update', { type: [before, 'type.document'] }, at);
+    }
     else {
       await tx.execute('UPDATE objects SET deleted_at = ?, updated_at = ? WHERE id = ?', [at, at, id]);
       await logActivity(tx, id, 'delete', { deletedAt: [null, at] }, at);

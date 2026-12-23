@@ -25,6 +25,7 @@ import { useDb, useObjects, useSpaces, useViews, type TypeIndex } from '../data/
 import { createType, createView, deleteType, editTypeProperties, previewKind, setPropertyKind, updateType, type TypeLook } from '../data/repo';
 import { useUi } from '../state/ui';
 import { Badge, Hexagon, ICON_CHOICES, TONE_LABELS, ToneDot, typeColor, TypeIcon } from './ui';
+import { useDraft } from './useDraft';
 
 /**
  * The types and properties of an alvéole (decision 0026): those one makes, and
@@ -367,26 +368,22 @@ function Identity({ type }: { type: ObjectType }) {
   );
 }
 
-/** Saved when one leaves it; never left empty. */
-function Draft({ value, onCommit, label, className, placeholder }: { value: string; onCommit(value: string): void; label: string; className: string; placeholder?: string }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+/** Saved when one leaves it; never left empty, unless that says something. */
+function Draft({ value, onCommit, label, className, placeholder, canBeEmpty = false }: { value: string; onCommit(value: string): void; label: string; className: string; placeholder?: string; canBeEmpty?: boolean }) {
+  const { draft, change, leave, cancel } = useDraft(value, (text) => ((canBeEmpty || text.trim()) && text.trim() !== value ? onCommit(text.trim()) : false));
   return (
     <input
       aria-label={label}
       className={className}
       placeholder={placeholder}
       value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        if (draft.trim() && draft.trim() !== value) onCommit(draft.trim());
-        else setDraft(value);
-      }}
+      onChange={(e) => change(e.target.value)}
+      onBlur={leave}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
         if (e.key === 'Escape') {
           e.preventDefault();
-          setDraft(value);
+          cancel();
         }
       }}
     />
@@ -459,14 +456,7 @@ function PropertyRow({
           {def.kind === 'number' && (
             <label>
               <span className={LABEL}>Unité, écrite après le nombre</span>
-              <input
-                aria-label="Unité"
-                className={`${FIELD} max-w-40`}
-                placeholder="€, PV, km…"
-                defaultValue={def.suffix ?? ''}
-                onBlur={(e) => e.target.value.trim() !== (def.suffix ?? '') && onEdit({ suffix: e.target.value.trim() || undefined })}
-                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              />
+              <Draft label="Unité" className={`${FIELD} max-w-40`} placeholder="€, PV, km…" value={def.suffix ?? ''} canBeEmpty onCommit={(suffix) => onEdit({ suffix: suffix || undefined })} />
             </label>
           )}
           {def.kind === 'rating' && (
@@ -507,7 +497,6 @@ function Small({ label, disabled, onClick, children }: { label: string; disabled
 const TONES = Object.keys(TONE_LABELS) as OptionTone[];
 
 function Choices({ options, free, onChange }: { options: SelectOption[]; free: boolean; onChange(options: SelectOption[]): void }) {
-  const [text, setText] = useState('');
   const [picking, setPicking] = useState<string | null>(null);
   // Several added quickly build on each other, not on the row not yet read back.
   const latest = useRef(options);
@@ -519,11 +508,11 @@ function Choices({ options, free, onChange }: { options: SelectOption[]; free: b
     onChange(next);
   };
   const patch = (value: string, p: Partial<SelectOption>) => save(latest.current.map((o) => (o.value === value ? { ...o, ...p } : o)));
-  const add = () => {
-    if (!text.trim()) return;
-    save(withOption(latest.current, text).options);
-    setText('');
-  };
+  // Added, the field is empty again, ready for the next one.
+  const added = useDraft('', (text) => {
+    if (text.trim()) save(withOption(latest.current, text).options);
+    return false;
+  });
   return (
     <div role="group" aria-label="Choix">
       <span className={LABEL}>Choix</span>
@@ -567,14 +556,15 @@ function Choices({ options, free, onChange }: { options: SelectOption[]; free: b
           aria-label="Nouveau choix"
           className={`${FIELD} !h-9`}
           placeholder="Ajouter un choix"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+          value={added.draft}
+          onChange={(e) => added.change(e.target.value)}
           onKeyDown={(e) => {
+            if (e.key === 'Escape') added.cancel();
             if (e.key !== 'Enter') return;
             e.preventDefault();
-            add();
+            added.leave();
           }}
-          onBlur={add}
+          onBlur={added.leave}
         />
       </div>
     </div>

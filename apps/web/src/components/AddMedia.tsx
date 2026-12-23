@@ -1,4 +1,4 @@
-import { MEDIA_KINDS, findUrl, linkRef, mediaProperties, siteOf, youtubeId, type CatalogItem, type Id, type MediaKind, type PropertyValues } from '@alvea/model';
+import { MEDIA_KINDS, findUrl, linkRef, mediaProperties, siteOf, titleFromUrl, youtubeId, type CatalogItem, type Id, type MediaKind, type PropertyValues } from '@alvea/model';
 import { Check, ExternalLink, LoaderCircle, Plus, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { searchCatalog, sourceOf, videoFacts } from '../data/catalog';
@@ -252,16 +252,9 @@ function Result({ item, done, onAdd, onOpen }: { item: CatalogItem; done: { id: 
   );
 }
 
-/** "exemple.fr/ma-page-utile" → "Ma page utile": a title to start from. */
-function titleFrom(url: string): string {
-  const { pathname } = new URL(url);
-  const last = decodeURIComponent(pathname.split('/').filter(Boolean).at(-1) ?? '').replace(/\.\w+$/, '').replace(/[-_+]+/g, ' ').trim();
-  return last && /[a-z]{3}/i.test(last) && last.length < 80 ? last.charAt(0).toLocaleUpperCase('fr') + last.slice(1) : siteOf(url);
-}
-
 function Address({ url, title: given, done, onAdd }: { url: string; title?: string; done: { id: Id } | undefined; onAdd(typeId: NewEntry['typeId'], title: string, properties: PropertyValues): Promise<void> }) {
   const video = youtubeId(url) !== null;
-  const [title, setTitle] = useState(given?.trim() || (video ? '' : titleFrom(url)));
+  const [title, setTitle] = useState(given?.trim() || (video ? '' : titleFromUrl(url)));
   const [facts, setFacts] = useState<{ creator?: string; cover?: string } | null>(video ? null : {});
   const [important, setImportant] = useState(false);
   const touched = useRef(false);

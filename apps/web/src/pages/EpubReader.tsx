@@ -81,6 +81,8 @@ export default function EpubReader({ id }: { id: string }) {
 
   const turn = (by: 1 | -1) => void (by === 1 ? rendition.current?.next() : rendition.current?.prev());
   function onKey(e: KeyboardEvent) {
+    // There, the arrows choose a chapter.
+    if (e.target instanceof HTMLSelectElement && e.key !== 'Escape') return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') turn(1);
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') turn(-1);
     else if (e.key === 'Escape') close();

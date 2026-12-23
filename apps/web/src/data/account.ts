@@ -304,7 +304,8 @@ export async function adoptDevice(db: PowerSyncDatabase, userId: string, keep: b
   forgetActs();
   // Clearing also drops the upload queue of the signed-out period: rows are
   // written again below, as the account, in one transaction.
-  await db.disconnectAndClear();
+  // What never leaves the device stays, if its alvéoles do: changes that wait for GitHub, notices already read.
+  await db.disconnectAndClear({ clearLocal: !keep });
   if (!keep) await clearBlobs();
   setCurrentUserId(userId);
   if (rows) await writeAll(db, adoptRows(rows, LOCAL_USER_ID, userId));

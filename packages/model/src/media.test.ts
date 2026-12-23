@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aniListOffers, findUrl, formatMinutes, fromAniList, fromCheapShark, fromIgdb, fromOpenLibrary, fromTmdb, fromTvMaze, fromWikidata, knownPages, linkRef, mediaProperties, watchOffers, youtubeId } from './index';
+import { aniListOffers, findUrl, formatMinutes, fromAniList, fromCheapShark, fromIgdb, fromOpenLibrary, fromTmdb, fromTvMaze, fromWikidata, knownPages, linkRef, mediaProperties, titleFromUrl, watchOffers, youtubeId } from './index';
 
 describe('catalogues', () => {
   it('reads each into the same shape', () => {
@@ -60,6 +60,14 @@ describe('addresses', () => {
     expect(findUrl('exemple.fr/page')).toBe('https://exemple.fr/page');
     expect(findUrl('pas une adresse')).toBeNull();
     expect(findUrl('javascript:alert(1)')).toBeNull();
+  });
+
+  it('starts a title from an address, whatever is in it', () => {
+    expect(titleFromUrl('https://www.exemple.fr/blog/ma-page-utile.html')).toBe('Ma page utile');
+    expect(titleFromUrl('https://exemple.fr/caf%C3%A9-du-coin')).toBe('Café du coin');
+    expect(titleFromUrl('https://exemple.fr/caf%E9-du-coin')).toBe('exemple.fr');
+    expect(titleFromUrl('https://www.exemple.fr/100%25')).toBe('exemple.fr');
+    expect(titleFromUrl('https://exemple.fr/')).toBe('exemple.fr');
     expect(linkRef('https://www.exemple.fr/a/?utm_source=x&id=2#h')).toBe('url:exemple.fr/a?id=2');
   });
   it('writes playing time the way people say it', () => {

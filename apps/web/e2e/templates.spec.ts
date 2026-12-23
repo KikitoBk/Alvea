@@ -103,6 +103,8 @@ test('any document becomes a template, and one already written can follow it', a
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   const write = async (title: string, lines: string[]) => {
     await palette(page, 'nouveau document', 'Nouveau document');
+    // The page before stays until the new one is made: what is typed too soon is its title.
+    await expect(page.getByLabel('Titre de la page')).toHaveValue('');
     await page.getByLabel('Titre de la page').fill(title);
     await editor(page).locator('[contenteditable="true"]').click();
     for (const line of lines) {
@@ -121,6 +123,7 @@ test('any document becomes a template, and one already written can follow it', a
   await expect(heading(page, 'Suite')).toBeVisible();
   await expect(heading(page, 'Résumé')).toHaveCount(1);
   await expect(editor(page)).toContainText('On garde le phare');
+  await expect(page.getByLabel('Titre de la page')).toHaveValue('Réunion');
   // A template cannot follow what follows it.
   await bar(page).getByRole('button', { name: 'Ouvrir le modèle' }).click();
   await expect(bar(page)).toContainText('1 document le suit');

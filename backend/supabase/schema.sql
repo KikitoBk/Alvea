@@ -156,6 +156,20 @@ as $$
       or exists (select 1 from spaces where id = space and created_by = auth.uid());
 $$;
 
+-- Any member may rename an alvéole, not become the one who made it: that is who
+-- may delete it and choose its members.
+create or replace function public.keep_creator()
+returns trigger
+language plpgsql set search_path = public
+as $$
+begin
+  new.created_by := old.created_by;
+  return new;
+end $$;
+drop trigger if exists spaces_keep_creator on public.spaces;
+create trigger spaces_keep_creator before update on public.spaces
+  for each row execute function public.keep_creator();
+
 create or replace function public.shares_space(other uuid)
 returns boolean
 language sql stable security definer set search_path = public
@@ -249,8 +263,15 @@ drop policy if exists "types read" on public.object_types;
 drop policy if exists "types write" on public.object_types;
 create policy "types read" on public.object_types for select to authenticated
   using (space_id is null or is_member(space_id));
-create policy "types write" on public.object_types for all to authenticated
+-- Built-in types are the same for everyone: each version of the app writes its own, nobody deletes them.
+drop policy if exists "types edit" on public.object_types;
+drop policy if exists "types delete" on public.object_types;
+create policy "types write" on public.object_types for insert to authenticated
+  with check (space_id is null or is_member(space_id));
+create policy "types edit" on public.object_types for update to authenticated
   using (space_id is null or is_member(space_id)) with check (space_id is null or is_member(space_id));
+create policy "types delete" on public.object_types for delete to authenticated
+  using (is_member(space_id));
 
 drop policy if exists "objects access" on public.objects;
 create policy "objects access" on public.objects for all to authenticated
@@ -259,7 +280,9 @@ create policy "objects access" on public.objects for all to authenticated
 drop policy if exists "relation types read" on public.relation_types;
 drop policy if exists "relation types write" on public.relation_types;
 create policy "relation types read" on public.relation_types for select to authenticated using (true);
-create policy "relation types write" on public.relation_types for all to authenticated using (true) with check (true);
+drop policy if exists "relation types edit" on public.relation_types;
+create policy "relation types write" on public.relation_types for insert to authenticated with check (true);
+create policy "relation types edit" on public.relation_types for update to authenticated using (true) with check (true);
 
 drop policy if exists "relations access" on public.relations;
 create policy "relations access" on public.relations for all to authenticated

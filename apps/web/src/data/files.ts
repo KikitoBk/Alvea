@@ -181,7 +181,9 @@ export async function forgetFiles(db: PowerSyncDatabase, objects: readonly AlvOb
 }
 
 /** Objects went to another alvéole: their bytes are sent there, then leave the online place of the one before. */
-export function filesMoved(db: PowerSyncDatabase, objects: readonly AlvObject[]): void {
+export async function filesMoved(db: PowerSyncDatabase, objects: readonly AlvObject[]): Promise<void> {
+  // Online where they were is not online where they are: this device does not let go of them until they are sent there.
+  for (const o of objects) for (const key of blobsOf(o)) await markOffline(key, o.spaceId);
   if (useAccount.getState().mode !== 'local') setForgotten([...forgotten(), ...objects.flatMap((o) => blobsOf(o).map((key) => ({ spaceId: o.spaceId, key })))]);
   void sendFiles(db);
 }

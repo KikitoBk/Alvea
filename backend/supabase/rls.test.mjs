@@ -111,6 +111,14 @@ await expectOk('B adds properties to a built-in type there', B, `insert into obj
 await expectDenied('C sees none of them', C, `select * from object_types where space_id is not null`, (r) => r.rows.length === 0);
 await expectDenied('C cannot make a type there', C, `insert into object_types (id, key, space_id) values ('t2', 'own.t2', 's1')`);
 await expectDenied('C cannot delete it', C, `delete from object_types where id = 't1' returning id`, (r) => r.rows.length === 0);
+await expectDenied('nobody deletes a built-in type, which is everyone’s', B, `delete from object_types where id = 'type.task' returning id`, (r) => r.rows.length === 0);
+await expectOk('A edits built-in relations', A, `insert into relation_types (id, key, label) values ('relation.belongs_to', 'belongs_to', 'appartient à') on conflict (id) do update set label = excluded.label`);
+await expectDenied('nor a built-in relation', B, `delete from relation_types where id = 'relation.belongs_to' returning id`, (r) => r.rows.length === 0);
+await expectOk('B, a member, renames the alvéole', B, `update spaces set name = 'Projet 2' where id = 's1' returning id`, (r) => r.rows.length === 1);
+await as(B, `update spaces set created_by = '${B}' where id = 's1'`).catch(() => undefined);
+await expectOk('but does not become who made it', A, `select created_by from spaces where id = 's1'`, (r) => r.rows[0]?.created_by === A);
+await expectDenied('so cannot delete it', B, `delete from spaces where id = 's1' returning id`, (r) => r.rows.length === 0);
+await expectDenied('nor put A out', B, `delete from space_members where space_id = 's1' and user_id = '${A}' returning id`, (r) => r.rows.length === 0);
 const file = `s1/${'a'.repeat(64)}`;
 await expectOk('A adds a file to the alvéole', A, `insert into storage.objects (bucket_id, name) values ('files', '${file}')`);
 await expectOk('B, a member, reads it', B, `select * from storage.objects`, (r) => r.rows.length === 1);

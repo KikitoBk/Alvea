@@ -203,7 +203,7 @@ export function useNoticeKeeper(db: PowerSyncDatabase, objects: readonly AlvObje
 /** Opens what a notification was about: from the address of a new window, or word from the service worker. */
 export function useOpenFromNotice() {
   useEffect(() => {
-    const open = (id: string) => useUi.setState({ selectedId: id, pageId: null });
+    const open = (id: string) => useUi.getState().showAlone(id);
     const url = new URL(window.location.href);
     const id = url.searchParams.get('objet');
     if (id) {

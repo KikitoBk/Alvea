@@ -69,8 +69,11 @@ async function putObject(db: PowerSyncDatabase, here: Here, object: AlvObject, t
     await setParent(db, object.id, from, to.parentId);
     if (object.spaceId === space.id) say(`${quoted(object.title)} est dans ${there}.`, 'undo');
     // It could not leave: it is where it was.
-    else if (!(await moveTo(db, object.id, space))) await setParent(db, object.id, to.parentId, from);
-    else if (here.inside?.id === object.id) useUi.getState().enter({ id: object.id, spaceId: space.id });
+    else if (!(await moveTo(db, object.id, space))) {
+      await setParent(db, object.id, to.parentId, from);
+      return false;
+    } else if (here.inside?.id === object.id) useUi.getState().enter({ id: object.id, spaceId: space.id });
+    return true;
   });
 }
 

@@ -146,7 +146,8 @@ function Inside({ here, space, types, objects, onCreate }: { here: Here; space: 
   // Films, games, books: their covers. The rest: a few lines.
   const media = content.others.filter((o) => MEDIA.has(o.typeId));
   const rest = content.others.filter((o) => !MEDIA.has(o.typeId) && !isTree(o));
-  const gallery: ViewDef | null = list || media.length > 0 ? { id: `in:${inside?.id ?? space.id}`, spaceId: space.id, name: '', renderer: 'gallery', query: { within: inside?.id, typeKeys: ['media_item', 'video', 'link'] }, config: { groupBy: 'status' }, position: 0 } : null;
+  // Given what to show, however deep it is held. In a project or a list, no other list is offered: that is for the whole alvéole.
+  const gallery: ViewDef | null = list || media.length > 0 ? { id: `in:${inside?.id ?? space.id}`, spaceId: inside ? null : space.id, name: '', renderer: 'gallery', query: { typeKeys: ['media_item', 'video', 'link'] }, config: { groupBy: 'status' }, position: 0 } : null;
   const lines: ViewDef = { id: `also:${inside?.id ?? space.id}`, spaceId: space.id, name: '', renderer: 'list', query: { sort: [{ field: 'updatedAt', direction: 'desc' }] }, config: { columns: ['status', 'due'] }, position: 0 };
   const view = { types, spaces: spaceMap, showSpace: false, spaceId: space.id };
 

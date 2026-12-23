@@ -1,6 +1,7 @@
 import { ancestorsOf, isPage, pageTree, parentsOf, type AlvObject, type Id, type PageNode } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
+import { asOne } from './acts';
 import { useAllRelations, useObjectIndex, type TypeIndex } from './hooks';
 import { moveTo } from './move';
 import { createObject, createRelation, setParent } from './repo';
@@ -45,6 +46,14 @@ export async function newPage(db: PowerSyncDatabase, types: TypeIndex, { spaceId
 
 /** Puts a page in another, or at the top of an alvéole. It changes alvéole if it has to, with all it holds. */
 export async function putPage(db: PowerSyncDatabase, { index, parents }: Pages, id: Id, to: { parentId: Id | null; space: { id: Id; name: string } }): Promise<void> {
-  if (index.get(id)?.spaceId !== to.space.id) await moveTo(db, id, to.space);
-  await setParent(db, id, parents.get(id) ?? null, to.parentId);
+  const page = index.get(id);
+  const from = parents.get(id) ?? null;
+  if (page?.spaceId === to.space.id) return setParent(db, id, from, to.parentId);
+  const quoted = (name: string | undefined) => `«\u00a0${name?.trim() || 'Sans titre'}\u00a0»`;
+  await asOne(`déplacement de ${quoted(page?.title)} vers ${quoted(to.parentId ? index.get(to.parentId)?.title : to.space.name)}`, async () => {
+    // It could not leave: it stays where it is, not in a page of an alvéole it is not in.
+    if (!(await moveTo(db, id, to.space))) return false;
+    await setParent(db, id, from, to.parentId);
+    return true;
+  });
 }

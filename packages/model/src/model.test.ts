@@ -79,6 +79,13 @@ describe('runQuery', () => {
     expect(result.map((o) => o.id)).toEqual(['a', 'b']);
   });
 
+  it('takes what was never ticked for not ticked', () => {
+    const ticks = [task('yes', 'Oui', { urgent: true }), task('no', 'Non', { urgent: false }), task('never', 'Jamais')];
+    const ids = (value: boolean) => runQuery(ticks, { filters: [{ field: 'urgent', op: 'eq', value }] }, types).map((o) => o.id);
+    expect(ids(true)).toEqual(['yes']);
+    expect(ids(false).sort()).toEqual(['never', 'no']);
+  });
+
   it('applies filters and sorts, empty values last', () => {
     const byStatus = runQuery(objects, { typeKeys: ['task'], filters: [{ field: 'status', op: 'eq', value: 'in_progress' }] }, types);
     expect(byStatus.map((o) => o.id)).toEqual(['b']);

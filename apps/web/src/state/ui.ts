@@ -59,6 +59,8 @@ interface UiState {
   /** Back to the page one came from, or to the view: also what the phone's own back does. */
   leavePage(): void;
   setMovingPage(id: Id | null): void;
+  /** An object in its panel, out of the page one is on: Back returns to that page. */
+  showAlone(id: Id): void;
   select(objectId: Id | null): void;
   setPaletteOpen(open: boolean): void;
   setSpaceDialog(dialog: SpaceDialog | null): void;
@@ -262,6 +264,7 @@ export const useUi = create<UiState>((set, get) => ({
     if (navOf(window.history.state).pageId !== null && window.history.length > 1) window.history.back();
     else set({ pageId: null });
   },
+  showAlone: (selectedId) => travel({ pageId: null }, { selectedId }),
   setMovingPlace: (movingPlace) => set({ movingPlace }),
   setMovingPage: (movingPageId) => set({ movingPageId }),
   select: (selectedId) => set({ selectedId }),

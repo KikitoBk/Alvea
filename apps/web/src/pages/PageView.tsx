@@ -7,6 +7,7 @@ import { InheritedMarks, TemplateBar } from '../components/Templates';
 import { Crumbs, PageLink, PagesButton, SubPages } from '../components/PageTree';
 import { SpaceChip } from '../components/SpaceChip';
 import { TypeIcon } from '../components/ui';
+import { useDraft } from '../components/useDraft';
 import { useDb, useObject, useObjectIndex, useRelationsOf, useSpaces, useViews, type TypeIndex } from '../data/hooks';
 import { createObject, patchObject, restoreObjects, savePage } from '../data/repo';
 import { childPages, newPage, usePages } from '../data/pages';
@@ -299,20 +300,16 @@ function TitleField({ value, isNew, onSave }: { value: string; isNew: boolean; o
   useEffect(() => {
     if (first.current) ref.current?.focus();
   }, []);
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const save = () => {
-    if (text.trim() !== value) onSave(text.trim());
-  };
+  const title = useDraft(value, (t) => (t.trim() !== value ? onSave(t.trim()) : false));
   return (
     <textarea
       ref={ref}
       aria-label="Titre de la page"
       rows={1}
-      value={text}
+      value={title.draft}
       placeholder="Sans titre"
-      onChange={(e) => setText(e.target.value.replace(/\n/g, ''))}
-      onBlur={save}
+      onChange={(e) => title.change(e.target.value.replace(/\n/g, ''))}
+      onBlur={title.leave}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();

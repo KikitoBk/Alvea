@@ -19,7 +19,7 @@ export async function moveTo(db: PowerSyncDatabase, id: Id, to: { id: Id; name: 
     await checkRepositories(db, going, objects, to);
     const here = await bringHere(going);
     await moveObjects(db, going.map((o) => o.id), to.id);
-    filesMoved(db, here);
+    await filesMoved(db, here);
     const more = going.length - 1;
     const title = first.title.trim() ? `«\u00a0${first.title.trim()}\u00a0»` : 'L’élément';
     const github = going.some((o) => idThere(o.id, to.id) !== o.id);

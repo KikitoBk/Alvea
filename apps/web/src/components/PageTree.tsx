@@ -125,7 +125,7 @@ export function PageTree({ spaceId, types, current = null, wanted, root = null, 
                   ))}
                 </ul>
               )}
-              <TopZone id={top(space.id)} active={dragged !== null && (pages.parents.get(dragged) ?? null) !== root}>
+              <TopZone id={top(space.id)} active={dragged !== null && ((pages.parents.get(dragged) ?? null) !== root || held?.spaceId !== space.id)}>
                 <button type="button" onClick={() => void add(space.id, null)} className="mt-0.5 flex h-9 w-full items-center gap-2 rounded-xl px-2.5 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted">
                   <Plus size={15} /> Nouvelle page
                 </button>

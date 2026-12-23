@@ -18,6 +18,7 @@ import { useDb, useProfileNames } from '../data/hooks';
 import { setMyName } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { GitHubSignInButton } from './GitHubProjects';
+import { useDraft } from './useDraft';
 
 /** What keeps this device from sending, then from receiving: two servers, two causes. Without network, nothing is wrong. */
 function useProblems(): SyncProblem[] {
@@ -329,21 +330,19 @@ function AccountSummary({ onWorking }: { onWorking(label: string): void }) {
 function MyName() {
   const db = useDb();
   const saved = useProfileNames().get(currentUserId()) ?? '';
-  const [value, setValue] = useState(saved);
-  useEffect(() => setValue(saved), [saved]);
-  const save = () => {
-    if (value.trim() && value.trim() !== saved) void setMyName(db, value);
-    else setValue(saved);
-  };
+  const { draft, change, leave, cancel } = useDraft(saved, (name) => (name.trim() && name.trim() !== saved ? void setMyName(db, name) : false));
   return (
     <label className="flex flex-col gap-1.5">
       <span className="text-[13px] text-ink-muted">Ton nom, tel que les membres de tes alvéoles le voient</span>
       <input
-        value={value}
+        value={draft}
         placeholder="Ton nom"
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        onChange={(e) => change(e.target.value)}
+        onBlur={leave}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') cancel();
+        }}
         className="h-11 w-full rounded-xl bg-field px-3.5 ring-1 ring-line outline-none ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber"
       />
     </label>

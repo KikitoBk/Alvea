@@ -46,6 +46,8 @@ export function matchesFilter(object: AlvObject, filter: Filter): boolean {
     case 'isNotEmpty':
       return !isEmptyValue(value);
     case 'eq':
+      // Never ticked is not ticked.
+      if (typeof filter.value === 'boolean') return (value === true) === filter.value;
       return Array.isArray(value) ? value.includes(String(filter.value)) : value === filter.value;
     case 'neq':
       return Array.isArray(value) ? !value.includes(String(filter.value)) : value !== filter.value;

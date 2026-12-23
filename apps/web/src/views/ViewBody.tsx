@@ -33,7 +33,7 @@ export function ViewBody({
     case 'kanban':
       return <KanbanView key={view.id} {...props} onCreate={(p) => void onCreate(p)} />;
     case 'canvas':
-      return <CanvasView key={view.id} {...props} spaceId={spaceId} onCreate={(p, typeKey) => onCreate(p, typeKey ?? 'task')} />;
+      return <CanvasView key={view.id} {...props} spaceId={spaceId} onCreate={(p, typeKey) => onCreate(p, typeKey ?? 'task', view.query.within)} />;
     case 'graph':
       return <GraphView key={view.id} {...props} />;
     case 'list':

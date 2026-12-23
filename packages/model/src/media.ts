@@ -294,6 +294,19 @@ export function findUrl(input: string): string | null {
 
 export const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 
+/** "exemple.fr/ma-page-utile" → "Ma page utile": a title to start from. */
+export function titleFromUrl(url: string): string {
+  let last = new URL(url).pathname.split('/').filter(Boolean).at(-1) ?? '';
+  try {
+    last = decodeURIComponent(last);
+  } catch {
+    // Accents written before UTF-8 ("caf%E9"): the site's name says more than these.
+    return siteOf(url);
+  }
+  last = last.replace(/\.\w+$/, '').replace(/[-_+]+/g, ' ').trim();
+  return last && /[a-z]{3}/i.test(last) && last.length < 80 ? last.charAt(0).toLocaleUpperCase('fr') + last.slice(1) : siteOf(url);
+}
+
 /** One link, one object: the same address with or without its trackers. */
 export function linkRef(url: string): string {
   const id = youtubeId(url);

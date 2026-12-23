@@ -5,6 +5,7 @@ import { DiagramImage, diagramText, errorText, useDiagram } from '../components/
 import { Crumbs } from '../components/PageTree';
 import { SpaceChip } from '../components/SpaceChip';
 import { TypeIcon } from '../components/ui';
+import { useDraft } from '../components/useDraft';
 import { useDb } from '../data/hooks';
 import { patchObject, saveDiagram } from '../data/repo';
 import { exportDiagram, type Drawn } from '../diagrams/render';
@@ -151,15 +152,14 @@ export default function DiagramPage({ object, type }: { object: AlvObject; type:
 }
 
 function TitleField({ value, onSave }: { value: string; onSave(title: string): void }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const title = useDraft(value, (t) => (t.trim() !== value ? onSave(t.trim()) : false));
   return (
     <input
       aria-label="Titre de la page"
-      value={draft}
+      value={title.draft}
       placeholder="Sans titre"
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft.trim() !== value && onSave(draft.trim())}
+      onChange={(e) => title.change(e.target.value)}
+      onBlur={title.leave}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       className="font-display min-w-0 flex-1 basis-60 rounded-lg bg-transparent px-2 text-[26px] font-bold tracking-[-0.02em] outline-none placeholder:text-ink-faint hover:bg-ink/[0.05] focus:bg-ink/[0.07]"
     />

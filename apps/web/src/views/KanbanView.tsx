@@ -1,8 +1,9 @@
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
   KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
   useDraggable,
   useDroppable,
   useSensor,
@@ -57,7 +58,9 @@ export function KanbanView({
 
   const sensors = useSensors(
     // A small distance keeps plain clicks (open the card) from starting a drag.
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // A finger that waits takes the card; one that slides looks further.
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor),
   );
 
@@ -175,7 +178,7 @@ function Column({
 function DraggableCard(props: { object: AlvObject; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean; groupKey: string }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: props.object.id });
   return (
-    <div ref={setNodeRef} {...attributes} {...listeners} className={isDragging ? 'opacity-30' : ''}>
+    <div ref={setNodeRef} {...attributes} {...listeners} className={`touch-manipulation select-none [-webkit-touch-callout:none] ${isDragging ? 'opacity-30' : ''}`}>
       <Card {...props} />
     </div>
   );

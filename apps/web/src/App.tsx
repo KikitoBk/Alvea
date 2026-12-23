@@ -14,6 +14,7 @@ import { FileDrop, pickFiles, useAddFiles } from './components/Files';
 import { useGitHubReturn } from './components/GitHubProjects';
 import { ContextPanel } from './components/ContextPanel';
 import { CombDock } from './components/CombDock';
+import { Crash } from './components/Crash';
 import { LiquidLens } from './components/LiquidLens';
 import { Hexagon } from './components/ui';
 import { openDatabase } from './data/db';
@@ -283,6 +284,7 @@ function Workspace() {
       >
         {/* Going through, the place says its name itself. */}
         {(!comb || here.path.length === 0) && <h1 className="sr-only">{here.name}</h1>}
+        <Crash shows={`${placeKey({ spaceId: currentSpaceId, door, insideId: inside?.id ?? null })} ${pageId ?? (overview ? view?.id : '')}`}>
         <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture de la vue…</p>}>
           {pageId ? (
             <PageView key={pageId} id={pageId} types={types} />
@@ -294,6 +296,7 @@ function Workspace() {
             <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
           )}
         </Suspense>
+        </Crash>
       </main>
 
       <CombDock />

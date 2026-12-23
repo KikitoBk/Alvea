@@ -2,6 +2,7 @@ import { PAGE_RENDERERS, RENDERER_LABELS, pageViewOf, readPageView, type AlvObje
 import { ArrowUpRight, SlidersHorizontal, Trash } from 'lucide-react';
 import { Suspense, lazy, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useDraft } from '../components/useDraft';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from '../data/hooks';
 import { updateView } from '../data/repo';
 import { useUi } from '../state/ui';
@@ -95,7 +96,7 @@ export function EmbeddedView({ page, blockId, def: json, viewId, onDef, onRemove
             <ArrowUpRight size={14} className="shrink-0 text-ink-faint" />
           </button>
         ) : (
-          <NameField key={view.name} value={view.name} placeholder={RENDERER_LABELS[view.renderer]} onSave={(name) => def && save({ ...def, name })} />
+          <NameField value={view.name} placeholder={RENDERER_LABELS[view.renderer]} onSave={(name) => def && save({ ...def, name })} />
         )}
         <button type="button" data-view-settings-toggle aria-label="Régler cette vue" aria-expanded={settings} title="Régler : ce qu’elle montre, filtres, tri" onClick={() => setSettings(!settings)} className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors ${settings ? 'ui-active' : 'text-ink-faint hover:bg-ink/[0.07] hover:text-ink'}`}>
           <SlidersHorizontal size={15} />
@@ -130,12 +131,14 @@ function Frame({ children, hostRef }: { children: ReactNode; hostRef?: React.Ref
 }
 
 function NameField({ value, placeholder, onSave }: { value: string; placeholder: string; onSave(name: string): void }) {
+  const { draft, change, leave } = useDraft(value, (name) => (name.trim() !== value ? onSave(name.trim()) : false));
   return (
     <input
       aria-label="Nom de la vue dans la page"
-      defaultValue={value}
+      value={draft}
       placeholder={placeholder}
-      onBlur={(e) => e.target.value.trim() !== value && onSave(e.target.value.trim())}
+      onChange={(e) => change(e.target.value)}
+      onBlur={leave}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       className="min-w-0 flex-1 rounded-lg bg-transparent px-1.5 py-1 font-semibold outline-none placeholder:text-ink-muted hover:bg-ink/[0.05] focus:bg-ink/[0.07]"
     />

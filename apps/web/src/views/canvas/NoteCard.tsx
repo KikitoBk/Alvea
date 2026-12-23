@@ -149,6 +149,14 @@ function NoteEditor({ text, onDone }: { text: string; onDone(text: string): void
     }, 60);
     return () => clearTimeout(t);
   }, []);
+  // Taken off the page with the canvas (the browser's Back, another alvéole): no blur comes, the words are kept all the same.
+  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    clearTimeout(leaving.current);
+    return () => {
+      leaving.current = setTimeout(() => finishRef.current(latest.current));
+    };
+  }, []);
   return (
     <textarea
       ref={area}

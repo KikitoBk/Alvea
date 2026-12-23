@@ -2,6 +2,7 @@ import { findOption, formatPropertyValue, type CalendarItem, type PropertyValues
 import { Check, Plus, Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from './ui';
+import { useDraft } from './useDraft';
 import { WhenField } from './WhenField';
 
 /**
@@ -105,23 +106,19 @@ export function TextInput({
   type?: string;
   className?: string;
 }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = () => {
-    if (draft !== value) onCommit(draft);
-  };
+  const { draft, change, leave, cancel } = useDraft(value, onCommit);
   return (
     <input
       type={type}
       aria-label={label}
       value={draft}
       placeholder={placeholder}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
+      onChange={(e) => change(e.target.value)}
+      onBlur={leave}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
         if (e.key === 'Escape') {
-          setDraft(value);
+          cancel();
           e.currentTarget.blur();
         }
       }}
@@ -132,19 +129,18 @@ export function TextInput({
 
 /** Several lines: Enter goes to the next one, leaving the field saves. */
 function TextArea({ value, onCommit, label }: { value: string; onCommit: (value: string) => void; label: string }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  const { draft, change, leave, cancel } = useDraft(value, onCommit);
   return (
     <textarea
       rows={1}
       aria-label={label}
       value={draft}
       placeholder="—"
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== value && onCommit(draft)}
+      onChange={(e) => change(e.target.value)}
+      onBlur={leave}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
-        setDraft(value);
+        cancel();
         e.currentTarget.blur();
       }}
       className="field-sizing-content block max-h-60 w-full min-w-0 resize-none rounded-lg bg-transparent px-1.5 py-1 transition-colors placeholder:text-ink-faint hover:bg-ink/[0.06] focus:bg-ink/[0.08] focus:ring-1 focus:ring-amber/30 focus:outline-none"

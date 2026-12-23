@@ -169,7 +169,8 @@ export function useReleaseKeeper(db: PowerSyncDatabase, objects: readonly AlvObj
     let alive = true;
     const look = async () => {
       window.clearTimeout(timer);
-      let more = false;
+      // Another round is not over: this one, which knows what was just added, comes right after.
+      let more = running;
       if (navigator.onLine && !running) {
         running = true;
         try {

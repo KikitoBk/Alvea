@@ -161,7 +161,8 @@ describe('a page that follows a template', () => {
         page = next;
       }
     }
-  });
+    // Many rounds: two seconds, more on a busy machine.
+  }, 30_000);
 });
 
 describe('the shared state a page carries (decision 0033)', () => {

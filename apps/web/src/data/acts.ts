@@ -36,14 +36,14 @@ const AT_ONCE = 3000;
 let apart = false;
 
 function keep(act: Act) {
-  useActs.setState(({ done }) => {
+  useActs.setState(({ done, said }) => {
     const last = done.at(-1);
     const near = last && !apart && !last.why && act.at - last.at < AT_ONCE;
     const [a, b] = [last?.changes[0], act.changes[0]];
     // A view being set up writes at each touch.
     const setting = near && last.changes.length === 1 && act.changes.length === 1 && a!.table === 'views' && a!.id === b!.id && a!.before && b!.after;
     const one = setting ? [{ ...a!, after: b!.after }] : near ? together(last.changes, act.changes) : null;
-    return { done: one ? [...done.slice(0, -1), { ...last!, changes: one }] : [...done, act].slice(-MOST), undone: [], said: null };
+    return { done: one ? [...done.slice(0, -1), { ...last!, changes: one }] : [...done, act].slice(-MOST), undone: [], said: apart ? said : null };
   });
 }
 
@@ -99,18 +99,27 @@ export async function act<T>(db: PowerSyncDatabase, work: (tx: Transaction, name
   return result;
 }
 
-/** Several transactions made as one (a large restore). */
+/**
+ * Several transactions made as one (a large restore). What it says stays said
+ * once all is done. Returning false, it put everything back: there is nothing
+ * to take back.
+ */
 export async function asOne<T>(label: string, work: () => Promise<T>): Promise<T> {
-  const first = useActs.getState().done;
+  const before = useActs.getState();
   apart = true;
+  let nothing = false;
   try {
-    return await work();
+    const result = await work();
+    nothing = result === false;
+    return result;
   } finally {
     apart = false;
-    const { done } = useActs.getState();
-    const mine = done.filter((a) => !first.includes(a));
+    const { done, said } = useActs.getState();
+    const mine = done.filter((a) => !before.done.includes(a));
+    // Said before this began, it offered to take back something else.
+    if (mine.length > 0 && said === before.said) useActs.setState({ said: null });
+    if (nothing) useActs.setState({ done: done.filter((a) => !mine.includes(a)), undone: before.undone });
     // One that cannot be taken back stands for all: half of it would be left otherwise.
-    const final = mine.findLast((a) => a.why);
-    if (mine.length > 0) useActs.setState({ done: [...done.filter((a) => !mine.includes(a)), final ?? { label, changes: mine.flatMap((a) => a.changes), at: Date.now() }], undone: [] });
+    else if (mine.length > 0) useActs.setState({ done: [...done.filter((a) => !mine.includes(a)), mine.findLast((a) => a.why) ?? { label, changes: mine.flatMap((a) => a.changes), at: Date.now() }], undone: [] });
   }
 }

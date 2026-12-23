@@ -19,6 +19,7 @@ import {
 import { ArrowDownNarrowWide, ArrowUpNarrowWide, Copy, Plus, Trash, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TypeIcon } from '../components/ui';
+import { useDraft } from '../components/useDraft';
 import { useDb, useObjects, type TypeIndex } from '../data/hooks';
 import { RENDERER_ICONS } from './rendererIcons';
 import { createView, deleteView, updateView } from '../data/repo';
@@ -160,15 +161,7 @@ export function ViewSettings({
       className="glass-strong animate-pop fixed top-[84px] left-1/2 z-40 max-h-[calc(100vh-110px)] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-y-auto rounded-[22px] p-5"
     >
       <div className="mb-4 flex items-center gap-3">
-        <input
-          key={view.id}
-          aria-label="Nom de la vue"
-          placeholder={inPage ? 'Sans titre' : undefined}
-          defaultValue={view.name}
-          onBlur={(e) => e.target.value.trim() !== view.name && save({ name: e.target.value })}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          className="font-display -mx-2 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-[24px] font-bold outline-none hover:bg-ink/[0.05] focus:bg-ink/[0.07]"
-        />
+        <NameInput key={view.id} value={view.name} canBeEmpty={Boolean(inPage)} onCommit={(name) => save({ name })} />
         <button type="button" onClick={onClose} aria-label="Fermer" className="rounded-full p-1.5 text-ink-muted hover:bg-ink/[0.07]">
           <X size={18} />
         </button>
@@ -505,32 +498,35 @@ function ValueInput({ field, value, onChange }: { field: ViewField | undefined; 
   }
 }
 
-/**
- * Typed values are kept here while typing and written a moment after the last
- * key (and on blur): the view re-reads them from the database, which would
- * otherwise race with the keyboard.
- */
+function NameInput({ value, canBeEmpty, onCommit }: { value: string; canBeEmpty: boolean; onCommit(name: string): void }) {
+  const { draft, change, leave, cancel } = useDraft(value, (name) => ((canBeEmpty || name.trim()) && name.trim() !== value ? onCommit(name.trim()) : false));
+  return (
+    <input
+      aria-label="Nom de la vue"
+      placeholder={canBeEmpty ? 'Sans titre' : undefined}
+      value={draft}
+      onChange={(e) => change(e.target.value)}
+      onBlur={leave}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        // The settings close with it.
+        if (e.key === 'Escape') cancel();
+      }}
+      className="font-display -mx-2 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-[24px] font-bold outline-none hover:bg-ink/[0.05] focus:bg-ink/[0.07]"
+    />
+  );
+}
+
+/** Written a moment after the last key: what the view shows follows what one types. */
 function DraftInput({ value, onCommit, ...rest }: { value: string; onCommit(value: string): void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
-  const [draft, setDraft] = useState(value);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => setDraft(value), [value]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const commit = (v: string) => {
-    window.clearTimeout(timer.current);
-    if (v !== value) onCommit(v);
-  };
+  const { draft, change, leave } = useDraft(value, onCommit, 400);
   return (
     <input
       aria-label="Valeur"
       {...rest}
       value={draft}
-      onChange={(e) => {
-        const v = e.target.value;
-        setDraft(v);
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => commit(v), 400);
-      }}
-      onBlur={() => commit(draft)}
+      onChange={(e) => change(e.target.value)}
+      onBlur={leave}
     />
   );
 }

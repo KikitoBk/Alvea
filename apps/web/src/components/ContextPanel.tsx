@@ -16,6 +16,7 @@ import { PropertyEditor } from './PropertyEditor';
 import { EnterPlace } from './Places';
 import { NewFromTemplate } from './Templates';
 import { Hexagon, SectionTitle, TypeIcon, typeColor } from './ui';
+import { useDraft } from './useDraft';
 
 const MediaPanel = lazy(() => import('./MediaPanel'));
 const MEDIA = new Set(['media_item', 'video', 'link', 'collection']);
@@ -57,7 +58,7 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <ObjectContext object={object} types={types} />
+        <ObjectContext key={object.id} object={object} types={types} />
       </div>
 
       <footer className="border-t border-line px-4 py-3">
@@ -209,17 +210,15 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
 
 function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | undefined }) {
   const db = useDb();
-  const [draft, setDraft] = useState(object.title);
-  // Renamed elsewhere (its page, another device): an old draft must not win on the way out.
-  useEffect(() => setDraft(object.title), [object.title]);
+  const title = useDraft(object.title, (next) => void patchObject(db, object.id, { title: next }, type));
   return (
     <textarea
       aria-label="Titre"
       readOnly={type?.key === 'commit'}
       rows={2}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== object.title && patchObject(db, object.id, { title: draft }, type)}
+      value={title.draft}
+      onChange={(e) => title.change(e.target.value)}
+      onBlur={title.leave}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
