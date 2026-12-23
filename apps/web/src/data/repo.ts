@@ -58,6 +58,7 @@ import {
   typesIn,
   typeThere,
   type AlvObject,
+  idThere,
   inOrder,
   type RestorePlan,
   type RowChange,
@@ -180,7 +181,8 @@ export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to:
     const first = objects[0];
     const target = await nameOf(to);
     if (!first || !target) return;
-    name(`déplacement de ${quoted(first.title)} vers ${quoted(target)}`);
+    // GitHub writes in its rows on its own: taken back a minute later, a repository would be half here, half there. It is moved again instead.
+    if (!objects.some((o) => idThere(o.id, to) !== o.id)) name(`déplacement de ${quoted(first.title)} vers ${quoted(target)}`);
     const rows = (await tx.getAll<ObjectTypeRow & { id: string }>('SELECT * FROM object_types')).map(toObjectType);
     const typeIds = new Map<Id, Id>();
     for (const typeId of new Set(objects.map((o) => o.typeId))) {
@@ -201,6 +203,20 @@ export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to:
     const places = new Map<Id, string>();
     for (const o of objects) {
       if (!places.has(o.spaceId)) places.set(o.spaceId, await nameOf(o.spaceId));
+      const id = idThere(o.id, to);
+      if (id !== o.id) {
+        // The id says the alvéole: written anew there, then its links, and only then is the old one taken away (the server forgets the links of what goes).
+        const { id: _, ...row } = await tx.get<Record<string, unknown> & { id: string }>('SELECT * FROM objects WHERE id = ?', [o.id]);
+        const next = { ...row, space_id: to, type_id: typeIds.get(o.typeId) ?? o.typeId, updated_at: at };
+        await tx.execute('DELETE FROM objects WHERE id = ?', [id]);
+        await tx.execute(`INSERT INTO objects (id, ${Object.keys(next).join(', ')}) VALUES (?${', ?'.repeat(Object.keys(next).length)})`, [id, ...Object.values(next)] as never[]);
+        for (const r of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE from_id = ?', [o.id])) await tx.execute('UPDATE relations SET from_id = ?, space_id = ? WHERE id = ?', [id, to, r.id]);
+        for (const r of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE to_id = ?', [o.id])) await tx.execute('UPDATE relations SET to_id = ? WHERE id = ?', [id, r.id]);
+        await tx.execute('DELETE FROM view_items WHERE object_id = ?', [o.id]);
+        await tx.execute('DELETE FROM objects WHERE id = ?', [o.id]);
+        await logActivity(tx, id, 'update', { space: [places.get(o.spaceId), target] }, at);
+        continue;
+      }
       await tx.execute('UPDATE objects SET space_id = ?, type_id = ?, updated_at = ? WHERE id = ?', [to, typeIds.get(o.typeId) ?? o.typeId, at, o.id]);
       // What a tree is made of goes along (decision 0037); places in the views left behind do not.
       if (o.typeId === TREE_TYPE) for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM view_items WHERE view_id = ?', [o.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to, id]);

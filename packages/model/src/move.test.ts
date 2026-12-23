@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canMove, movesWith, typeThere, type ObjectType } from './index';
+import { canMove, idThere, movesWith, typeThere, type ObjectType } from './index';
 
 const o = (id: string, over = {}) => [id, { id, typeId: 'type.media_item', spaceId: 'films', deletedAt: null, ...over }] as const;
 const holds = (toId: string, ...from: string[]) => from.map((fromId) => ({ fromId, toId, typeId: 'relation.belongs_to' }));
@@ -16,12 +16,22 @@ describe('moving to another alvéole', () => {
     // Asked for itself, it goes.
     expect(movesWith('a', objects, relations).sort()).toEqual(['a', 'photo']);
   });
+  it('takes a repository with all that GitHub says of it, and nothing of another one', () => {
+    const repo = o('depot', { typeId: 'type.repository', properties: { repo: 'K/A' } });
+    const all = new Map([repo, ...['github:films:k/a#1', 'github:films:k/a@abc', 'github:films:k/ab#1', 'github:x:k/a#1', 'tache', 'projet'].map((id) => o(id))]);
+    const relations = [...holds('depot', 'github:films:k/a#1', 'tache'), ...holds('projet', 'github:films:k/a#1')];
+    expect(movesWith('depot', all, relations).sort()).toEqual(['depot', 'github:films:k/a#1', 'github:films:k/a@abc', 'tache']);
+    // In a project that goes, it goes too.
+    expect(movesWith('projet', all, holds('projet', 'depot')).sort()).toEqual(['depot', 'github:films:k/a#1', 'github:films:k/a@abc', 'projet']);
+    expect(idThere('github:films:k/a#1', 'jeux')).toBe('github:jeux:k/a#1');
+    expect(idThere('depot', 'jeux')).toBe('depot');
+  });
   it('is not lost in a circle', () => {
     expect(movesWith('a', objects, [...holds('a', 'b'), ...holds('b', 'a')]).sort()).toEqual(['a', 'b']);
   });
   it('leaves what GitHub would make again', () => {
     expect(movesWith('github:films:k/a#1', objects, [])).toEqual([]);
-    expect(canMove({ id: 'r', typeId: 'type.repository' })).toBe(false);
+    expect(canMove({ id: 'github:films:k/a#1' })).toBe(false);
   });
 });
 

@@ -172,7 +172,7 @@ async function arriveFromGitHub(db: PowerSyncDatabase) {
   clean.hash = '';
   for (const key of ['error', 'error_code', 'error_description']) clean.searchParams.delete(key);
   if (refused) {
-    window.history.replaceState(null, '', clean);
+    window.history.replaceState(window.history.state, '', clean);
     const already = answer.get('error_code') === 'identity_already_exists' || /already linked/i.test(refused);
     const error = already ? 'Ce compte GitHub est déjà relié à un autre compte Alvéa.' : answer.get('error') === 'access_denied' ? 'Connexion annulée sur GitHub.' : `GitHub ou Supabase a refusé la connexion : ${refused}`;
     useAccount.setState({ github: { error } });
@@ -181,7 +181,7 @@ async function arriveFromGitHub(db: PowerSyncDatabase) {
   // Creating the client reads the session from the address, so it comes before cleaning it.
   const api = await supabase();
   const { data, error } = await api.auth.getSession();
-  window.history.replaceState(null, '', clean);
+  window.history.replaceState(window.history.state, '', clean);
   const session = data.session;
   if (error || !session) {
     useAccount.setState({ github: { error: `Connexion impossible : ${error?.message ?? 'réponse incomplète'}` } });

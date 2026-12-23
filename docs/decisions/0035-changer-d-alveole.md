@@ -18,5 +18,13 @@ Une liste de jeux créée depuis l'Accueil est partie dans l'alvéole « Films �
 
 ## Limites
 
-- Une issue, une pull request, un commit ou un dépôt GitHub ne se déplace pas : son id tient à son alvéole, et l'import le recréerait.
+- Une issue, une pull request ou un commit GitHub ne se déplace pas seul, mais avec son dépôt (voir le complément).
 - L'historique d'avant le déplacement reste lisible par les membres de l'ancienne alvéole, pas par ceux de la nouvelle : le serveur ne réécrit pas une ligne d'historique.
+
+## Complément du 23/12/2026 : les dépôts GitHub
+
+Un dépôt peut changer d'alvéole, avec ses issues, pull requests et commits. Leur id nomme l'alvéole (deux appareils importent ainsi la même ligne) : ils sont donc réécrits sous leur nouvel id (`idThere`), leurs liens suivent, puis l'ancienne ligne part. L'import suivant les retrouve. Refusé si le dépôt est déjà dans l'alvéole visée, ou si des modifications attendent d'être envoyées à GitHub.
+
+Ce déplacement ne s'annule pas par Ctrl+Z : GitHub écrit dans ces lignes entre-temps, le retour serait à moitié fait. On le déplace de nouveau.
+
+Limite : l'historique d'une issue déplacée repart du déplacement, et une mention @ de cette issue dans une page est à refaire.

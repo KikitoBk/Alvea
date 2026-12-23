@@ -208,7 +208,7 @@ export function useOpenFromNotice() {
     const id = url.searchParams.get('objet');
     if (id) {
       url.searchParams.delete('objet');
-      window.history.replaceState(null, '', url);
+      window.history.replaceState(window.history.state, '', url);
       open(id);
     }
     const onMessage = (e: MessageEvent<{ type?: string; objectId?: string }>) => e.data?.type === 'alvea.open' && e.data.objectId && open(e.data.objectId);

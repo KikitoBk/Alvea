@@ -1,3 +1,4 @@
+import { parseRepo, repoSlug } from './github';
 import type { AlvObject, Id, ObjectType, PropertyDef, Relation } from './types';
 
 /**
@@ -10,10 +11,21 @@ const HOLDS = 'relation.belongs_to';
 /** An id made of its alvéole and of something outside: GitHub or the members would make it again where it was. */
 export const staysPut = (id: Id): boolean => /^(github|person):/.test(id);
 
-/** Whether an object can go to another alvéole. A repository keeps its issues beside it. */
-export const canMove = (object: Pick<AlvObject, 'id' | 'typeId'>): boolean => !staysPut(object.id) && object.typeId !== 'type.repository';
+/** Whether an object can be sent to another alvéole by itself. An issue goes with its repository. */
+export const canMove = (object: Pick<AlvObject, 'id'>): boolean => !staysPut(object.id);
 
-type Held = Pick<AlvObject, 'id' | 'typeId' | 'spaceId' | 'deletedAt'>;
+/** What an id becomes in another alvéole: the same, but for what comes from GitHub, which its next import must find there. */
+export const idThere = (id: Id, to: Id): Id => id.replace(/^github:[^:]+:/, `github:${to}:`);
+
+type Held = Pick<AlvObject, 'id' | 'typeId' | 'spaceId' | 'deletedAt'> & { properties?: Record<string, unknown> };
+
+/** The issues, pull requests and commits of a repository, in its alvéole. */
+function ofRepository(repository: Held, objects: ReadonlyMap<Id, Held>): Id[] {
+  const ref = repository.typeId === 'type.repository' ? parseRepo(String(repository.properties?.repo ?? '')) : null;
+  if (!ref) return [];
+  const start = `github:${repository.spaceId}:${repoSlug(ref)}`;
+  return [...objects.values()].filter((o) => !o.deletedAt && (o.id.startsWith(`${start}#`) || o.id.startsWith(`${start}@`))).map((o) => o.id);
+}
 
 /**
  * What goes along with `id`, itself first. Something also held by another
@@ -41,6 +53,8 @@ export function movesWith(id: Id, objects: ReadonlyMap<Id, Held>, relations: rea
         changed = true;
       }
   }
+  // What comes from GitHub follows its repository, whatever else holds it.
+  for (const at of [...all]) for (const item of ofRepository(objects.get(at)!, objects)) all.add(item);
   return [...all];
 }
 

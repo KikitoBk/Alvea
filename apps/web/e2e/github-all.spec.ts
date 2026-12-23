@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { EMAIL, USER_ID, fakeBackend, fakeJwt, signIn } from './fake-backend';
-import { overview } from './nav';
+import { alveole, dock, goInto, overview } from './nav';
 
 /** GitHub for someone who never opens it: repositories, a pull request to read, review and merge. */
 function makeGitHub() {
@@ -212,4 +212,92 @@ test('reads, reviews and merges a pull request without leaving Alvéa', async ({
   await panel.getByRole('textbox', { name: 'Description sur GitHub' }).fill('Réglé.');
   await panel.getByRole('button', { name: 'Enregistrer' }).click();
   await expect.poll(() => github.one.body).toBe('Réglé.');
+});
+
+const add = async (page: Page) => {
+  await page.getByRole('button', { name: 'Créer', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Projet GitHub…' }).click();
+  return page.getByTestId('github-projects');
+};
+const rows = (page: Page) =>
+  page.evaluate(() => (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<Array<{ id: string; space: string; kind: string }>> } }).alveaTestDb.getAll("SELECT o.id, s.name AS space, s.kind FROM objects o JOIN spaces s ON s.id = o.space_id WHERE o.type_id = 'type.repository' OR o.id LIKE 'github:%' ORDER BY o.id"));
+
+test('a repository is added where one is, also when GitHub had to be asked first', async ({ page }) => {
+  await fakeBackend(page);
+  await fakeGitHubSignIn(page);
+  await page.route('https://api.github.com/**', makeGitHub().handle);
+  await page.goto('/');
+  await goInto(page, 'Alvéa');
+  await alveole(page, 'Projet Alvéa').click();
+  await add(page);
+  await page.getByRole('button', { name: 'Se connecter avec GitHub' }).click();
+
+  // Back: in the project one had left, and that is where it goes.
+  await page.getByRole('button', { name: /Les ajouter à mon compte/ }).click();
+  const projects = page.getByTestId('github-projects');
+  await expect(projects.getByRole('combobox', { name: 'Ajouter dans' })).toHaveValue('here');
+  await expect(projects.getByRole('combobox', { name: 'Ajouter dans' }).locator('option:checked')).toHaveText(/Alvéa › Projet Alvéa/);
+  await projects.getByRole('button', { name: 'Ajouter kilian/alvea' }).click();
+  await expect(projects).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeVisible();
+  await expect(alveole(page, '2 éléments')).toBeVisible();
+  expect((await rows(page)).map((r) => r.space)).toEqual(['Alvéa', 'Alvéa', 'Alvéa']);
+});
+
+test('from what is shared, a repository of its own is a group; from a group, it is in it', async ({ page }) => {
+  await page.route('https://api.github.com/**', makeGitHub().handle);
+  await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'gho_test'));
+  await page.goto('/');
+  // Even when one was in one's own alvéole just before.
+  await goInto(page, 'Personnel');
+  await goInto(page, 'Alvéa');
+  let projects = await add(page);
+  await projects.getByRole('button', { name: 'Ajouter camille/orbites' }).click();
+  await expect(projects).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Alvéa', level: 1 })).toBeVisible();
+  await expect(alveole(page, 'orbites')).toBeVisible();
+
+  await goInto(page, 'Personnel');
+  await dock(page).getByRole('button', { name: 'Partagé', exact: true }).click();
+  await page.getByRole('button', { name: 'Nouvelle alvéole' }).first().click();
+  await page.getByRole('button', { name: 'Partir d’un dépôt GitHub' }).click();
+  projects = page.getByTestId('github-projects');
+  await expect(projects.getByRole('combobox', { name: 'Ajouter dans' }).locator('option:checked')).toHaveText(/un nouveau groupe/);
+  await projects.getByRole('button', { name: 'Ajouter kilian/alvea' }).click();
+  await expect(page.getByRole('heading', { name: 'alvea', level: 1 })).toBeVisible();
+  expect((await rows(page)).filter((r) => r.space === 'alvea').map((r) => r.kind)).toEqual(['group', 'group', 'group']);
+});
+
+test('a repository added in the wrong place comes here with its issues, and goes back the same way', async ({ page }) => {
+  await page.route('https://api.github.com/**', makeGitHub().handle);
+  await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'gho_test'));
+  await page.goto('/');
+  await goInto(page, 'Personnel');
+  let projects = await add(page);
+  await projects.getByRole('button', { name: 'Ajouter kilian/alvea' }).click();
+  await expect(alveole(page, 'alvea')).toContainText('2 éléments');
+
+  await goInto(page, 'Alvéa');
+  projects = await add(page);
+  await expect(projects).toContainText('Déjà dans Personnel');
+  await projects.getByRole('button', { name: 'Déplacer kilian/alvea dans Alvéa' }).click();
+  await expect(projects).toHaveCount(0);
+  await expect(page.getByTestId('act-toast')).toContainText('« alvea » est dans Alvéa, avec ses 2 éléments.');
+  await expect(alveole(page, '2 éléments').filter({ hasText: 'alvea' })).toBeVisible();
+  const moved = await rows(page);
+  expect(moved.map((r) => r.space)).toEqual(['Alvéa', 'Alvéa', 'Alvéa']);
+
+  // GitHub read again finds them there, and makes none twice.
+  await page.getByRole('button', { name: 'Réglages de Alvéa' }).click();
+  await page.getByRole('dialog', { name: 'Réglages de l’alvéole' }).getByRole('button', { name: 'Mettre à jour' }).click();
+  await page.waitForTimeout(1500);
+  expect(await rows(page)).toEqual(moved);
+
+  // And back the same way, from its panel this time.
+  await page.keyboard.press('Escape');
+  await alveole(page, /^alvea/).click();
+  await page.getByRole('button', { name: 'Réglages de alvea' }).click();
+  await page.getByTestId('context-panel').getByRole('button', { name: 'Dans Alvéa : changer d’alvéole' }).click();
+  await page.getByRole('menuitem', { name: 'Personnel' }).click();
+  await expect.poll(async () => (await rows(page)).map((r) => r.space)).toEqual(['Personnel', 'Personnel', 'Personnel']);
 });

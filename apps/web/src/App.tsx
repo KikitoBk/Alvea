@@ -190,7 +190,9 @@ function Workspace() {
   /** New objects go to the current space; from Home, to the one chosen when creating, else the one last opened. */
   const [homeTarget, setHomeTarget] = useState<Id | null>(null);
   const lastSpaceId = useUi((s) => s.lastSpaceId);
-  const target = space ?? spaces.find((s) => s.id === homeTarget) ?? spaces.find((s) => s.id === lastSpaceId) ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
+  // In what is shared, or mine: one of these.
+  const within = door ? spaces.filter((s) => s.kind === door) : spaces;
+  const target = space ?? spaces.find((s) => s.id === homeTarget) ?? within.find((s) => s.id === lastSpaceId) ?? within.find((s) => s.kind === 'group') ?? within[0] ?? spaces[0];
   const adds = overview ? libraryKind(view, types) : null;
   // Going through one's alvéoles, one makes a page; in a view, what it shows.
   const makes = overview ? view && defaultTypeFor(view, types) : types.byKey.get('document');

@@ -10,7 +10,7 @@ import { useUi } from './state/ui';
 const shared = (() => {
   const q = new URLSearchParams(window.location.search);
   if (!q.has('partage')) return null;
-  window.history.replaceState(null, '', window.location.pathname);
+  window.history.replaceState(window.history.state, '', window.location.pathname);
   // Android puts the address in "text" more often than in "url".
   const text = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' ');
   const title = q.get('title') ?? undefined;

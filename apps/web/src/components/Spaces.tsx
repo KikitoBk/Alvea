@@ -31,7 +31,7 @@ export function useInviteFromLink() {
     if (!code) return;
     sessionStorage.setItem(PENDING_KEY, code);
     url.searchParams.delete(INVITE_PARAM);
-    window.history.replaceState(null, '', url);
+    window.history.replaceState(window.history.state, '', url);
   }, []);
 
   useEffect(() => {

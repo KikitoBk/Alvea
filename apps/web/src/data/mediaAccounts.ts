@@ -129,7 +129,7 @@ const answer = (() => {
     const q = new URLSearchParams(window.location.search);
     if (!raw || !(q.has('code') || q.has('error') || q.has('request_token') || q.has('denied'))) return null;
     sessionStorage.removeItem(LEAVING);
-    window.history.replaceState(null, '', window.location.pathname);
+    window.history.replaceState(window.history.state, '', window.location.pathname);
     return { leaving: JSON.parse(raw) as Leaving, q };
   } catch {
     return null;

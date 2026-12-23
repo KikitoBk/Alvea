@@ -190,6 +190,30 @@ const start = navOf(window.history.state);
   }
 }
 
+/** Leaving the app to sign in elsewhere, in this tab: one comes back where one was. */
+const AWAY_KEY = 'alvea.away';
+export function keepPlace() {
+  try {
+    sessionStorage.setItem(AWAY_KEY, JSON.stringify(pick(useUi.getState())));
+  } catch {
+    // Then one comes back to the Home.
+  }
+}
+try {
+  const kept = sessionStorage.getItem(AWAY_KEY);
+  sessionStorage.removeItem(AWAY_KEY);
+  // The answer is still in the address: left there for who asked.
+  if (kept && !window.history.state && /access_token=|error=|error_description=/.test(window.location.hash + window.location.search)) {
+    Object.assign(start, navOf({ alvea: JSON.parse(kept) as Partial<Nav> }));
+    window.history.replaceState({ alvea: start }, '');
+  }
+} catch {
+  // The Home, then.
+}
+
+// Every entry says where it is, the first one too.
+window.history.replaceState({ alvea: start }, '');
+
 /** The view one looks through is remembered for each place. */
 export const placeKey = (n: Pick<UiState, 'spaceId' | 'door' | 'insideId'>) => n.insideId ?? n.spaceId ?? (n.door ? `door:${n.door}` : 'home');
 
@@ -254,6 +278,8 @@ export const useUi = create<UiState>((set, get) => ({
 applyTheme(useUi.getState().theme);
 
 window.addEventListener('popstate', (e) => {
+  // Not a step back: the address changed by itself (Supabase takes its answer out of it). One is still there.
+  if (!(e.state as { alvea?: unknown } | null)?.alvea) return window.history.replaceState({ alvea: pick(useUi.getState()) }, '');
   const next = navOf(e.state);
   arrive(pick(useUi.getState()), next);
   useUi.setState({ ...next, ...(next.pageId && beside(next.pageId)) });
