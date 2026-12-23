@@ -21,3 +21,4 @@ Hestia (arbres généalogiques sur un tableau infini) est née dans son propre d
 - La même personne changée en même temps sur deux appareils garde les réglages du dernier.
 - Une photo retirée d'un arbre reste en ligne tant que l'arbre existe, pour que « Annuler » et les autres appareils la retrouvent.
 - Le thème « Miel brut » ne s'applique pas à Hestia.
+- Carte et parcours (décision 0002 de Hestia) : rien à prévoir ici, ce sont des lignes de plus dans l'arbre. Dans Alvéa, les parties de carte déjà vues ne sont pas gardées pour le hors ligne ; le contour des pays et les lieux trouvés restent affichés.

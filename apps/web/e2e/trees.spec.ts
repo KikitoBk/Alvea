@@ -248,3 +248,34 @@ test('a tree has its cell where it is kept, and is made in the project one is in
   await expect(page.getByTestId('tree-page')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeVisible();
 });
+
+test('the map of a tree, and a journey on it, are kept with the tree', async ({ page }) => {
+  await page.route(/^https:\/\//, (route) => route.abort());
+  await start(page);
+  const tree = await newTree(page);
+  await tree.getByRole('button', { name: 'Première personne' }).click();
+  await person(tree, 'Auguste');
+  await card(tree, 'Auguste').click();
+  await tree.getByRole('button', { name: 'Parcours', exact: true }).click();
+  await tree.getByRole('button', { name: /Coller une liste/ }).click();
+  await tree.getByLabel('Liste des étapes').fill('22 août 1914 : Leernes (Belgique)\nmars 1915 : Ornes (55)');
+  await tree.getByRole('button', { name: 'Ajouter 2 étapes' }).click();
+  for (const x of [700, 1000]) {
+    await tree.getByRole('button', { name: 'Placer sur la carte' }).first().click();
+    await tree.locator('canvas.maplibregl-canvas').click({ position: { x, y: 420 } });
+  }
+  await expect(tree.locator('.stop')).toHaveCount(2);
+
+  // Back leaves the map, not the tree. (The step is the frame's own: goBack would wait for a page to load.)
+  await page.evaluate(() => history.back());
+  await expect(tree.getByTestId('map')).toHaveCount(0);
+  await expect(card(tree, 'Auguste')).toBeVisible();
+
+  const kept = () => page.evaluate(async () => (await (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<unknown[]> } }).alveaTestDb.getAll('SELECT id FROM view_items WHERE view_id = object_id')).length);
+  await expect.poll(kept).toBe(4); // someone, their journey, two places
+  await page.reload();
+  await hestia(page).getByRole('button', { name: 'Carte' }).click();
+  await hestia(page).getByRole('button', { name: /Auguste Martin/ }).click();
+  await expect(hestia(page).locator('.stop')).toHaveCount(2);
+  await expect(hestia(page).getByTestId('day')).toHaveText('22 août 1914');
+});
