@@ -1,10 +1,10 @@
-import type { AlvObject, Id } from '@alvea/model';
+import { isWritten, subpagesUnder, type AlvObject, type Id } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { ArchiveRestore, Trash as TrashIcon } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { say } from '../data/acts';
 import { forgetFiles } from '../data/files';
-import { useDb, useObjectTypes, useProfileNames, useSpaces, useTrash } from '../data/hooks';
+import { useAllRelations, useDb, useObjectTypes, useProfileNames, useSpaces, useTrash } from '../data/hooks';
 import { deleteObject, eraseObjects, restoreObjects } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { useUi } from '../state/ui';
@@ -13,10 +13,12 @@ import { TypeIcon, typeColor } from './ui';
 
 const named = (title: string) => (title.trim() ? `«\u00a0${title.trim()}\u00a0»` : 'Un élément sans titre');
 
+const some = (pages: number) => (pages > 1 ? `ses ${pages} sous-pages` : 'sa sous-page');
+
 /** To the trash, saying so, with the way back at hand. */
 export async function trash(db: PowerSyncDatabase, object: Pick<AlvObject, 'id' | 'title'>): Promise<void> {
-  await deleteObject(db, object.id);
-  say(`${named(object.title)} est à la corbeille.`, 'undo');
+  const pages = await deleteObject(db, object.id);
+  say(pages > 0 ? `${named(object.title)} et ${pages > 1 ? `ses ${pages} sous-pages sont` : 'sa sous-page sont'} à la corbeille.` : `${named(object.title)} est à la corbeille.`, 'undo');
 }
 
 const RELATIVE = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
@@ -45,7 +47,22 @@ function TrashList({ onClose }: { onClose(): void }) {
   const names = useProfileNames();
   const here = spaces.find((s) => s.id === spaceId) ?? null;
   const [everywhere, setEverywhere] = useState(false);
-  const all = useTrash(null);
+  const trashed = useTrash(null);
+  const relations = useAllRelations();
+  /** The sub-pages that went with a page are said with it, and come back or go with it. */
+  const { all, along } = useMemo(() => {
+    const along = new Map<Id, AlvObject[]>();
+    const said = new Set<Id>();
+    for (const { object } of trashed) {
+      if (!isWritten(object)) continue;
+      const together = new Map(trashed.filter((t) => t.object.deletedAt === object.deletedAt).map((t) => [t.object.id, t.object]));
+      if (together.size < 2) continue;
+      const pages = subpagesUnder(object.id, new Map([...together].map(([id, o]) => [id, { ...o, deletedAt: null }])), relations);
+      if (pages.length > 0) along.set(object.id, pages.map((id) => together.get(id)!));
+      for (const id of pages) said.add(id);
+    }
+    return { all: trashed.filter((t) => !said.has(t.object.id)), along };
+  }, [trashed, relations]);
   const shown = here && !everywhere ? all.filter((t) => t.object.spaceId === here.id) : all;
   const elsewhere = all.length - shown.length;
   const [query, setQuery] = useState('');
@@ -54,8 +71,9 @@ function TrashList({ onClose }: { onClose(): void }) {
   /** What is about to go for good, once confirmed. */
   const [asked, setAsked] = useState<Id | 'all' | null>(null);
 
-  const erase = async (objects: AlvObject[]) => {
+  const erase = async (chosen: AlvObject[]) => {
     setAsked(null);
+    const objects = [...new Map(chosen.flatMap((o) => [o, ...(along.get(o.id) ?? [])]).map((o) => [o.id, o])).values()];
     await eraseObjects(db, objects.map((o) => o.id));
     await forgetFiles(db, objects);
   };
@@ -72,6 +90,7 @@ function TrashList({ onClose }: { onClose(): void }) {
         <ul className="-mx-2 max-h-[46vh] overflow-y-auto" aria-label="Éléments à la corbeille">
           {list.map(({ object, by }) => {
             const type = types.of(object);
+            const pages = along.get(object.id)?.length ?? 0;
             const who = by && by !== currentUserId() ? names.get(by) : null;
             return (
               <li key={object.id} className="flex min-h-[58px] items-center gap-3 rounded-2xl px-2 py-2 hover:bg-ink/[0.05]">
@@ -80,7 +99,7 @@ function TrashList({ onClose }: { onClose(): void }) {
                 </span>
                 {asked === object.id ? (
                   <>
-                    <span className="min-w-0 flex-1 leading-snug">Supprimer {named(object.title)} pour de bon ?</span>
+                    <span className="min-w-0 flex-1 leading-snug">Supprimer {named(object.title)}{pages > 0 && ` et ${some(pages)}`} pour de bon ?</span>
                     <button type="button" autoFocus onClick={() => setAsked(null)} className={QUIET}>
                       Garder
                     </button>
@@ -91,7 +110,10 @@ function TrashList({ onClose }: { onClose(): void }) {
                 ) : (
                   <>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{object.title || 'Sans titre'}</span>
+                      <span className="block truncate font-medium">
+                        {object.title || 'Sans titre'}
+                        {pages > 0 && <span className="font-normal text-ink-muted"> et {some(pages)}</span>}
+                      </span>
                       <span className="block truncate text-[13px] text-ink-faint">
                         {type?.name ?? 'Objet'}
                         {!here || everywhere ? ` dans ${spaces.find((s) => s.id === object.spaceId)?.name ?? 'une autre alvéole'}` : ''}, {ago(object.deletedAt!)}

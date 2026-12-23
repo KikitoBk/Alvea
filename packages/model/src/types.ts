@@ -160,7 +160,7 @@ export interface Relation {
 // Views — a projection of the data, never a copy
 // ---------------------------------------------------------------------------
 
-export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery' | 'calendar';
+export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery' | 'calendar' | 'pages';
 
 export type FilterOperator =
   | 'eq'

@@ -4,7 +4,9 @@ import {
   operatorLabel,
   operatorsFor,
   operatorTakesValue,
+  PAGE_RENDERERS,
   RENDERER_LABELS,
+  THIS_PAGE,
   viewFields,
   type Filter,
   type FilterOperator,
@@ -23,7 +25,7 @@ import { createView, deleteView, updateView } from '../data/repo';
 import { useUi } from '../state/ui';
 import { propertyColumns, viewTypes } from './viewModel';
 
-const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'canvas', 'gallery', 'graph', 'dashboard'];
+const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'canvas', 'gallery', 'graph', 'dashboard', 'pages'];
 
 const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
 
@@ -31,7 +33,20 @@ const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline
  * How a view looks at the data: everything here edits the view's query and
  * config, never the objects. Changes apply as you make them.
  */
-export function ViewSettings({ view: stored, views, types, onClose }: { view: ViewDef; views: ViewDef[]; types: TypeIndex; onClose(): void }) {
+export function ViewSettings({
+  view: stored,
+  views,
+  types,
+  onClose,
+  inPage,
+}: {
+  view: ViewDef;
+  views: ViewDef[];
+  types: TypeIndex;
+  onClose(): void;
+  /** A view that is written in a page, and only there: it is saved with it. */
+  inPage?: { onSave(next: ViewDef): void; onRemove(): void; /** One of the alvéole's, shown there. */ shared: boolean };
+}) {
   const db = useDb();
   const lists = useObjects(stored.spaceId).filter((o) => o.typeId === 'type.collection' || o.typeId === 'type.project');
   // Edits apply here at once and are written behind: two quick changes in a
@@ -72,7 +87,8 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
     const next: ViewDef = { ...view, ...patch };
     written.current = JSON.stringify(next);
     setView(next);
-    void updateView(db, view.id, patch);
+    if (inPage) inPage.onSave(next);
+    else void updateView(db, view.id, patch);
   };
   const setFilters = (next: Filter[]) => save({ query: { ...view.query, filters: next } });
   const setSorts = (next: Sort[]) => save({ query: { ...view.query, sort: next } });
@@ -147,6 +163,7 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
         <input
           key={view.id}
           aria-label="Nom de la vue"
+          placeholder={inPage ? 'Sans titre' : undefined}
           defaultValue={view.name}
           onBlur={(e) => e.target.value.trim() !== view.name && save({ name: e.target.value })}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -158,8 +175,8 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
       </div>
 
       <Section title="Affichage">
-        <div role="radiogroup" aria-label="Affichage" className="grid grid-cols-4 gap-1 rounded-2xl bg-well p-1 sm:grid-cols-8">
-          {RENDERERS.map((r) => {
+        <div role="radiogroup" aria-label="Affichage" className={`grid ${inPage ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-3 sm:grid-cols-9'} gap-1 rounded-2xl bg-well p-1`}>
+          {(inPage ? PAGE_RENDERERS : RENDERERS).map((r) => {
             const Icon = RENDERER_ICONS[r];
             const active = view.renderer === r;
             return (
@@ -207,10 +224,11 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
         </div>
       </Section>
 
-      {(lists.length > 0 || view.query.within) && (
+      {(inPage || lists.length > 0 || view.query.within) && (
         <Section title="Seulement ce qui est dans">
           <select aria-label="Seulement ce qui est dans" className={`${CONTROL} w-full`} value={view.query.within ?? ''} onChange={(e) => save({ query: { ...view.query, within: e.target.value || undefined } })}>
             <option value="">Toute l’alvéole</option>
+            {inPage && !inPage.shared && <option value={THIS_PAGE}>Cette page</option>}
             {lists.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.title || 'Sans titre'}
@@ -321,7 +339,22 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
         </Section>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+      {inPage && (
+        <div className="mt-5 flex items-center gap-3 border-t border-line pt-4">
+          <p className="flex-1 text-[13px] text-ink-faint">{inPage.shared ? 'C’est une vue de l’alvéole : la régler ici la change aussi là-bas.' : ''}</p>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              inPage.onRemove();
+            }}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-danger"
+          >
+            <Trash size={15} /> Retirer de la page
+          </button>
+        </div>
+      )}
+      {!inPage && <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <button type="button" onClick={addView} className="btn-amber flex h-9 items-center gap-1.5 rounded-xl px-3.5 font-semibold">
           <Plus size={15} /> Nouvelle vue
         </button>
@@ -333,7 +366,7 @@ export function ViewSettings({ view: stored, views, types, onClose }: { view: Vi
             <Trash size={15} /> Supprimer la vue
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

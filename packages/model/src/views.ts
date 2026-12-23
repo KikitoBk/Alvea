@@ -16,6 +16,7 @@ export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   dashboard: 'Tableau de bord',
   gallery: 'Galerie',
   calendar: 'Calendrier',
+  pages: 'Pages',
 };
 
 /** A field a view can filter or sort on: the title, or a property of its types. */

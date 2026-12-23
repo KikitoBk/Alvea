@@ -56,14 +56,13 @@ test('writes a diagram, sees it drawn, and finds it again without network', asyn
   expect(readFileSync(await png.path()).subarray(1, 4).toString()).toBe('PNG');
 
   await page.waitForTimeout(900);
+  // Reloaded, it is still the page one is on.
   await page.reload();
-  await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await palette(page, 'Classes du jeu', /^Classes du jeu/);
   await expect(text).toHaveValue(/@startmindmap/);
   await expect(page.getByTestId('context-panel')).toContainText('Diagramme modifié');
   // Its picture is on its card.
   await page.getByRole('button', { name: 'Retour' }).click();
-  await page.getByRole('button', { name: 'Canvas', exact: true }).click();
+  await page.getByRole('button', { name: 'Canvas global' }).click();
   await expect(page.getByTestId('canvas-card').filter({ hasText: 'Classes du jeu' }).getByTestId('diagram')).toBeVisible();
   expect(outside).toEqual([]);
 });
@@ -106,8 +105,6 @@ test('a page draws its PlantUML blocks, and gives the text back to who clicks', 
   await expect.poll(() => words(page, '.puml-figure img')).not.toBe(before);
   await page.waitForTimeout(900);
   await page.reload();
-  await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await palette(page, 'Sans titre Document', /^Sans titre/);
   await expect(figure.locator('img')).toBeVisible({ timeout: 30_000 });
 });
 

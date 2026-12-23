@@ -155,7 +155,7 @@ export function syncProblem(message: string): SyncProblem {
   const detail = message.replace(/\s+/g, ' ').slice(0, 400);
   const is = (re: RegExp) => re.test(message);
   if (is(/PSYNC_S2302/)) return { text: 'PowerSync n’a pas encore ses règles de synchro. Dans PowerSync, Sync Streams : colle le fichier sync-config.yaml, puis Validate et Deploy.', detail };
-  if (is(/PSYNC_S2105/)) return { text: 'PowerSync attend une autre sorte de session. Dans PowerSync, Client Auth : coche Use Supabase Auth, puis Save and Deploy.', detail };
+  if (is(/PSYNC_S2105/)) return { text: 'PowerSync attend une autre sorte de session. Dans PowerSync, Client Auth : coche Use Supabase Auth, ajoute « authenticated » dans JWT Audience si le champ est là, puis Save and Deploy.', detail };
   if (is(/PSYNC_S2103/)) return { text: 'La session a expiré. Recharge Alvéa ; si ça continue, vérifie la date et l’heure de l’appareil.', detail };
   if (is(/PSYNC_S210[1246]/)) return { text: 'PowerSync ne reconnaît pas la clé qui signe ta session. Dans PowerSync, Client Auth : coche Use Supabase Auth, puis Save and Deploy.', detail };
   if (is(/PSYNC_S23/)) return { text: 'PowerSync a atteint une de ses limites.', detail };

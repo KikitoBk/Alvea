@@ -1,5 +1,5 @@
 import { MEDIA_KINDS, type Id, type ObjectType, type Space } from '@alvea/model';
-import { CalendarDays, ChevronDown, Clapperboard, GitBranch, Hexagon as HexIcon, LayoutTemplate, Paperclip, Plus, Shapes, Table2 } from 'lucide-react';
+import { CalendarDays, ChevronDown, Clapperboard, GitBranch, Hexagon as HexIcon, LayoutTemplate, ListTree, Paperclip, Plus, Shapes, Table2 } from 'lucide-react';
 import type { TypeIndex } from '../data/hooks';
 import { useUi, type AddKind } from '../state/ui';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -24,6 +24,7 @@ export function CreateMenu({
   onGddTemplate,
   onView,
   onCalendar,
+  onPages,
 }: {
   /** The types of the alvéole things go to. */
   types: TypeIndex;
@@ -39,6 +40,7 @@ export function CreateMenu({
   onGddTemplate(): void;
   onView(): void;
   onCalendar(): void;
+  onPages(): void;
 }) {
   const ui = useUi.getState();
   const own = types.list.filter((t) => t.spaceId !== null);
@@ -131,6 +133,9 @@ export function CreateMenu({
                 </MenuItem>
                 <MenuItem icon={<CalendarDays size={16} />} onClick={run(onCalendar)}>
                   Calendrier
+                </MenuItem>
+                <MenuItem icon={<ListTree size={16} />} onClick={run(onPages)}>
+                  Arbre des pages
                 </MenuItem>
                 <MenuItem icon={<HexIcon size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'create' }))}>
                   Alvéole…

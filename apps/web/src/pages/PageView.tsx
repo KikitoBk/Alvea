@@ -1,14 +1,19 @@
-import { baseRelationTypeId, templateLink, type Id, type TemplateLink } from '@alvea/model';
-import { ArchiveRestore, ArrowLeft } from 'lucide-react';
+import { baseRelationTypeId, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
+import { ArchiveRestore, ArrowLeft, FilePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
 import { InheritedMarks, TemplateBar } from '../components/Templates';
+import { Crumbs, PageLink, PagesButton, SubPages } from '../components/PageTree';
 import { SpaceChip } from '../components/SpaceChip';
 import { TypeIcon } from '../components/ui';
-import { useDb, useObject, useObjectIndex, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
+import { useDb, useObject, useObjectIndex, useRelationsOf, useSpaces, useViews, type TypeIndex } from '../data/hooks';
 import { createObject, patchObject, restoreObjects, savePage } from '../data/repo';
+import { childPages, newPage, usePages } from '../data/pages';
 import { useUi } from '../state/ui';
+import { EmbeddedView, openOnce } from '../views/EmbeddedView';
+import { RENDERER_ICONS } from '../views/rendererIcons';
+import { PageBlocksContext, type PageBlocks, type PageInsert } from './pageBlocks';
 import { MentionContext, type MentionTarget } from './mentions';
 import { People, useMe } from './People';
 import type { Person, Written } from './PageEditor';
@@ -33,7 +38,9 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   const index = useObjectIndex();
   const relations = useRelationsOf(id);
   const openPage = useUi((s) => s.openPage);
+  const leavePage = useUi((s) => s.leavePage);
   const select = useUi((s) => s.select);
+  const pages = usePages();
 
   // Saving: the latest blocks wait a moment, and are flushed when the page closes.
   const pending = useRef<{ read: () => Written; mine: boolean } | null>(null);
@@ -99,6 +106,63 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
     [db, object, types],
   );
 
+  // Blocks that show something else than text (decision 0036).
+  const blocks: PageBlocks | null = useMemo(
+    () =>
+      object && {
+        subpage: ({ page, title }) => {
+          const there = pages.index.get(page);
+          if (!there)
+            return (
+              <button type="button" onClick={() => openPage(page)} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-ink-faint hover:bg-ink/[0.05]">
+                <span className="line-through">{title || 'Sans titre'}</span> <span className="text-[13px]">à la corbeille</span>
+              </button>
+            );
+          return <PageLink object={there} types={types} count={childPages(pages, page).length} elsewhere={pages.parents.get(page) !== id} onOpen={() => openPage(page)} />;
+        },
+        view: ({ id: blockId, def, view, onDef, onRemove }) => <EmbeddedView page={object} blockId={blockId} def={def} viewId={view} onDef={onDef} onRemove={onRemove} />,
+      },
+    [object, pages, types, id, openPage],
+  );
+  const views = useViews(object?.spaceId ?? null);
+  const inserts: PageInsert[] = useMemo(() => {
+    if (!object) return [];
+    return [
+      {
+        title: 'Sous-page',
+        subtext: 'Une page dans cette page',
+        aliases: ['page', 'sous page', 'subpage', 'document'],
+        group: 'Dans cette page',
+        icon: <FilePlus size={18} />,
+        block: async () => {
+          const page = await newPage(db, types, { spaceId: object.spaceId, parentId: object.id });
+          return page ? { type: SUBPAGE, props: { page, title: '' } } : undefined;
+        },
+        then: ({ props }) => openPage(props.page!),
+      },
+      ...PAGE_RENDERERS.map((renderer): PageInsert => {
+        const Icon = RENDERER_ICONS[renderer];
+        const { title, subtext, aliases } = VIEW_WORDS[renderer]!;
+        return {
+          title,
+          subtext,
+          aliases: ['vue', 'base de données', 'database', ...aliases],
+          group: 'Dans cette page',
+          icon: <Icon size={18} />,
+          block: async () => ({ type: PAGE_VIEW, props: { def: JSON.stringify(newPageView(renderer)), view: '' } }),
+          then: ({ id: blockId }) => blockId && openOnce(blockId),
+        };
+      }),
+      ...views
+        .filter((v) => PAGE_RENDERERS.includes(v.renderer))
+        .map((v): PageInsert => {
+          const Icon = RENDERER_ICONS[v.renderer];
+          return { title: `Vue : ${v.name}`, subtext: 'La vue de l’alvéole, montrée ici', aliases: ['vue', v.name], group: 'Vues de l’alvéole', icon: <Icon size={18} />, block: async () => ({ type: PAGE_VIEW, props: { def: '', view: v.id } }) };
+        }),
+    ];
+  }, [db, object, types, views, openPage]);
+  const placed = useMemo(() => pagesIn(object?.content), [object?.content]);
+
   const mentionsType = baseRelationTypeId('mentions');
   const mentionedIn = relations
     .filter((r) => r.typeId === mentionsType && r.toId === id)
@@ -115,7 +179,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
           <button type="button" onClick={() => void restoreObjects(db, [id])} className="btn-amber flex h-10 items-center gap-2 rounded-xl px-4 font-semibold">
             <ArchiveRestore size={16} /> Restaurer
           </button>
-          <button type="button" onClick={() => openPage(null)} className="h-10 rounded-xl px-4 font-medium ring-1 ring-line ring-inset hover:bg-ink/[0.07]">
+          <button type="button" onClick={leavePage} className="h-10 rounded-xl px-4 font-medium ring-1 ring-line ring-inset hover:bg-ink/[0.07]">
             Retour
           </button>
         </div>
@@ -134,27 +198,35 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
       data-drop-object={object.id}
       data-drop-space={object.spaceId}
       className="mx-auto flex h-full max-w-[820px] flex-col [&>*]:shrink-0 overflow-y-auto px-2 pb-24" data-testid="page-view">
-      <div className="mb-3 flex items-center gap-3 pt-2">
+      <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
         <button
           type="button"
-          onClick={() => openPage(null)}
+          onClick={leavePage}
           className="flex h-9 items-center gap-2 rounded-full px-3 text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink"
         >
           <ArrowLeft size={16} /> Retour
         </button>
-        <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+        <PagesButton object={object} types={types} />
+        <span className="flex items-center gap-1.5 text-[13px] text-ink-muted max-sm:hidden">
           <TypeIcon name={type?.icon ?? ""} size={14} />
           {type?.name}
         </span>
         <span className="flex min-w-0 text-[13px]">
           <SpaceChip object={object} />
         </span>
+        <Crumbs object={object} />
+        {object.properties.draft === true && type && (
+          <button type="button" title="Ce n’est plus un brouillon" onClick={() => void patchObject(db, object.id, { properties: { draft: null } }, type)} className="flex h-7 items-center rounded-full bg-ink/10 px-2.5 text-[13px] text-ink-muted transition-colors hover:bg-ink/15 hover:text-ink">
+            Brouillon
+          </button>
+        )}
         <People people={people} />
       </div>
 
       <TitleField
         key={object.id}
         value={object.title}
+        isNew={!object.title && isWritten(object)}
         onSave={(title) => void patchObject(db, object.id, { title }, type)}
       />
 
@@ -171,12 +243,16 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
 
       <MentionContext.Provider value={mentionContext}>
         <Suspense fallback={<p className="px-[54px] py-4 text-ink-faint">Ouverture de l'éditeur…</p>}>
-          <PageEditor key={object.id} pageId={object.id} content={object.content} me={me} onPeople={setPeople} targets={targets} onChange={onChange} onCreateTarget={createTarget} />
+          <PageBlocksContext.Provider value={blocks}>
+          <PageEditor key={object.id} pageId={object.id} content={object.content} me={me} onPeople={setPeople} targets={targets} inserts={inserts} onChange={onChange} onCreateTarget={createTarget} />
+          </PageBlocksContext.Provider>
         </Suspense>
       </MentionContext.Provider>
 
+      {(isPage(object) || object.typeId === 'type.project') && <SubPages object={object} types={types} placed={placed} />}
+
       {mentionedIn.length > 0 && (
-        <section className="mt-10 border-t border-line px-[54px] pt-5">
+        <section className="mt-10 border-t border-line px-[54px] max-md:px-[18px] pt-5">
           <h2 className="mb-2 text-[13px] font-semibold text-ink-muted">Mentionné dans</h2>
           <ul className="flex flex-wrap gap-2">
             {mentionedIn.map((o) => (
@@ -198,7 +274,23 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   );
 }
 
-function TitleField({ value, onSave }: { value: string; onSave(title: string): void }) {
+/** How each way of looking is called in the "/" menu: by what one wants. */
+const VIEW_WORDS: Partial<Record<ViewRenderer, { title: string; subtext: string; aliases: string[] }>> = {
+  table: { title: 'Base de données', subtext: 'Un tableau d’objets, à remplir ici', aliases: ['tableau', 'table', 'lignes', 'colonnes'] },
+  list: { title: 'Liste d’objets', subtext: 'Une ligne par objet', aliases: ['liste'] },
+  kanban: { title: 'Kanban', subtext: 'Des colonnes par statut', aliases: ['tableau', 'board', 'colonnes'] },
+  calendar: { title: 'Calendrier', subtext: 'Ce qui a une date', aliases: ['agenda', 'dates', 'planning'] },
+  gallery: { title: 'Galerie', subtext: 'Jeux, films, livres…', aliases: ['médiathèque', 'collection', 'images'] },
+  dashboard: { title: 'Bilan', subtext: 'Où ça en est, en chiffres', aliases: ['tableau de bord', 'avancement', 'dashboard'] },
+};
+
+function TitleField({ value, isNew, onSave }: { value: string; isNew: boolean; onSave(title: string): void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // A page just made begins by its name.
+  const first = useRef(isNew);
+  useEffect(() => {
+    if (first.current) ref.current?.focus();
+  }, []);
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const save = () => {
@@ -206,6 +298,7 @@ function TitleField({ value, onSave }: { value: string; onSave(title: string): v
   };
   return (
     <textarea
+      ref={ref}
       aria-label="Titre de la page"
       rows={1}
       value={text}
@@ -215,10 +308,12 @@ function TitleField({ value, onSave }: { value: string; onSave(title: string): v
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          (e.target as HTMLTextAreaElement).blur();
+          const text = e.currentTarget.closest('article')?.querySelector<HTMLElement>('.alv-editor [contenteditable="true"]');
+          e.currentTarget.blur();
+          text?.focus();
         }
       }}
-      className="font-display field-sizing-content mb-2 w-full resize-none bg-transparent px-[54px] text-[44px] leading-[1.1] font-extrabold tracking-[-0.03em] outline-none placeholder:text-ink-faint/60"
+      className="font-display field-sizing-content mb-2 w-full resize-none bg-transparent px-[54px] max-md:px-[18px] text-[44px] leading-[1.1] font-extrabold tracking-[-0.03em] outline-none placeholder:text-ink-faint/60"
     />
   );
 }

@@ -54,6 +54,7 @@ import {
   parseGitHubObjectId,
   parseRepo,
   reversal,
+  subpagesUnder,
   typesIn,
   typeThere,
   type AlvObject,
@@ -66,8 +67,8 @@ import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal } from './acts';
 import { currentUserId } from './user';
 import { createSpace as insertSpace, insertLibraryViews } from './seed';
-import { extendsRenderer, toObject, toObjectType, toOutboxEntry } from './rows';
-import type { ObjectRow, ObjectTypeRow, OutboxRow } from './schema';
+import { extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation } from './rows';
+import type { ObjectRow, ObjectTypeRow, OutboxRow, RelationRow } from './schema';
 
 /**
  * Every write goes through here: one transaction per user action, always
@@ -210,13 +211,29 @@ export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to:
   });
 }
 
-/** To the trash: what it holds and what it is linked to stay as they are. */
-export async function deleteObject(db: PowerSyncDatabase, id: Id): Promise<void> {
+/** The written pages under one (decision 0036), as they are in the database now. */
+async function pagesBelow(tx: Transaction, id: Id, wanted: (deletedAt: string | null) => boolean): Promise<Id[]> {
+  const rows = await tx.getAll<{ id: string; type_id: string; deleted_at: string | null }>("SELECT id, type_id, deleted_at FROM objects WHERE type_id IN ('type.document', 'type.decision', 'type.diagram')");
+  const objects = new Map(rows.filter((r) => r.id === id || wanted(r.deleted_at)).map((r) => [r.id, { id: r.id, typeId: r.type_id, deletedAt: null }]));
+  if (!objects.has(id)) return [];
+  return subpagesUnder(id, objects, (await tx.getAll<RelationRow & { id: string }>("SELECT * FROM relations WHERE type_id = 'relation.belongs_to'")).map(toRelation));
+}
+
+/**
+ * To the trash: what it holds and what it is linked to stay as they are. A page
+ * takes its sub-pages along; returns how many. Gone at the same instant, they
+ * come back together.
+ */
+export async function deleteObject(db: PowerSyncDatabase, id: Id): Promise<number> {
   const at = nowIso();
-  await act(db, async (tx, name) => {
+  return act(db, async (tx, name) => {
     name(`mise à la corbeille de ${await titleIn(tx, id)}`);
-    await tx.execute('UPDATE objects SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [at, at, id]);
-    await logActivity(tx, id, 'delete', { deletedAt: [null, at] }, at);
+    const along = await pagesBelow(tx, id, (deleted) => deleted === null);
+    for (const one of [id, ...along]) {
+      await tx.execute('UPDATE objects SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [at, at, one]);
+      await logActivity(tx, one, 'delete', { deletedAt: [null, at] }, at);
+    }
+    return along.length;
   });
 }
 
@@ -224,10 +241,33 @@ export async function restoreObjects(db: PowerSyncDatabase, ids: readonly Id[]):
   const at = nowIso();
   await act(db, async (tx, name) => {
     name(ids.length === 1 ? `retour de ${await titleIn(tx, ids[0]!)}` : `retour de ${ids.length} éléments`);
+    const all = new Set(ids);
     for (const id of ids) {
+      const gone = (await tx.getOptional<{ deleted_at: string | null }>('SELECT deleted_at FROM objects WHERE id = ?', [id]))?.deleted_at;
+      if (gone) for (const page of await pagesBelow(tx, id, (deleted) => deleted === gone)) all.add(page);
+    }
+    for (const id of all) {
       await tx.execute('UPDATE objects SET deleted_at = NULL, updated_at = ? WHERE id = ?', [at, id]);
       await logActivity(tx, id, 'restore', { deletedAt: ['set', null] }, at);
     }
+  });
+}
+
+/** Puts a page in another one, or at the top (null). `from`: the one it leaves. */
+export async function setParent(db: PowerSyncDatabase, id: Id, from: Id | null, to: Id | null): Promise<void> {
+  if (from === to) return;
+  const at = nowIso();
+  await act(db, async (tx, name) => {
+    name(to ? `rangement de ${await titleIn(tx, id)} dans ${await titleIn(tx, to)}` : `sortie de ${await titleIn(tx, id)}`);
+    if (from)
+      for (const { id: relation } of await tx.getAll<{ id: string }>("SELECT id FROM relations WHERE from_id = ? AND to_id = ? AND type_id = 'relation.belongs_to'", [id, from])) {
+        await tx.execute('DELETE FROM relations WHERE id = ?', [relation]);
+        await logActivity(tx, id, 'unrelate', { 'relation.relation.belongs_to': [from, null] }, at);
+      }
+    if (!to || (await tx.getOptional("SELECT id FROM relations WHERE from_id = ? AND to_id = ? AND type_id = 'relation.belongs_to'", [id, to]))) return;
+    const space = await tx.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [id]);
+    await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), space?.space_id ?? null, id, to, 'relation.belongs_to', at]);
+    await logActivity(tx, id, 'relate', { 'relation.relation.belongs_to': [null, to] }, at);
   });
 }
 

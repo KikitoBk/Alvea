@@ -1,5 +1,5 @@
 import { Command } from 'cmdk';
-import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, Workflow } from 'lucide-react';
+import { Archive, CalendarDays, Check, Clapperboard, Cloud, Download, FileText, GalleryVerticalEnd, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, ListTree, LogIn, Palette, Paperclip, PenTool, Plus, RotateCcw, Search, Settings2, Shapes, Trash, Workflow } from 'lucide-react';
 import { useLayoutEffect } from 'react';
 import { QUIET_TYPE_KEYS, type AlvObject, type Space } from '@alvea/model';
 import { useObjectIndex, type TypeIndex } from '../data/hooks';
@@ -42,6 +42,7 @@ export function CommandPalette({
   onAddLibrary,
   onCreateGddTemplate,
   onCalendar,
+  onPages,
 }: {
   spaces: Space[];
   types: TypeIndex;
@@ -49,6 +50,7 @@ export function CommandPalette({
   onAddFiles: () => void;
   onCreateGddTemplate: () => void;
   onCalendar: () => void;
+  onPages: () => void;
   /** Adds the library's views to the open alvéole, when it has none. */
   onAddLibrary?: () => Promise<void>;
 }) {
@@ -159,6 +161,9 @@ export function CommandPalette({
           <Item value="calendrier agenda dates planning ouvrir vue" onSelect={() => run(onCalendar)}>
             <CalendarDays size={14} className="text-ink-muted" /> Ouvrir le calendrier
           </Item>
+          <Item value="pages sous-pages arbre documents arborescence notion ouvrir vue" onSelect={() => run(onPages)}>
+            <ListTree size={14} className="text-ink-muted" /> Ouvrir l’arbre des pages
+          </Item>
           <Item value="action accueil home" onSelect={() => run(() => goToSpace(null))}>
             <House size={14} className="text-ink-muted" /> Aller à l'accueil
           </Item>
@@ -236,10 +241,12 @@ export function CommandPalette({
                 value={`${o.title || 'Sans titre'} ${type?.name ?? ''} ${space?.name ?? ''} ${o.id}`}
                 onSelect={() =>
                   run(() => {
-                    goToSpace(o.spaceId);
                     // Writing goes straight to the page; anything else opens beside the view.
-                    if (type?.key === 'document' || type?.key === 'decision' || type?.key === 'diagram' || o.content != null) openPage(o.id);
-                    else select(o.id);
+                    if (type?.key === 'document' || type?.key === 'decision' || type?.key === 'diagram' || o.content != null) openPage(o.id, o.spaceId);
+                    else {
+                      goToSpace(o.spaceId);
+                      select(o.id);
+                    }
                   })
                 }
               >

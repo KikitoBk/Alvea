@@ -1,0 +1,52 @@
+import type { AlvObject, Id, PropertyValues, Space, ViewDef } from '@alvea/model';
+import { lazy } from 'react';
+import type { TypeIndex } from '../data/hooks';
+import { GraphView } from './graph/GraphView';
+import { TableView } from './TableView';
+
+// Home opens on the graph; other views, and their libraries, load when first opened.
+const CanvasView = lazy(() => import('./canvas/CanvasView').then((m) => ({ default: m.CanvasView })));
+const KanbanView = lazy(() => import('./KanbanView').then((m) => ({ default: m.KanbanView })));
+const ListView = lazy(() => import('./ListView').then((m) => ({ default: m.ListView })));
+const DashboardView = lazy(() => import('./DashboardView').then((m) => ({ default: m.DashboardView })));
+const CalendarView = lazy(() => import('./CalendarView').then((m) => ({ default: m.CalendarView })));
+const GalleryView = lazy(() => import('./GalleryView').then((m) => ({ default: m.GalleryView })));
+const PagesView = lazy(() => import('./PagesView').then((m) => ({ default: m.PagesView })));
+
+/** A view, drawn its way: full screen, or in the text of a page. */
+export function ViewBody({
+  spaceId,
+  onCreate,
+  ...props
+}: {
+  view: ViewDef;
+  objects: AlvObject[];
+  types: TypeIndex;
+  spaces: Map<string, Space>;
+  showSpace: boolean;
+  /** Where what is made on a canvas goes. */
+  spaceId: Id | null;
+  onCreate(properties?: PropertyValues, typeKey?: string, listId?: Id): Promise<Id | undefined>;
+}) {
+  const { view } = props;
+  switch (view.renderer) {
+    case 'kanban':
+      return <KanbanView key={view.id} {...props} onCreate={(p) => void onCreate(p)} />;
+    case 'canvas':
+      return <CanvasView key={view.id} {...props} spaceId={spaceId} onCreate={(p, typeKey) => onCreate(p, typeKey ?? 'task')} />;
+    case 'graph':
+      return <GraphView key={view.id} {...props} />;
+    case 'list':
+      return <ListView key={view.id} {...props} onCreate={(p) => void onCreate(p)} />;
+    case 'calendar':
+      return <CalendarView key={view.id} {...props} onCreate={(p, typeKey) => void onCreate(p, typeKey, view.query.within)} />;
+    case 'gallery':
+      return <GalleryView key={view.id} {...props} onCreate={(listId) => void onCreate({}, undefined, listId)} />;
+    case 'dashboard':
+      return <DashboardView key={view.id} {...props} />;
+    case 'pages':
+      return <PagesView key={view.id} {...props} />;
+    default:
+      return <TableView key={view.id} {...props} onCreate={() => void onCreate()} />;
+  }
+}

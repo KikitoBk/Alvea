@@ -1281,3 +1281,29 @@ html[data-theme="miel"][data-lens] .liquid.panel-slab {
 html[data-theme="miel"] .reader {
   background: #fff0cf;
 }
+/* Something else in the text of a page: a sub-page, a view. */
+.alv-editor .bn-block-content[data-content-type='subpage'],
+.alv-editor .bn-block-content[data-content-type='dataview'] {
+  width: 100%;
+}
+.page-inset {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  user-select: none;
+  cursor: default;
+}
+.page-inset :is(input, textarea) {
+  user-select: text;
+}
+.alv-editor .bn-block-content[data-content-type='subpage'] .page-inset {
+  /* Its icon under the first letter of the text around. */
+  margin-inline: -8px;
+  width: calc(100% + 16px);
+  font-size: 16px;
+}
+/* A text column is narrower than a screen. */
+.embedded-view table {
+  min-width: 540px;
+}

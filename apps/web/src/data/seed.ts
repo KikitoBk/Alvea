@@ -118,6 +118,7 @@ interface ViewSeed {
 const DEFAULT_VIEWS: ViewSeed[] = [
   { name: 'Tâches', renderer: 'table', query: { typeKeys: ['task'] } },
   { name: 'Tableau', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
+  { name: 'Pages', renderer: 'pages', query: {} },
   { name: 'Calendrier', renderer: 'calendar', query: {} },
   { name: 'Canvas', renderer: 'canvas', query: {} },
   { name: 'Graphe', renderer: 'graph', query: {} },
@@ -131,6 +132,7 @@ const HOME_VIEWS: ViewSeed[] = [
   { name: 'Graphe global', renderer: 'graph', query: {} },
   { name: 'Toutes les tâches', renderer: 'table', query: { typeKeys: ['task'], sort: [{ field: 'status', direction: 'asc' }] } },
   { name: 'Tableau global', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
+  { name: 'Toutes les pages', renderer: 'pages', query: {} },
   { name: 'Calendrier global', renderer: 'calendar', query: {} },
   { name: 'Canvas global', renderer: 'canvas', query: {} },
   { name: 'Bilan global', renderer: 'dashboard', query: {}, config: { groupBy: 'status' } },

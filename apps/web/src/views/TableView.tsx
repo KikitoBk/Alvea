@@ -40,7 +40,7 @@ export function TableView({
       <table className="w-full min-w-[720px] border-separate border-spacing-x-0 border-spacing-y-1.5" data-testid="table-view">
         <thead className="sticky top-0 z-10">
           <tr className="text-left text-[12px] text-ink-faint">
-            <th className="w-[38%] px-5 pt-1 pb-1 font-medium">Titre</th>
+            <th className="w-[38%] px-5 py-3 font-medium">Titre</th>
             {showType && <th className="px-2 py-3 font-medium">Type</th>}
             {showSpace && <th className="px-2 py-3 font-medium">Alvéole</th>}
             {columns.map((c) => (
@@ -71,6 +71,7 @@ export function TableView({
               <tr
                 key={o.id}
                 data-testid="table-row"
+                data-object={o.id}
                 onClick={() => select(o.id)}
                 className={`alv-slat group cursor-default ${selected ? 'is-selected on-ink' : ''}`}
               >
@@ -114,7 +115,7 @@ export function TableView({
       >
         <Plus size={14} /> Nouvelle ligne
       </button>
-      {rows.length === 0 && <p className="px-5 py-6 text-ink-faint">Rien ici pour l'instant. Créez une ligne pour commencer.</p>}
+      {rows.length === 0 && <p className="px-5 py-6 text-ink-faint">Rien ici pour l'instant. Crée une ligne pour commencer.</p>}
     </div>
   );
 }

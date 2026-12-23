@@ -41,7 +41,10 @@ export async function step(db: PowerSyncDatabase, way: 'undo' | 'redo'): Promise
 function writes(target: EventTarget | null): boolean {
   const el = target instanceof Element ? target : null;
   if (!el) return false;
-  if (el.closest('[contenteditable="true"], textarea')) return true;
+  if (el.closest('textarea')) return true;
+  // A table in a page is not its text, though it stands in it.
+  const editable = el.closest('[contenteditable]');
+  if (editable && editable.getAttribute('contenteditable') !== 'false') return true;
   return el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'color', 'button', 'submit', 'file'].includes(el.type);
 }
 

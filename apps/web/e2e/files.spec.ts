@@ -76,6 +76,8 @@ test('a 3D model is added, measured, seen in large, and still there offline', as
 
   // The bytes are on the device: a reload brings them back.
   await page.reload();
+  await expect(page.getByTestId('model-info').first()).toContainText('mm', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Retour' }).click();
   await expect(page.getByTestId('table-row').first()).toBeVisible();
   await context.setOffline(true);
   await palette(page, 'Anneau', /Anneau/);

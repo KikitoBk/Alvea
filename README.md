@@ -11,6 +11,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - appli installable (téléphone, tablette, ordinateur) qui s'ouvre sans réseau ; Ctrl+K → « Installer l'app » ;
 - pages : un éditeur par blocs pour chaque objet ; « @ » cite un objet et crée la relation, visible dans le graphe ;
 - **écrire une page à plusieurs** : chacun voit les lettres et le curseur des autres ; hors ligne ou en décalé, les deux versions se réunissent au lieu de s'écraser (décision 0033) ;
+- **pages dans les pages** : sous-pages, arbre des pages, fil d’Ariane, brouillons, et des tableaux, Kanban ou calendriers dans le texte (décision 0036) ;
 - **annuler partout** (Ctrl+Z, ou le menu sur téléphone), **corbeille**, et **sauvegarde** de toutes les alvéoles dans un .zip, à restaurer en entier ou en partie (décision 0034) ;
 - **modèles** : un document (un GDD, par exemple) peut servir de modèle à d'autres ; changer le modèle change tous ceux qui le suivent, sauf ce qu'ils ont réécrit ;
 - **types et propriétés personnels** : chaque alvéole crée ses types (Personnage, Quête…) et ajoute des propriétés à ceux qui existent ; toutes les vues savent s'en servir ;

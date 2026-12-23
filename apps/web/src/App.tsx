@@ -1,6 +1,6 @@
 import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
-import type { Id, PropertyValues, ViewDef, ViewRenderer } from '@alvea/model';
+import type { Id, ViewDef } from '@alvea/model';
 import { LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
@@ -23,29 +23,24 @@ import { TemplateDialog, useNewGddTemplate } from './components/Templates';
 import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
-import { addLibraryViews, createObject, createRelation, createView } from './data/repo';
+import { addLibraryViews, createView } from './data/repo';
 import { useNoticeKeeper, useOpenFromNotice } from './data/notices';
 import { useAgendaSender, usePushKeeper } from './data/push';
 import { useReleaseKeeper } from './data/releases';
 import { NoticeBell, NoticeToast } from './components/Notices';
 import { ActToast } from './components/ActToast';
+import { MovePageDialog } from './components/PageTree';
 import { TrashDialog } from './components/Trash';
 import { useUndoKeys } from './data/undo';
 import { useSharedAddress } from './shared';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
 import { RENDERER_ICONS } from './views/rendererIcons';
-import { spaceKey, useUi, type AddKind } from './state/ui';
-import { GraphView } from './views/graph/GraphView';
-import { TableView } from './views/TableView';
+import { spaceKey, useUi } from './state/ui';
+import { libraryKind, useCreate } from './views/useCreate';
+import { ViewBody } from './views/ViewBody';
+import { defaultTypeFor } from './views/viewModel';
 
-// Home opens on the graph; other views, and their libraries, load when first opened.
-const CanvasView = lazy(() => import('./views/canvas/CanvasView').then((m) => ({ default: m.CanvasView })));
-const KanbanView = lazy(() => import('./views/KanbanView').then((m) => ({ default: m.KanbanView })));
-const ListView = lazy(() => import('./views/ListView').then((m) => ({ default: m.ListView })));
-const DashboardView = lazy(() => import('./views/DashboardView').then((m) => ({ default: m.DashboardView })));
-const CalendarView = lazy(() => import('./views/CalendarView').then((m) => ({ default: m.CalendarView })));
-const GalleryView = lazy(() => import('./views/GalleryView').then((m) => ({ default: m.GalleryView })));
 const AddMedia = lazy(() => import('./components/AddMedia'));
 const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
 const TypesDialog = lazy(() => import('./components/Types'));
@@ -53,7 +48,6 @@ const BackupDialog = lazy(() => import('./components/BackupDialog'));
 const EpubReader = lazy(() => import('./pages/EpubReader'));
 const DesignEditor = lazy(() => import('./pages/DesignEditor'));
 const ViewSettings = lazy(() => import('./views/ViewSettings').then((m) => ({ default: m.ViewSettings })));
-import { defaultTypeFor } from './views/viewModel';
 
 export function App() {
   const [db, setDb] = useState<PowerSyncDatabase | null>(null);
@@ -78,12 +72,6 @@ export function App() {
       <Workspace />
     </PowerSyncContext.Provider>
   );
-}
-
-/** The kind a view is about, from its filter ("Films et séries": film). */
-function firstKind(view: ViewDef): AddKind | undefined {
-  const value = view.query.filters?.find((f) => f.field === 'media_kind')?.value;
-  return (Array.isArray(value) ? value[0] : value) as AddKind | undefined;
 }
 
 /** The design being edited, and for a moment the one just left (see DesignEditor). */
@@ -181,29 +169,19 @@ function Workspace() {
   const [homeTarget, setHomeTarget] = useState<Id | null>(null);
   const lastSpaceId = useUi((s) => s.lastSpaceId);
   const target = space ?? spaces.find((s) => s.id === homeTarget) ?? spaces.find((s) => s.id === lastSpaceId) ?? spaces.find((s) => s.kind === 'group') ?? spaces[0];
-  const viewType = view && defaultTypeFor(view, types)?.key;
-  const within = view?.query.within;
-  /** What this view would add to the library, when it is about it. */
-  const adds: AddKind | null | undefined = viewType === 'video' || viewType === 'link' ? viewType : viewType === 'media_item' ? firstKind(view!) : null;
+  const adds = libraryKind(view, types);
   const makes = view && defaultTypeFor(view, types);
-  const create = async (properties: PropertyValues = {}, typeKey?: string, listId?: Id) => {
-    // Looked for in a catalogue, or pasted, rather than typed.
-    if (!typeKey && adds !== null) {
-      setAddDialog({ kind: adds, spaceId: target?.id, listId: listId ?? within });
-      return undefined;
-    }
-    // Views over every type (canvas, graph) create tasks; typed views create their type.
-    const type = typeKey ? allTypes.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
-    if (!target || !type) return undefined;
-    // A type of one's own lives in its alvéole, wherever it is used from.
-    const id = await createObject(db, { spaceId: type.spaceId ?? target.id, type, title: '', properties });
-    // Made from a view of a list: it goes in it, or it would vanish.
-    if (!typeKey && within) await createRelation(db, id, within, 'relation.belongs_to');
-    // A note is written where it is, a design where one draws.
-    if (typeKey !== 'note') select(id);
-    if (type.key === 'design') openDesign({ id, mode: 'edit' });
-    return id;
-  };
+  const create = useCreate({
+    view,
+    types,
+    allTypes,
+    spaceId: target?.id,
+    made: (id, typeKey) => {
+      // A note is written where it is, a design where one draws.
+      if (typeKey !== 'note') select(id);
+      if (typeKey === 'design') openDesign({ id, mode: 'edit' });
+    },
+  });
 
   /** Makes one from a menu, and opens it where it is worked on. */
   const make = async (typeKey: string) => {
@@ -225,6 +203,11 @@ function Workspace() {
   const onCalendar = async () => {
     const known = views.find((v) => v.renderer === 'calendar');
     openView(currentSpaceId, known?.id ?? (await createView(db, currentSpaceId, { name: space ? 'Calendrier' : 'Calendrier global', renderer: 'calendar', query: {}, config: {} })));
+  };
+  /** The pages of where one is, as a tree: the same way. */
+  const onPages = async () => {
+    const known = views.find((v) => v.renderer === 'pages');
+    openView(currentSpaceId, known?.id ?? (await createView(db, currentSpaceId, { name: 'Pages', renderer: 'pages', query: {}, config: {} })));
   };
   const onAddFiles = () =>
     pickFiles((files) => {
@@ -268,23 +251,7 @@ function Workspace() {
           {pageId ? (
             <PageView key={pageId} id={pageId} types={types} />
           ) : viewProps ? (
-            view.renderer === 'kanban' ? (
-              <KanbanView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
-            ) : view.renderer === 'canvas' ? (
-              <CanvasView key={view.id} {...viewProps} spaceId={target?.id ?? null} onCreate={(props, typeKey) => create(props, typeKey ?? 'task')} />
-            ) : view.renderer === 'graph' ? (
-              <GraphView key={view.id} {...viewProps} />
-            ) : view.renderer === 'list' ? (
-              <ListView key={view.id} {...viewProps} onCreate={(props) => void create(props)} />
-            ) : view.renderer === 'calendar' ? (
-              <CalendarView key={view.id} {...viewProps} onCreate={(props, typeKey) => void create(props, typeKey)} />
-            ) : view.renderer === 'gallery' ? (
-              <GalleryView key={view.id} {...viewProps} onCreate={(listId) => void create({}, undefined, listId)} />
-            ) : view.renderer === 'dashboard' ? (
-              <DashboardView key={view.id} {...viewProps} />
-            ) : (
-              <TableView key={view.id} {...viewProps} onCreate={() => void create()} />
-            )
+            <ViewBody {...viewProps} spaceId={target?.id ?? null} onCreate={create} />
           ) : (
             <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
           )}
@@ -327,6 +294,7 @@ function Workspace() {
           onFiles={onAddFiles}
           onGddTemplate={() => void onGddTemplate()}
           onCalendar={() => void onCalendar()}
+          onPages={() => void onPages()}
           onView={async () => {
             openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: {} }));
             setSettingsOpen(true);
@@ -341,6 +309,7 @@ function Workspace() {
         onCreate={(key) => void make(key)}
         onCreateGddTemplate={() => void onGddTemplate()}
         onCalendar={() => void onCalendar()}
+        onPages={() => void onPages()}
         onAddLibrary={onAddLibrary}
         onAddFiles={onAddFiles}
       />
@@ -357,6 +326,7 @@ function Workspace() {
       <NoticeToast />
       <ActToast />
       <TrashDialog />
+      <MovePageDialog types={types} />
       <SpaceDialog />
       <TemplateDialog types={types} defaultSpaceId={target?.id ?? null} />
       <Suspense fallback={null}>

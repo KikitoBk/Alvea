@@ -77,6 +77,7 @@ describe('when the server says no', () => {
     const p = syncProblem('HTTP : {"error":{"code":"PSYNC_S2302","status":503}}');
     expect(p.text).toContain('sync-config.yaml');
     expect(p.detail).toContain('PSYNC_S2302');
+    expect(syncProblem('[PSYNC_S2105] Unexpected "aud" claim value: "authenticated"').text).toContain('JWT Audience');
     expect(syncProblem('PSYNC_S2101 signature verification failed').text).toContain('Client Auth');
     expect(syncProblem('PGRST205 Could not find the table').text).toContain('schema.sql');
     expect(syncProblem('TypeError: Failed to fetch').text).toContain('réseau');

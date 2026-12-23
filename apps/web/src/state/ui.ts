@@ -15,6 +15,8 @@ interface UiState {
   selectedId: Id | null;
   /** Object whose page is open full screen, over the current view. */
   pageId: Id | null;
+  /** The page one is choosing a place for. */
+  movingPageId: Id | null;
   paletteOpen: boolean;
   /** Alvéole dialog: create one, its settings, or join one with a code. */
   spaceDialog: SpaceDialog | null;
@@ -38,8 +40,11 @@ interface UiState {
 
   goToSpace(spaceId: Id | null): void;
   openView(spaceId: Id | null, viewId: Id): void;
-  /** Opens an object's page (and selects it, so its properties sit beside). */
-  openPage(id: Id | null): void;
+  /** Opens an object's page (and selects it, so its properties sit beside). `spaceId`: when it is seen from another alvéole. */
+  openPage(id: Id, spaceId?: Id): void;
+  /** Back to the page one came from, or to the view: also what the phone's own back does. */
+  leavePage(): void;
+  setMovingPage(id: Id | null): void;
   select(objectId: Id | null): void;
   setPaletteOpen(open: boolean): void;
   setSpaceDialog(dialog: SpaceDialog | null): void;
@@ -123,12 +128,38 @@ function loadPersisted(): Pick<UiState, 'spaceId' | 'lastSpaceId' | 'viewBySpace
   return { spaceId: null, lastSpaceId: null, viewBySpace: {} };
 }
 
+/**
+ * Pages open one from another: each has its place in the browser's history, so
+ * that "Retour", the phone's back and a reload do what one expects. The address
+ * does not change: a page is only there for who has its alvéole.
+ */
+interface PageState {
+  /** Null: a view, that one left for a page. */
+  page: Id | null;
+  space: Id | null;
+}
+const pageOf = (state: unknown): Id | null => {
+  const page = (state as Partial<PageState> | null)?.page;
+  return typeof page === 'string' ? page : null;
+};
+/** From a page to a view: back leads to that page again. */
+function leftForView() {
+  if (pageOf(window.history.state) !== null && useUi.getState().pageId !== null) window.history.pushState(null, '');
+}
+/** On a phone the panel would cover the page it goes with. */
+const beside = (pageId: Id) => ({ selectedId: window.matchMedia('(max-width: 767px)').matches ? null : pageId });
+
+/** Reloaded on a page: still there. */
+const opened = pageOf(window.history.state);
+
 export const spaceKey = (spaceId: Id | null) => spaceId ?? 'home';
 
-export const useUi = create<UiState>((set) => ({
+export const useUi = create<UiState>((set, get) => ({
   ...loadPersisted(),
   selectedId: null,
-  pageId: null,
+  ...(opened && beside(opened)),
+  pageId: opened,
+  movingPageId: null,
   paletteOpen: false,
   spaceDialog: null,
   addDialog: null,
@@ -141,11 +172,26 @@ export const useUi = create<UiState>((set) => ({
   readingId: null,
   theme: loadTheme(),
 
-  goToSpace: (spaceId) => set((s) => ({ spaceId, lastSpaceId: spaceId ?? s.lastSpaceId, pageId: null })),
-  openView: (spaceId, viewId) =>
-    set((s) => ({ spaceId, lastSpaceId: spaceId ?? s.lastSpaceId, pageId: null, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } })),
-  // On a phone the panel would cover the page it goes with.
-  openPage: (pageId) => set(pageId ? { pageId, selectedId: window.matchMedia('(max-width: 767px)').matches ? null : pageId } : { pageId: null }),
+  goToSpace: (spaceId) => {
+    leftForView();
+    set((s) => ({ spaceId, lastSpaceId: spaceId ?? s.lastSpaceId, pageId: null }));
+  },
+  openView: (spaceId, viewId) => {
+    leftForView();
+    set((s) => ({ spaceId, lastSpaceId: spaceId ?? s.lastSpaceId, pageId: null, viewBySpace: { ...s.viewBySpace, [spaceKey(spaceId)]: viewId } }));
+  },
+  openPage: (pageId, spaceId) => {
+    const s = get();
+    const at = spaceId ?? s.spaceId;
+    if (s.pageId === null) window.history.replaceState({ page: null, space: s.spaceId } satisfies PageState, '');
+    if (s.pageId !== pageId) window.history.pushState({ page: pageId, space: at } satisfies PageState, '');
+    set({ pageId, spaceId: at, lastSpaceId: at ?? s.lastSpaceId, ...beside(pageId) });
+  },
+  leavePage: () => {
+    if (pageOf(window.history.state) !== null && window.history.length > 1) window.history.back();
+    else set({ pageId: null });
+  },
+  setMovingPage: (movingPageId) => set({ movingPageId }),
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setSpaceDialog: (spaceDialog) => set({ spaceDialog }),
@@ -169,6 +215,13 @@ export const useUi = create<UiState>((set) => ({
 }));
 
 applyTheme(useUi.getState().theme);
+
+window.addEventListener('popstate', (e) => {
+  const pageId = pageOf(e.state);
+  const space = (e.state as PageState | null)?.space;
+  if (pageId === null) return useUi.setState(space === undefined ? { pageId: null } : { pageId: null, spaceId: space });
+  useUi.setState({ pageId, spaceId: space ?? null, ...beside(pageId) });
+});
 
 useUi.subscribe((s) => {
   try {

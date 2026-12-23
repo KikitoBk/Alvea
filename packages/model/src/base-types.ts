@@ -130,7 +130,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     icon: 'file-text',
     renderer: 'document',
     // `template`: other documents can follow this one (decision 0025).
-    properties: [tags, { key: 'template', label: 'Modèle', kind: 'checkbox', hidden: true }],
+    properties: [tags, { key: 'draft', label: 'Brouillon', kind: 'checkbox' }, { key: 'template', label: 'Modèle', kind: 'checkbox', hidden: true }],
   }),
   define({
     key: 'decision',

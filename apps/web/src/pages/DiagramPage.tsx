@@ -2,6 +2,7 @@ import { DIAGRAM_STARTERS, diagramsIn, type AlvObject, type ObjectType } from '@
 import { ArrowLeft, Copy, Download, LoaderCircle, Maximize, Minus, Plus, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DiagramImage, diagramText, errorText, useDiagram } from '../components/Diagrams';
+import { Crumbs } from '../components/PageTree';
 import { SpaceChip } from '../components/SpaceChip';
 import { TypeIcon } from '../components/ui';
 import { useDb } from '../data/hooks';
@@ -14,7 +15,7 @@ const SAVE_DELAY_MS = 600;
 /** A PlantUML diagram (decision 0027): its text on one side, the drawing it makes on the other. */
 export default function DiagramPage({ object, type }: { object: AlvObject; type: ObjectType }) {
   const db = useDb();
-  const openPage = useUi((s) => s.openPage);
+  const leavePage = useUi((s) => s.leavePage);
   const stored = diagramText(object);
   const [text, setText] = useState(stored);
   const [side, setSide] = useState<'text' | 'drawing'>('drawing');
@@ -77,7 +78,7 @@ export default function DiagramPage({ object, type }: { object: AlvObject; type:
   return (
     <article data-drop-object={object.id} data-drop-space={object.spaceId} className="mx-auto flex h-full max-w-[1500px] flex-col px-2" data-testid="diagram-page">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-2 pb-3">
-        <button type="button" onClick={() => openPage(null)} className="flex h-9 items-center gap-2 rounded-full px-3 text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
+        <button type="button" onClick={leavePage} className="flex h-9 items-center gap-2 rounded-full px-3 text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
           <ArrowLeft size={16} /> Retour
         </button>
         <span className="flex items-center gap-1.5 text-[13px] text-ink-muted max-md:hidden">
@@ -87,6 +88,7 @@ export default function DiagramPage({ object, type }: { object: AlvObject; type:
         <span className="flex min-w-0 text-[13px]">
           <SpaceChip object={object} />
         </span>
+        <Crumbs object={object} />
         <TitleField key={object.id} value={object.title} onSave={(title) => void patchObject(db, object.id, { title }, type)} />
       </div>
 

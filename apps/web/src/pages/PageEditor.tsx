@@ -12,6 +12,7 @@ import { LIVE, joinPage } from '../data/live';
 import { diagramBlocksExtension } from './diagramBlocks';
 import { absorb, blocksOf, fragmentOf, isSaved, readPage, receive, stateOf } from './liveDoc';
 import type { MentionTarget } from './mentions';
+import type { PageInsert } from './pageBlocks';
 import { schema } from './schema';
 
 /**
@@ -81,11 +82,13 @@ export interface PageEditorProps {
   targets: MentionTarget[];
   /** Something to save. `read` gives it when the time comes; `mine` is false for what someone else wrote. */
   onChange(read: () => Written, mine: boolean): void;
+  /** What the "/" menu adds to the editor's own blocks. */
+  inserts: PageInsert[];
   /** "@nouveau titre" when nothing matches: creates the object, returns its id. */
   onCreateTarget(title: string): Promise<string | undefined>;
 }
 
-export default function PageEditor({ pageId, content, me, onPeople, targets, onChange, onCreateTarget }: PageEditorProps) {
+export default function PageEditor({ pageId, content, me, onPeople, targets, inserts, onChange, onCreateTarget }: PageEditorProps) {
   const [{ doc, awareness }] = useState(() => {
     const doc = readPage(content, pageId);
     return { doc, awareness: new Awareness(doc) };
@@ -100,8 +103,8 @@ export default function PageEditor({ pageId, content, me, onPeople, targets, onC
   );
 
   // Latest props for the callbacks the editor holds on to.
-  const latest = useRef({ targets, onChange, onCreateTarget, onPeople });
-  latest.current = { targets, onChange, onCreateTarget, onPeople };
+  const latest = useRef({ targets, inserts, onChange, onCreateTarget, onPeople });
+  latest.current = { targets, inserts, onChange, onCreateTarget, onPeople };
 
   // What is saved, here or elsewhere, comes in. Its own echo changes nothing.
   const known = useRef(content);
@@ -206,7 +209,16 @@ export default function PageEditor({ pageId, content, me, onPeople, targets, onC
           insertOrUpdateBlockForSlashMenu(editor, { type: 'codeBlock', props: { language: 'plantuml' }, content: DIAGRAM_STARTERS[0]!.source });
         },
       });
-      return filterSuggestionItems(items, query);
+      const mine: DefaultReactSuggestionItem[] = latest.current.inserts.map(({ block, then, ...item }) => ({
+        ...item,
+        onItemClick: () =>
+          void block().then((made) => {
+            if (!made) return;
+            const { id } = insertOrUpdateBlockForSlashMenu(editor, made as never);
+            then?.({ ...made, id });
+          }),
+      }));
+      return filterSuggestionItems([...mine, ...items], query);
     },
     [editor],
   );

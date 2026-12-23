@@ -121,6 +121,11 @@ export function pageMarkdown(content: unknown, titleOf: (id: string) => string |
       const text = inline(block.content);
       number = block.type === 'numberedListItem' ? number + 1 : 0;
       switch (block.type) {
+        case 'subpage':
+          lines.push('', `${indent}${titleOf(String(props.page)) ?? String(props.title ?? '')}`, '');
+          break;
+        case 'dataview':
+          break;
         case 'heading':
           lines.push('', `${'#'.repeat(Math.min(Number(props.level) || 1, 6))} ${text}`, '');
           break;
