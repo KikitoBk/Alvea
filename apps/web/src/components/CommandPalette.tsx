@@ -247,7 +247,7 @@ const start = named[0]?.title[0]?.[0];
           <Kbd>Échap</Kbd>
         </span>
       </div>
-      {asked && (hits.length > 0 || only) && (
+      {asked && (kinds.length > 1 || (here.path.length > 0 && (hits.length > 0 || only))) && (
         <div role="group" aria-label="Filtrer les résultats" className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2 [scrollbar-width:none]">
           {here.path.length > 0 && (
             <Chip on={only} onClick={() => setOnly((o) => !o)}>

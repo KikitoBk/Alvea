@@ -67,6 +67,9 @@ test('names, links and people answer, each in its place, and one can narrow', as
   await page.getByPlaceholder(/Chercher/).fill('corbier');
   await expect(palette(page).getByRole('option', { name: /^Côté maternel/ })).toContainText('Dans l’arbre : Jeanne Corbier');
 
+  // A single one, from the Home: nothing to narrow.
+  await expect(palette(page).getByRole('group', { name: 'Filtrer les résultats' })).toHaveCount(0);
+
   await page.getByPlaceholder(/Chercher/).fill('projet alvéa');
   await expect(palette(page).getByRole('option').first()).toContainText('Projet Alvéa');
   const filters = palette(page).getByRole('group', { name: 'Filtrer les résultats' });
