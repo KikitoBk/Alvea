@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_OBJECT_TYPES, groupableFields, operatorLabel, operatorsFor, summarize, viewFields, type AlvObject } from './index';
+import { BASE_OBJECT_TYPES, groupableFields, operatorLabel, operatorsFor, summarize, viewFields, viewLike, type AlvObject, type ViewDef } from './index';
 
 const types = new Map(BASE_OBJECT_TYPES.map((t) => [t.id, t]));
 const task = BASE_OBJECT_TYPES.find((t) => t.key === 'task')!;
@@ -65,5 +65,35 @@ describe('dashboard', () => {
 
   it('lists the latest changes first', () => {
     expect(s.recent[0]!.typeId).toBe(doc.id);
+  });
+});
+
+describe('from the views of one alvéole to those of another', () => {
+  const view = (id: string, renderer: ViewDef['renderer'], name = id, typeKeys?: string[]): ViewDef => ({ id, spaceId: 's', name, renderer, query: typeKeys ? { typeKeys } : {}, config: {}, position: 0 });
+  const there = [view('t1', 'table', 'Tâches', ['task']), view('c1', 'canvas', 'Canvas'), view('c2', 'canvas', 'Plan'), view('t2', 'table', 'Tous les objets')];
+  const to = (from: ViewDef | undefined, last?: string, views = there) => viewLike(views, from, last)?.id;
+
+  it('a canvas leads to the canvas, whatever was open there', () => {
+    expect(to(view('x', 'canvas', 'Canvas'), 't1')).toBe('c1');
+    expect(to(view('x', 'canvas', 'Canvas global'))).toBe('c1');
+    // Two that fit as well: the last one looked at.
+    expect(to(view('x', 'canvas', 'Canvas global'), 'c2')).toBe('c2');
+    expect(to(view('x', 'canvas', 'Plan'), 'c1')).toBe('c2');
+  });
+
+  it('the very same view stays, when it is there too', () => {
+    expect(to(there[2], 'c1')).toBe('c2');
+  });
+
+  it('a table of tasks leads to the tasks, one of everything to everything', () => {
+    expect(to(view('x', 'table', 'Toutes les tâches', ['task']), 't2')).toBe('t1');
+    expect(to(view('x', 'table', 'Inventaire'), 't1')).toBe('t2');
+  });
+
+  it('with none drawn that way: the last one there, or the first, or nothing', () => {
+    expect(to(view('x', 'gallery'), 't2')).toBe('t2');
+    expect(to(view('x', 'gallery'), 'gone')).toBe('t1');
+    expect(to(undefined, 'c2')).toBe('c2');
+    expect(to(view('x', 'canvas'), undefined, [])).toBeUndefined();
   });
 });

@@ -6,6 +6,9 @@ export const overview = (page: Page) => page.getByRole('button', { name: 'Vue d�
 
 /** Into an alvéole of the starter content, going through (decision 0038). */
 export async function goInto(page: Page, name: string) {
+  // From the views, the comb leads to other views (decision 0041).
+  const through = page.getByRole('button', { name: 'Alvéoles', exact: true });
+  if (await through.isVisible()) await through.click();
   if (name === 'Personnel' || name === 'Accueil') await dock(page).getByRole('button', { name, exact: true }).click();
   else {
     await dock(page).getByRole('button', { name: 'Partagé', exact: true }).click();

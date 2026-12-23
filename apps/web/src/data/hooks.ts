@@ -95,14 +95,16 @@ export function useTrash(spaceId: Id | null): TrashedObject[] {
   return useMemo(() => data.map((r) => ({ object: toObject(r), by: (r as { trashed_by: string | null }).trashed_by })), [data]);
 }
 
-export function useViews(spaceId: Id | null): ViewDef[] {
-  const { data } = useQuery(
-    spaceId === null
-      ? 'SELECT * FROM views WHERE space_id IS NULL ORDER BY position'
-      : 'SELECT * FROM views WHERE space_id = ? ORDER BY position',
-    spaceId === null ? [] : [spaceId],
-  );
+/** The views of everywhere; those of the Home have no alvéole. */
+export function useAllViews(): ViewDef[] {
+  const { data } = useQuery('SELECT * FROM views ORDER BY position');
   return useMemo(() => data.map(toView), [data]);
+}
+
+/** Taken out of all of them: from one alvéole to the next, those of the first are never shown for a moment. */
+export function useViews(spaceId: Id | null): ViewDef[] {
+  const all = useAllViews();
+  return useMemo(() => all.filter((v) => v.spaceId === spaceId), [all, spaceId]);
 }
 
 /** Relations where the object is the source or the target. */

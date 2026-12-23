@@ -173,7 +173,8 @@ function Workspace() {
   const readingId = useUi((s) => s.readingId);
   const addFiles = useAddFiles();
   const views = useViews(currentSpaceId);
-  const ofSpace = useObjects(currentSpaceId);
+  // Taken out of everything: from one canvas to the next, what is in the first is never laid out on the second.
+  const ofSpace = useMemo(() => (currentSpaceId ? everything.filter((o) => o.spaceId === currentSpaceId) : everything), [everything, currentSpaceId]);
   // Everything at once is everything in here: a project's views are those of its alvéole, on what it holds.
   const objects = useMemo(() => {
     if (inside) {
@@ -184,7 +185,8 @@ function Workspace() {
     const mine = new Set(spaces.filter((s) => s.kind === door).map((s) => s.id));
     return ofSpace.filter((o) => mine.has(o.spaceId));
   }, [ofSpace, inside, door, spaces, here.places]);
-  const requestedView = viewBySpace[placeKey({ spaceId: currentSpaceId, door, insideId: inside?.id ?? null })];
+  const place = placeKey({ spaceId: currentSpaceId, door, insideId: inside?.id ?? null });
+  const requestedView = viewBySpace[place];
   const view: ViewDef | undefined = views.find((v) => v.id === requestedView) ?? views[0];
   const viewPending = Boolean(requestedView) && view?.id !== requestedView && views.length > 0 && Date.now() - lastViewRequest.current < 3000;
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
@@ -272,7 +274,7 @@ function Workspace() {
       <Ambient />
       <LiquidLens />
       {/* The open alvéole's name, cast huge behind the work; keyed so it re-enters on change. */}
-      <div key={placeKey({ spaceId: currentSpaceId, door, insideId: inside?.id ?? null })} className="space-title" aria-hidden>
+      <div key={place} className="space-title" aria-hidden>
         {here.name}
       </div>
 
@@ -284,14 +286,14 @@ function Workspace() {
       >
         {/* Going through, the place says its name itself. */}
         {(!comb || here.path.length === 0) && <h1 className="sr-only">{here.name}</h1>}
-        <Crash shows={`${placeKey({ spaceId: currentSpaceId, door, insideId: inside?.id ?? null })} ${pageId ?? (overview ? view?.id : '')}`}>
+        <Crash shows={`${place} ${pageId ?? (overview ? view?.id : '')}`}>
         <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture de la vue…</p>}>
           {pageId ? (
             <PageView key={pageId} id={pageId} types={types} />
           ) : comb ? (
             <PlaceScreen types={types} objects={objects} onCreate={create} />
           ) : viewProps ? (
-            <ViewBody {...viewProps} spaceId={target?.id ?? null} onCreate={create} />
+            <ViewBody key={place} {...viewProps} spaceId={target?.id ?? null} onCreate={create} />
           ) : (
             <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
           )}
@@ -299,7 +301,7 @@ function Workspace() {
         </Crash>
       </main>
 
-      <CombDock />
+      <CombDock view={overview ? view : undefined} />
 
       {/* Lens bar: one floating capsule for views, count and the main action. */}
       <header className="liquid fixed top-4 left-1/2 z-20 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full p-1.5 max-sm:gap-1">

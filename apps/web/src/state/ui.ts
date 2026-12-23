@@ -56,6 +56,8 @@ interface UiState {
   enter(place: { id: Id; spaceId: Id }): void;
   setOverview(overview: boolean): void;
   openView(spaceId: Id | null, viewId: Id): void;
+  /** Elsewhere, still in the views (decision 0041). */
+  openViewAt(place: Place, viewId: Id): void;
   /** Opens an object's page (and selects it, so its properties sit beside). `spaceId`: when it is seen from another alvéole. */
   openPage(id: Id, spaceId?: Id, found?: { block?: string; words: string[] }): void;
   /** Back to the page one came from, or to the view: also what the phone's own back does. */
@@ -163,6 +165,8 @@ function loadPersisted(): Pick<UiState, 'lastSpaceId' | 'viewBySpace'> {
  * only there for who has its alvéole. The app itself always opens on the Home.
  */
 type Nav = Pick<UiState, 'spaceId' | 'door' | 'insideId' | 'overview' | 'pageId'>;
+/** Of these, what says which alvéole: not how one looks at it. */
+export type Place = Pick<Nav, 'spaceId' | 'door' | 'insideId'>;
 const HOME: Nav = { spaceId: null, door: null, insideId: null, overview: false, pageId: null };
 const navOf = (state: unknown): Nav => ({ ...HOME, ...((state as { alvea?: Partial<Nav> } | null)?.alvea ?? {}) });
 const sameNav = (a: Nav, b: Nav) => (Object.keys(HOME) as (keyof Nav)[]).every((k) => a[k] === b[k]);
@@ -233,7 +237,7 @@ try {
 window.history.replaceState({ alvea: start }, '');
 
 /** The view one looks through is remembered for each place. */
-export const placeKey = (n: Pick<UiState, 'spaceId' | 'door' | 'insideId'>) => n.insideId ?? n.spaceId ?? (n.door ? `door:${n.door}` : 'home');
+export const placeKey = (n: Place) => n.insideId ?? n.spaceId ?? (n.door ? `door:${n.door}` : 'home');
 
 export const useUi = create<UiState>((set, get) => ({
   ...loadPersisted(),
@@ -261,9 +265,9 @@ export const useUi = create<UiState>((set, get) => ({
   setOverview: (overview) => travel({ overview, pageId: null }),
   openView: (spaceId, viewId) => {
     const s = get();
-    const place = spaceId === s.spaceId ? { spaceId, door: s.door, insideId: s.insideId } : { spaceId, door: null, insideId: null };
-    travel({ ...place, overview: true, pageId: null }, { viewBySpace: { ...s.viewBySpace, [placeKey(place)]: viewId } });
+    s.openViewAt(spaceId === s.spaceId ? { spaceId, door: s.door, insideId: s.insideId } : { spaceId, door: null, insideId: null }, viewId);
   },
+  openViewAt: (place, viewId) => travel({ ...HOME, ...place, overview: true }, { viewBySpace: { ...get().viewBySpace, [placeKey(place)]: viewId } }),
   openPage: (pageId, spaceId, found) => {
     const s = get();
     if (found) set({ found: { pageId, ...found } });

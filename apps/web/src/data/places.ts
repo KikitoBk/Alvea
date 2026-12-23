@@ -1,6 +1,6 @@
 import { isPlace, placesAround, readPlaces, type AlvObject, type Places, type Space, type SpaceKind } from '@alvea/model';
 import { createContext, useContext, useMemo } from 'react';
-import { useUi } from '../state/ui';
+import { useUi, type Place } from '../state/ui';
 import { useAllRelations, useObjectIndex } from './hooks';
 
 /** Alvéoles in alvéoles (decision 0038): where one is, and the way there. */
@@ -10,6 +10,7 @@ export interface Step {
   name: string;
   /** What stands in its cell: a letter, or the icon of its type. */
   glyph: { letter: string } | { icon: string } | { door: SpaceKind };
+  at: Place;
   go(): void;
 }
 
@@ -29,13 +30,13 @@ export interface Here {
 
 export const DOOR_NAMES: Record<SpaceKind, string> = { personal: 'Personnel', group: 'Partagé' };
 
-export const spaceStep = (s: Space): Step => ({ key: s.id, name: s.name, glyph: { letter: s.icon || s.name.slice(0, 1) }, go: () => useUi.getState().goToSpace(s.id) });
+export const spaceStep = (s: Space): Step => ({ key: s.id, name: s.name, glyph: { letter: s.icon || s.name.slice(0, 1) }, at: { spaceId: s.id, door: null, insideId: null }, go: () => useUi.getState().goToSpace(s.id) });
 
 /** With a single alvéole of one's own, the door is that alvéole: nothing to choose behind it. */
 export function doorStep(kind: SpaceKind, spaces: readonly Space[]): Step {
   const mine = spaces.filter((s) => s.kind === 'personal');
   if (kind === 'personal' && mine.length === 1) return spaceStep(mine[0]!);
-  return { key: `door:${kind}`, name: DOOR_NAMES[kind], glyph: { door: kind }, go: () => useUi.getState().goToDoor(kind) };
+  return { key: `door:${kind}`, name: DOOR_NAMES[kind], glyph: { door: kind }, at: { spaceId: null, door: kind, insideId: null }, go: () => useUi.getState().goToDoor(kind) };
 }
 
 export function useWhere(spaces: readonly Space[], iconOf: (o: AlvObject) => string): Here {
@@ -50,7 +51,7 @@ export function useWhere(spaces: readonly Space[], iconOf: (o: AlvObject) => str
     const inside = space && found && isPlace(found) && found.spaceId === space.id ? found : null;
     const at = space ? null : door;
     const doors = [doorStep('personal', spaces), doorStep('group', spaces)];
-    const placeStep = (o: AlvObject): Step => ({ key: o.id, name: o.title || 'Sans titre', glyph: { icon: iconOf(o) }, go: () => useUi.getState().enter(o) });
+    const placeStep = (o: AlvObject): Step => ({ key: o.id, name: o.title || 'Sans titre', glyph: { icon: iconOf(o) }, at: { spaceId: o.spaceId, door: null, insideId: o.id }, go: () => useUi.getState().enter(o) });
     const path: Step[] = [];
     const first = space?.kind ?? at;
     if (first) path.push(doors[first === 'personal' ? 0 : 1]!);

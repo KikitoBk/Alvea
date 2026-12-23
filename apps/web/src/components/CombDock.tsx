@@ -1,7 +1,9 @@
+import { viewLike, type ViewDef } from '@alvea/model';
 import { House, Plus, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useHere } from '../data/places';
-import { useUi } from '../state/ui';
+import { useAllViews } from '../data/hooks';
+import { spaceStep, useHere, type Step } from '../data/places';
+import { placeKey, useUi } from '../state/ui';
 import { Glyph } from './Places';
 import { usePlaceDrop } from './MovePlace';
 import { useNarrow } from './narrow';
@@ -14,26 +16,36 @@ const STEP = 1.5 * R + 3; // vertical distance between rows, with a hairline gap
 /**
  * Navigation as an actual piece of comb: cells zig-zag down the left edge,
  * each one a hexagon of liquid glass. Search, the Home and its two alvéoles, the
- * way to where one is: that one is filled with molten amber.
+ * way to where one is: that one is filled with molten amber. In the views it
+ * leads from one to the next: a canvas to the canvas there (decision 0041).
  */
-export function CombDock() {
+export function CombDock({ view }: { /** The one that is open. */ view?: ViewDef }) {
   // Narrow screens: the comb lies along the bottom edge instead of the left one.
   const narrow = useNarrow();
   const here = useHere();
   const { goToSpace, select, setPaletteOpen, setSpaceDialog } = useUi.getState();
-  const go = (step: () => void) => () => {
-    step();
+  const overview = useUi((s) => s.overview);
+  const views = useAllViews();
+  const go = (step: Pick<Step, 'at' | 'go'>) => () => {
+    const { viewBySpace, openViewAt } = useUi.getState();
+    const there = overview ? viewLike(views.filter((v) => v.spaceId === step.at.spaceId), view, viewBySpace[placeKey(step.at)]) : undefined;
+    if (there) openViewAt(step.at, there.id);
+    else step.go();
     select(null);
   };
 
   // The two doors stay; under the one that is open, the way to where one is.
   const at = here.path.at(-1)?.key;
   const way = here.path.slice(1).slice(narrow ? -1 : -3);
-  const steps = here.doors.flatMap((d) => (d.key === here.path[0]?.key ? [d, ...way] : [d]));
+  // In a view nothing else on the screen leads to the alvéoles behind a door. On a phone, when there is room.
+  const behind = overview && here.door ? here.spaces.filter((s) => s.kind === here.door).map(spaceStep) : [];
+  const next = narrow && behind.length > 1 ? [] : behind.slice(0, 5);
+  const steps = here.doors.flatMap((d) => (d.key === here.path[0]?.key ? [d, ...way, ...next] : [d]));
+  const home = { at: { spaceId: null, door: null, insideId: null }, go: () => goToSpace(null) };
   const cells: Array<{ key: string; label: string; hint?: string; active: boolean; onClick: () => void; glyph: ReactNode }> = [
     { key: 'search', label: 'Rechercher', hint: 'Ctrl K', active: false, onClick: () => setPaletteOpen(true), glyph: <Search size={17} /> },
-    { key: 'home', label: 'Accueil', active: here.path.length === 0, onClick: go(() => goToSpace(null)), glyph: <House size={17} /> },
-    ...steps.map((s) => ({ key: s.key, label: s.name, active: s.key === at, onClick: go(s.go), glyph: <Glyph of={here.doors.includes(s) ? { door: s === here.doors[0] ? 'personal' : 'group' } : s.glyph} size={17} /> })),
+    { key: 'home', label: 'Accueil', active: here.path.length === 0, onClick: go(home), glyph: <House size={17} /> },
+    ...steps.map((s) => ({ key: s.key, label: s.name, active: s.key === at, onClick: go(s), glyph: <Glyph of={here.doors.includes(s) ? { door: s === here.doors[0] ? 'personal' : 'group' } : s.glyph} size={17} /> })),
     { key: 'new', label: 'Nouvelle alvéole', active: false, onClick: () => setSpaceDialog({ mode: 'create' }), glyph: <Plus size={17} /> },
   ];
 

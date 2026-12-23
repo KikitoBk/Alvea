@@ -5,7 +5,7 @@
 import { isEmptyValue } from './properties';
 import { fieldValue } from './query';
 import { addDays, lastDay } from './when';
-import type { AlvObject, FilterOperator, ObjectType, PropertyDef, PropertyKind, SelectOption, ViewRenderer } from './types';
+import type { AlvObject, FilterOperator, Id, ObjectType, PropertyDef, PropertyKind, SelectOption, ViewDef, ViewRenderer } from './types';
 
 export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   table: 'Tableau',
@@ -18,6 +18,22 @@ export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   calendar: 'Calendrier',
   pages: 'Pages',
 };
+
+/**
+ * Going elsewhere without leaving the views (decision 0041): which one to open
+ * there. The very same if it is there too (a project has those of its alvéole);
+ * else one drawn the same way, rather of the same name, or of the same types, or
+ * the last looked at there; else, with none drawn that way, the last one, or the first.
+ */
+export function viewLike(there: readonly ViewDef[], from: ViewDef | undefined, last?: Id): ViewDef | undefined {
+  const typesOf = (v: ViewDef) => [...(v.query.typeKeys ?? [])].sort().join(' ');
+  const worth = (v: ViewDef) => {
+    const seen = v.id === last ? 1 : 0;
+    if (!from || v.renderer !== from.renderer) return seen;
+    return v.id === from.id ? 100 : 8 + (v.name === from.name ? 4 : 0) + (typesOf(v) === typesOf(from) ? 2 : 0) + seen;
+  };
+  return there.reduce<ViewDef | undefined>((best, v) => (best && worth(best) >= worth(v) ? best : v), undefined);
+}
 
 /** A field a view can filter or sort on: the title, or a property of its types. */
 export interface ViewField {
