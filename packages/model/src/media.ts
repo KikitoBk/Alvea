@@ -330,10 +330,17 @@ export function progressOf(properties: PropertyValues): number | null {
   return Math.min(1, progress / total);
 }
 
-/** One more episode or chapter: starting it says "en cours", the last one "terminé". */
-export function oneMore(properties: PropertyValues): PropertyValues {
-  const next = (typeof properties.progress === 'number' ? properties.progress : 0) + 1;
+/**
+ * At this episode or chapter: being in it says "en cours", at the last one
+ * "terminé". Back before the first, the state stays what one said it was.
+ * The Android widget follows the same rule (decision 0042, media-cases.json).
+ */
+export function atProgress(properties: PropertyValues, at: number): PropertyValues {
   const total = typeof properties.total === 'number' && properties.total > 0 ? properties.total : null;
-  if (total !== null && next >= total) return { progress: total, status: 'done' };
-  return { progress: next, ...(properties.status === 'in_progress' ? {} : { status: 'in_progress' }) };
+  if (total !== null && at >= total) return { progress: total, status: 'done' };
+  if (at <= 0) return { progress: 0 };
+  return { progress: at, ...(properties.status === 'in_progress' ? {} : { status: 'in_progress' }) };
 }
+
+/** One more episode or chapter. */
+export const oneMore = (properties: PropertyValues): PropertyValues => atProgress(properties, (typeof properties.progress === 'number' ? properties.progress : 0) + 1);

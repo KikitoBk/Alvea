@@ -17,7 +17,7 @@ export default defineConfig({
     launchOptions: process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
   },
   webServer: {
-    command: 'pnpm build && pnpm preview --port 4173 --strictPort',
+    command: 'pnpm run widget && pnpm build && pnpm preview --port 4173 --strictPort',
     url: 'http://localhost:4173',
     // Always test a fresh build: a leftover preview server would serve stale code.
     reuseExistingServer: false,

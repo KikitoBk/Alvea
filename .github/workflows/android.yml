@@ -1,0 +1,124 @@
+# Builds and tests the Android widget (decision 0042, apps/android). From main,
+# signed with the key kept in the repository's secrets, it is put under the
+# "android" release: the address people install and update it from.
+name: Widget Android
+
+on:
+  push:
+    paths:
+      - apps/android/**
+      - apps/web/src/widget/**
+      - apps/web/src/data/catalog.ts
+      - apps/web/src/data/relay.ts
+      - apps/web/src/components/CatalogResults.tsx
+      - apps/web/widget.html
+      - apps/web/vite.widget.config.ts
+      - packages/model/src/media*
+      - .github/workflows/android.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @alvea/web run widget
+      # The key, from the secrets, only on main: a build of a branch is signed for tests.
+      - name: Signing key
+        if: github.ref == 'refs/heads/main'
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEY" ] || exit 0
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/alvea.jks"
+          echo "ALVEA_KEYSTORE=$RUNNER_TEMP/alvea.jks" >> "$GITHUB_ENV"
+          echo "ALVEA_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+      - run: ./gradlew --console=plain :core:test :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+        working-directory: apps/android
+        env:
+          # Always above the ones built by hand: Android refuses to go back.
+          ALVEA_VERSION: ${{ github.run_number + 100 }}
+      - run: mv apps/android/app/build/outputs/apk/release/app-release.apk alvea-widget.apk
+      - if: env.ALVEA_KEYSTORE != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: alvea-widget
+          path: alvea-widget.apk
+
+  # On real Androids: the home screen's side of the widget, its page, its taps.
+  phone:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 28
+          - api: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @alvea/web run widget
+      - name: Let the emulator use the machine's own virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+        working-directory: apps/android
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: apps/android
+          script: bash phone.sh
+
+  release:
+    needs: [build, phone]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: alvea-widget
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [ -f alvea-widget.apk ] || { echo "::notice::Pas de clé dans les secrets du dépôt : rien n'est publié (docs/widget-android.md)."; exit 0; }
+          gh release view android > /dev/null 2>&1 || gh release create android --latest=false --title "Widget Android" --notes "Le widget d'Alvéa pour Android : télécharge alvea-widget.apk sur ton téléphone et ouvre-le. Une nouvelle version s'installe par-dessus l'ancienne."
+          gh release upload android alvea-widget.apk --clobber

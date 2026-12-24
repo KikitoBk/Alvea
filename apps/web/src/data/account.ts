@@ -6,6 +6,7 @@ import { AppSchema } from './schema';
 import { forgetActs } from './acts';
 import { clearBlobs, forgetDeviceNotes } from './blobs';
 import { setGithubToken } from './github';
+import { relayAs } from './relay';
 import { ensureAccountBasics, refreshBuiltins, seedIfEmpty } from './seed';
 import { LOCAL_USER_ID, setCurrentUserId } from './user';
 
@@ -108,6 +109,14 @@ export const useAccount = create<AccountState>((set) => ({
   dialogOpen: false,
   setDialogOpen: (dialogOpen) => set({ dialogOpen }),
 }));
+
+if (accountsEnabled)
+  relayAs({
+    url: config.supabaseUrl!,
+    key: config.supabaseKey!,
+    signedIn: () => useAccount.getState().mode === 'account',
+    token: async () => (await (await supabase()).auth.getSession()).data.session?.access_token ?? null,
+  });
 
 // ---------------------------------------------------------------------------
 // GitHub, through Supabase (decision 0013): the person approves Alvéa once on

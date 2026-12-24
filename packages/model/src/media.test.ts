@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { aniListOffers, findUrl, formatMinutes, fromAniList, fromCheapShark, fromIgdb, fromOpenLibrary, fromTmdb, fromTvMaze, fromWikidata, knownPages, linkRef, mediaProperties, titleFromUrl, watchOffers, youtubeId } from './index';
+import cases from './media-cases.json';
+import type { PropertyValues } from './types';
+import { aniListOffers, atProgress, findUrl, formatMinutes, fromAniList, fromCheapShark, fromIgdb, fromOpenLibrary, fromTmdb, fromTvMaze, fromWikidata, knownPages, linkRef, mediaProperties, oneMore, titleFromUrl, watchOffers, youtubeId } from './index';
 
 describe('catalogues', () => {
   it('reads each into the same shape', () => {
@@ -72,5 +74,14 @@ describe('addresses', () => {
   });
   it('writes playing time the way people say it', () => {
     expect([45, 210, 7700].map(formatMinutes)).toEqual(['45 min', '3,5 h', '128 h']);
+  });
+});
+
+describe('at a chapter', () => {
+  // The Android widget runs the same ones (apps/android/core).
+  it.each(cases)('$say', ({ properties, at, patch }) => expect(atProgress(properties as unknown as PropertyValues, at)).toEqual(patch));
+  it('one more is the next one', () => {
+    expect(oneMore({ progress: 57, status: 'in_progress' })).toEqual({ progress: 58 });
+    expect(oneMore({})).toEqual({ progress: 1, status: 'in_progress' });
   });
 });

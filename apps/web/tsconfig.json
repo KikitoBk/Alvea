@@ -5,5 +5,5 @@
     "noEmit": true,
     "types": ["vite/client", "node", "vite-plugin-pwa/react"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "vite.config.ts", "vite.widget.config.ts"]
 }

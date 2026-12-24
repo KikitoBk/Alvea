@@ -1,0 +1,13 @@
+[
+  { "say": "the first chapter starts it", "properties": { "status": "wishlist", "total": 120 }, "at": 1, "patch": { "progress": 1, "status": "in_progress" } },
+  { "say": "one more, already reading", "properties": { "status": "in_progress", "progress": 57, "total": 120 }, "at": 58, "patch": { "progress": 58 } },
+  { "say": "the last one ends it", "properties": { "status": "in_progress", "progress": 119, "total": 120 }, "at": 120, "patch": { "progress": 120, "status": "done" } },
+  { "say": "never past the last", "properties": { "status": "in_progress", "progress": 119, "total": 120 }, "at": 500, "patch": { "progress": 120, "status": "done" } },
+  { "say": "still coming out: there is no last one", "properties": { "status": "in_progress", "progress": 1130, "chapters_out": 1131 }, "at": 1131, "patch": { "progress": 1131 } },
+  { "say": "back from the end, one is in it again", "properties": { "status": "done", "progress": 24, "total": 24 }, "at": 23, "patch": { "progress": 23, "status": "in_progress" } },
+  { "say": "taken up again after a pause", "properties": { "status": "paused", "progress": 8, "total": 24 }, "at": 9, "patch": { "progress": 9, "status": "in_progress" } },
+  { "say": "back before the first", "properties": { "status": "in_progress", "progress": 1, "total": 24 }, "at": 0, "patch": { "progress": 0 } },
+  { "say": "never below nothing", "properties": { "status": "wishlist" }, "at": -3, "patch": { "progress": 0 } },
+  { "say": "a total of zero says nothing", "properties": { "status": "in_progress", "progress": 3, "total": 0 }, "at": 4, "patch": { "progress": 4 } },
+  { "say": "half a chapter", "properties": { "status": "in_progress", "progress": 10 }, "at": 10.5, "patch": { "progress": 10.5 } }
+]

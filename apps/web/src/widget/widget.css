@@ -1,0 +1,37 @@
+/* The page lies over the Home screen, which the phone darkens: nothing is painted but the sheet.
+   `--below` is the bar at the bottom of the phone, given by SheetActivity. */
+html,
+body {
+  background: transparent !important;
+  overscroll-behavior: none;
+}
+body::before,
+body::after {
+  content: none !important;
+}
+.sheet {
+  background:
+    radial-gradient(120% 60% at 10% -10%, rgb(255 236 205 / 0.1), transparent 60%),
+    var(--panel-bg);
+  border-top: 1px solid var(--color-line-strong);
+}
+html[data-theme="miel"] .sheet {
+  background: linear-gradient(180deg, #ffc44d, #ffad1f 60%);
+}
+.sheet input[type="number"] {
+  appearance: textfield;
+}
+.sheet input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+}
+/* A row that slides sideways, without a bar. */
+.slide {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.slide::-webkit-scrollbar {
+  display: none;
+}

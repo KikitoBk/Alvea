@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Alvéa</string>
+    <string name="widget">Mes listes</string>
+    <string name="widget_about">Tes mangas, films, séries et jeux : coche, avance d’un chapitre, ajoute.</string>
+    <string name="add">Ajouter</string>
+    <string name="read">Mettre à jour</string>
+    <color name="night">#0D0906</color>
+    <dimen name="widget_radius">24dp</dimen>
+
+    <style name="Chip">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:gravity">center</item>
+        <item name="android:layout_marginEnd">6dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingStart">11dp</item>
+        <item name="android:paddingEnd">11dp</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <!-- The page lies over the Home screen, darkened behind it. -->
+    <style name="Sheet" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.55</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

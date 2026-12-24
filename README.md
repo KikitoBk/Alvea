@@ -25,6 +25,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - **modèles 3D** (GLB, STL, 3MF, OBJ, PLY, FBX, DAE) : visionneuse avec dimensions, vignettes sur le canvas ;
 - les fichiers d'une alvéole peuvent être rangés dans un dépôt GitHub (100 Mo par fichier), et un dépôt peut être parcouru pour y prendre ses modèles 3D ;
 - **médiathèque** : jeux, films, séries, animes, mangas et livres cherchés dans des bases complètes, vidéos YouTube et liens ajoutés en collant ou en partageant une adresse ; listes, tags, avancement, où regarder légalement ; vue Galerie ;
+- **widget Android** : ses mangas, films, séries et jeux sur l'écran d'accueil du téléphone, « +1 chapitre », état et ajout sans ouvrir l'app (`docs/widget-android.md`) ;
 - comptes facultatifs : Steam (heures, succès), MyAnimeList et TMDB dans les deux sens ;
 - **Penpot intégré** : l'éditeur complet dans Alvéa, aux couleurs du thème choisi, sans compte ni serveur, même hors ligne ; un design est un objet, avec son aperçu, se présente en plein écran et se télécharge en `.penpot` ;
 - **design relié** : à côté du dessin, les tâches, documents et relations ; un bouton ou une planche se relie à une tâche, se retrouve sur le canvas et dans le graphe, et s'exporte (PNG, SVG, PDF) dans les fichiers d'Alvéa ;
@@ -74,6 +75,7 @@ apps/web         l'application (React + Vite)
   src/views      moteurs de vues (Table, Kanban, canvas/, graph/)
   src/components interface partagée (rayon de miel, panneau de contexte, palette, compte, éditeurs de propriétés)
   e2e            tests Playwright
+apps/android     le widget Android et sa petite app (Kotlin, Gradle)
 packages/penpot  Penpot sans serveur : module de réponse, service worker, récupération de l'éditeur (MPL 2.0)
 backend          schéma Supabase (tables + droits), relais (functions/alvea) et règles de synchro PowerSync
 docs             décisions d'architecture, guide de mise en ligne

@@ -1,11 +1,20 @@
 import { create } from 'zustand';
-import { accountsEnabled, supabase, useAccount } from './account';
 
 /**
  * Our relay on Supabase (decision 0019, backend/supabase/functions/alvea):
  * reaches the services that do not answer a website, and holds their keys.
  * Everything that uses it has something to fall back on without it.
  */
+/** Who calls it: the account of this app (account.ts), or the phone's widget (widget/phone.ts). */
+export interface Caller {
+  url: string;
+  key: string;
+  signedIn(): boolean;
+  token(): Promise<string | null>;
+}
+let caller: Caller | null = null;
+export const relayAs = (who: Caller) => void (caller = who);
+
 export interface Services {
   tmdb: boolean;
   steam: boolean;
@@ -39,11 +48,11 @@ export interface RelayCall {
 }
 
 export async function relay<T>(call: RelayCall): Promise<T> {
-  const session = (await (await supabase()).auth.getSession()).data.session;
-  if (!session) throw new RelayError('Connecte-toi à ton compte Alvéa.', 401);
-  const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL as string}/functions/v1/alvea`, {
+  const token = await caller?.token();
+  if (!caller || !token) throw new RelayError('Connecte-toi à ton compte Alvéa.', 401);
+  const res = await fetch(`${caller.url}/functions/v1/alvea`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${token}`, apikey: caller.key, 'Content-Type': 'application/json' },
     body: JSON.stringify(call),
   });
   const body = (await res.json().catch(() => ({}))) as T & { error?: unknown };
@@ -54,7 +63,7 @@ export async function relay<T>(call: RelayCall): Promise<T> {
 let asking: Promise<Services> | null = null;
 /** Which services the relay offers. Asked once; again after a failure of the network. */
 export function services(): Promise<Services> {
-  if (!accountsEnabled || useAccount.getState().mode !== 'account') return Promise.resolve(NONE);
+  if (!caller?.signedIn()) return Promise.resolve(NONE);
   asking ??= relay<Services>({ service: 'status' }).then(
     (s) => {
       const known = { ...NONE, ...s };
