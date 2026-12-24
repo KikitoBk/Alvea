@@ -112,7 +112,6 @@
   --color-type-repository: #a9bbd0;
   --color-type-file: #c6b19b;
   --color-type-asset: #c6b19b;
-  --color-type-collection: #e0b878;
   --color-type-media_item: #ff9f6b;
   --color-type-model3d: #9fd0ff;
   --color-type-issue: #cbe27a;
@@ -894,7 +893,6 @@ html[data-theme="miel"] {
   --color-type-repository: #34506e;
   --color-type-file: #5e4430;
   --color-type-asset: #5e4430;
-  --color-type-collection: #7a4a10;
   --color-type-media_item: #a8420f;
   --color-type-model3d: #22629e;
   --color-type-issue: #4a6300;
@@ -1227,7 +1225,6 @@ html[data-theme="miel"] .on-ink {
   --color-type-repository: #afc2d8;
   --color-type-file: #ecc98c;
   --color-type-asset: #ecc98c;
-  --color-type-collection: #ffc978;
   --color-type-media_item: #ffa06b;
   --color-type-model3d: #9fd0ff;
   --color-type-issue: #cbe27a;

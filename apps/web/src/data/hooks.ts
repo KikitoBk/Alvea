@@ -1,7 +1,8 @@
 import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
-import { typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, personIn } from '@alvea/model';
+import { typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, personIn, viewsHere } from '@alvea/model';
+import { currentUserId } from './user';
 import { toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
 /**
@@ -101,10 +102,13 @@ export function useAllViews(): ViewDef[] {
   return useMemo(() => data.map(toView), [data]);
 }
 
-/** Taken out of all of them: from one alvéole to the next, those of the first are never shown for a moment. */
-export function useViews(spaceId: Id | null): ViewDef[] {
+/**
+ * The views of where one is (decision 0045). Taken out of all of them: from one
+ * alvéole to the next, those of the first are never shown for a moment.
+ */
+export function useViews(spaceId: Id | null, placeId: Id | null = null, asked?: Id): ViewDef[] {
   const all = useAllViews();
-  return useMemo(() => all.filter((v) => v.spaceId === spaceId), [all, spaceId]);
+  return useMemo(() => viewsHere(all, { spaceId, placeId }, currentUserId(), asked), [all, spaceId, placeId, asked]);
 }
 
 /** Relations where the object is the source or the target. */
@@ -113,7 +117,7 @@ export function useRelationsOf(objectId: Id | null): Relation[] {
   return useMemo(() => data.map(toRelation), [data]);
 }
 
-/** Ids of what belongs to an object: a list's items, a project's tasks. */
+/** Ids of what belongs to an object: what is right in an alvéole. */
 export function useMembersOf(objectId: Id | null): ReadonlySet<Id> {
   const { data } = useQuery<{ from_id: string }>("SELECT from_id FROM relations WHERE to_id = ? AND type_id = 'relation.belongs_to'", [objectId ?? '']);
   return useMemo(() => new Set(data.map((r) => r.from_id)), [data]);

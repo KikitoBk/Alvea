@@ -274,7 +274,7 @@ function Add({ open, onOpen }: { open: Opening; onOpen(id: Id): void }) {
             ))}
           </select>
         )}
-        <div role="group" aria-label="Listes" className="slide -mr-5 flex min-w-0 flex-1 gap-1.5 pr-5">
+        <div role="group" aria-label="Alvéoles" className="slide -mr-5 flex min-w-0 flex-1 gap-1.5 pr-5">
           {here.map((l) => {
             const on = chosen.includes(l.id);
             return (
@@ -308,18 +308,12 @@ function Choose({ open, choice, onChoose }: { open: Opening; choice: Choice; onC
     onChoose(next);
     void ask('choose', { choice: next });
   };
-  const places = [{ value: null as string | null, label: 'Ma médiathèque' }, ...open.spaces.map((s) => ({ value: `space:${s.id}`, label: s.name }))];
+  const places = [{ value: null as string | null, label: 'Tout' }, ...open.spaces.map((s) => ({ value: `space:${s.id}`, label: s.name })), ...open.lists.map((l) => ({ value: `list:${l.id}`, label: l.name }))];
   return (
     <>
       <Title>Ce que montre le widget</Title>
-      <h2 className="mb-2 text-[14px] font-semibold text-ink-muted">D’où</h2>
-      <Chips label="D’où" of={places} value={choice.from} onPick={(from) => set({ from })} wrap />
-      {open.lists.length > 0 && (
-        <>
-          <Heading>Ou une liste</Heading>
-          <Chips label="Une liste" of={open.lists.map((l) => ({ value: `list:${l.id}` as string | null, label: l.name }))} value={choice.from} onPick={(from) => set({ from })} wrap />
-        </>
-      )}
+      <h2 className="mb-2 text-[14px] font-semibold text-ink-muted">De quelle alvéole</h2>
+      <Chips label="De quelle alvéole" of={places} value={choice.from} onPick={(from) => set({ from })} wrap />
       <Heading>Quoi</Heading>
       <Chips label="Quoi" of={KINDS} value={choice.kind} onPick={(kind) => set({ kind })} wrap />
       <Heading>État</Heading>
@@ -353,7 +347,7 @@ function SignIn({ open, onDone }: { open: Opening; onDone(next: Opening): void }
       }}
     >
       <Title>{open.account === 'expired' ? 'Reconnecte-toi' : 'Connecte ton compte Alvéa'}</Title>
-      <p className="mb-4 text-[16px] text-ink-muted">{open.account === 'expired' ? 'Ta session est finie. Ce que tu as changé depuis attend sur ce téléphone.' : 'Le même que dans l’app : le widget montre tes listes et y écrit.'}</p>
+      <p className="mb-4 text-[16px] text-ink-muted">{open.account === 'expired' ? 'Ta session est finie. Ce que tu as changé depuis attend sur ce téléphone.' : 'Le même que dans l’app : le widget montre tes alvéoles et y écrit.'}</p>
       <div className="flex flex-col gap-2.5">
         <input required type="email" autoComplete="username" aria-label="Adresse e-mail" placeholder="Adresse e-mail" value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD} />
         <input required type="password" autoComplete="current-password" aria-label="Mot de passe" placeholder="Mot de passe" value={password} onChange={(e) => setPassword(e.target.value)} className={FIELD} />

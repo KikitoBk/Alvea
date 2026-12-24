@@ -1,10 +1,13 @@
 import {
   dateFields,
   groupableFields,
+  isPlainWay,
   operatorLabel,
   operatorsFor,
   operatorTakesValue,
   PAGE_RENDERERS,
+  PLACE_TYPE,
+  plainWay,
   RENDERER_LABELS,
   THIS_PAGE,
   viewFields,
@@ -16,7 +19,7 @@ import {
   type ViewField,
   type ViewRenderer,
 } from '@alvea/model';
-import { ArrowDownNarrowWide, ArrowUpNarrowWide, Copy, Plus, Trash, X } from 'lucide-react';
+import { ArrowDownNarrowWide, ArrowUpNarrowWide, Copy, Plus, RotateCcw, Trash, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TypeIcon } from '../components/ui';
 import { useDraft } from '../components/useDraft';
@@ -36,12 +39,15 @@ const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline
  */
 export function ViewSettings({
   view: stored,
+  about,
   views,
   types,
   onClose,
   inPage,
 }: {
   view: ViewDef;
+  /** The same, over what there is where one is: without types of its own, it is about those. */
+  about?: ViewDef;
   views: ViewDef[];
   types: TypeIndex;
   onClose(): void;
@@ -49,7 +55,7 @@ export function ViewSettings({
   inPage?: { onSave(next: ViewDef): void; onRemove(): void; /** One of the alvéole's, shown there. */ shared: boolean };
 }) {
   const db = useDb();
-  const lists = useObjects(stored.spaceId).filter((o) => o.typeId === 'type.collection' || o.typeId === 'type.project');
+  const places = useObjects(stored.spaceId).filter((o) => o.typeId === PLACE_TYPE);
   // Edits apply here at once and are written behind: two quick changes in a
   // row build on each other instead of on a view not yet read back.
   const [view, setView] = useState(stored);
@@ -78,7 +84,10 @@ export function ViewSettings({
     };
   }, [onClose]);
 
-  const shown = viewTypes(view, types);
+  /** One of the ways every alvéole has: it is always there, under its name (decision 0045). */
+  const way = Boolean(view.config.way);
+  const over: ViewDef = view.query.typeKeys?.length || !about ? view : { ...view, query: { ...view.query, typeKeys: about.query.typeKeys } };
+  const shown = viewTypes(over, types);
   const fields = viewFields(shown);
   const fieldByKey = new Map(fields.map((f) => [f.key, f]));
   const groupable = groupableFields(shown);
@@ -89,7 +98,7 @@ export function ViewSettings({
     written.current = JSON.stringify(next);
     setView(next);
     if (inPage) inPage.onSave(next);
-    else void updateView(db, view.id, patch);
+    else void updateView(db, view, patch);
   };
   const setFilters = (next: Filter[]) => save({ query: { ...view.query, filters: next } });
   const setSorts = (next: Sort[]) => save({ query: { ...view.query, sort: next } });
@@ -118,19 +127,22 @@ export function ViewSettings({
 
   // From the click until the new view opens, this panel shows nothing to edit.
   const [switching, setSwitching] = useState(false);
+  /** One's own, where one is. */
+  const { way: _, ...ownConfig } = view.config;
+  const here = view.config.place ? { place: view.config.place } : {};
   const duplicate = async () => {
     setSwitching(true);
-    const id = await createView(db, view.spaceId, { name: `${view.name} (copie)`, renderer: view.renderer, query: view.query, config: view.config });
+    const id = await createView(db, view.spaceId, { name: `${view.name} (copie)`, renderer: view.renderer, query: view.query, config: ownConfig });
     openView(view.spaceId, id);
   };
   const addView = async () => {
     setSwitching(true);
-    const id = await createView(db, view.spaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: {} });
+    const id = await createView(db, view.spaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: here });
     openView(view.spaceId, id);
   };
   const remove = async () => {
     if (!window.confirm(`Supprimer la vue « ${view.name} » ? Les objets ne sont pas touchés.`)) return;
-    const next = views.find((v) => v.id !== view.id);
+    const next = views.find((v) => v.config.way && v.renderer === view.renderer);
     await deleteView(db, view.id);
     if (next) openView(view.spaceId, next.id);
     onClose();
@@ -139,7 +151,7 @@ export function ViewSettings({
   const dates = [...new Map(shown.flatMap((t) => dateFields(t)).map((d) => [d.key, d])).values()];
   // Every one there is, those a table does not show by itself included.
   const allColumns = [...new Map(shown.flatMap((t) => t.properties).filter((d) => !d.hidden).map((d) => [d.key, d])).values()];
-  const visible = new Set(propertyColumns(view, types).map((c) => c.key));
+  const visible = new Set(propertyColumns(over, types).map((c) => c.key));
   const toggleColumn = (key: string) => {
     const next = allColumns.map((c) => c.key).filter((k) => (k === key ? !visible.has(k) : visible.has(k)));
     save({ config: { ...view.config, columns: next } });
@@ -161,13 +173,13 @@ export function ViewSettings({
       className="glass-strong animate-pop fixed top-[84px] left-1/2 z-40 max-h-[calc(100vh-110px)] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-y-auto rounded-[22px] p-5"
     >
       <div className="mb-4 flex items-center gap-3">
-        <NameInput key={view.id} value={view.name} canBeEmpty={Boolean(inPage)} onCommit={(name) => save({ name })} />
+        {way ? <h2 className="font-display flex-1 text-[22px] leading-tight font-bold">{view.name}</h2> : <NameInput key={view.id} value={view.name} canBeEmpty={Boolean(inPage)} onCommit={(name) => save({ name })} />}
         <button type="button" onClick={onClose} aria-label="Fermer" className="rounded-full p-1.5 text-ink-muted hover:bg-ink/[0.07]">
           <X size={18} />
         </button>
       </div>
 
-      <Section title="Affichage">
+      {!way && <Section title="Affichage">
         <div role="radiogroup" aria-label="Affichage" className={`grid ${inPage ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-3 sm:grid-cols-9'} gap-1 rounded-2xl bg-well p-1`}>
           {(inPage ? PAGE_RENDERERS : RENDERERS).map((r) => {
             const Icon = RENDERER_ICONS[r];
@@ -186,9 +198,10 @@ export function ViewSettings({
             );
           })}
         </div>
-      </Section>
+      </Section>}
 
-      <Section title="Types d’objets" hint={(view.query.typeKeys?.length ?? 0) === 0 ? 'Aucun choisi : tous les types, sauf commits et personnes' : undefined}>
+      {/* A way shows what there is, and the chips above it keep to a kind. */}
+      {(!way || Boolean(view.query.typeKeys?.length)) && <Section title="Types d’objets" hint={(view.query.typeKeys?.length ?? 0) === 0 ? 'Aucun choisi : tout ce qu’il y a' : undefined}>
         <div className="flex flex-wrap gap-1.5">
           {types.list.map((t) => {
             const on = view.query.typeKeys?.includes(t.key) ?? false;
@@ -215,14 +228,14 @@ export function ViewSettings({
             <Plus size={13} /> Nouveau type
           </button>
         </div>
-      </Section>
+      </Section>}
 
-      {(inPage || lists.length > 0 || view.query.within) && (
+      {((inPage && !view.config.place) || view.query.within) && (
         <Section title="Seulement ce qui est dans">
           <select aria-label="Seulement ce qui est dans" className={`${CONTROL} w-full`} value={view.query.within ?? ''} onChange={(e) => save({ query: { ...view.query, within: e.target.value || undefined } })}>
             <option value="">Toute l’alvéole</option>
             {inPage && !inPage.shared && <option value={THIS_PAGE}>Cette page</option>}
-            {lists.map((l) => (
+            {places.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.title || 'Sans titre'}
               </option>
@@ -285,8 +298,8 @@ export function ViewSettings({
           <select
             aria-label="Regrouper par"
             className={`${CONTROL} w-full`}
-            value={view.config.groupBy ?? (view.renderer === 'list' || view.renderer === 'gallery' ? '' : (groupable[0]?.key ?? ''))}
-            onChange={(e) => save({ config: { ...view.config, groupBy: e.target.value || undefined } })}
+            value={view.config.groupBy ?? about?.config.groupBy ?? (view.renderer === 'list' || view.renderer === 'gallery' ? '' : (groupable[0]?.key ?? ''))}
+            onChange={(e) => save({ config: { ...view.config, groupBy: e.target.value } })}
           >
             {(view.renderer === 'list' || view.renderer === 'gallery') && <option value="">Pas de groupes</option>}
             {groupable.map((d) => (
@@ -354,7 +367,12 @@ export function ViewSettings({
         <button type="button" onClick={duplicate} className="flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
           <Copy size={15} /> Dupliquer
         </button>
-        {views.length > 1 && (
+        {way && !isPlainWay(view) && (
+          <button type="button" onClick={() => save(plainWay(view))} className="ml-auto flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
+            <RotateCcw size={15} /> Remettre comme au départ
+          </button>
+        )}
+        {!way && (
           <button type="button" onClick={remove} className="ml-auto flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-danger">
             <Trash size={15} /> Supprimer la vue
           </button>

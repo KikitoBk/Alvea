@@ -21,7 +21,7 @@ export default defineConfig({
       manifest: {
         name: 'Alvéa',
         short_name: 'Alvéa',
-        description: 'Projets, pages et collections, reliés dans un seul espace.',
+        description: 'Pages, tâches, jeux et idées, reliés dans un seul espace.',
         lang: 'fr',
         start_url: '.',
         scope: '.',
@@ -30,7 +30,7 @@ export default defineConfig({
         background_color: '#0d0906',
         // The phone's share menu: a video or a page goes straight to the add dialog.
         // Held down, the icon offers everything at once.
-        shortcuts: [{ name: 'Vue d’ensemble', url: '.?ensemble', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] }],
+        shortcuts: [{ name: 'Tout voir', url: '.?ensemble', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] }],
         share_target: { action: '.?partage', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },

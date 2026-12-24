@@ -364,7 +364,7 @@ const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? fa
  * is under them, else added to the alvéole. The canvas takes its own drops,
  * to put them where they fall.
  */
-export function FileDrop({ spaceId, insideId }: { spaceId: Id | null; /** The project or list one is in. */ insideId?: Id }) {
+export function FileDrop({ spaceId, insideId }: { spaceId: Id | null; /** The alvéole one is in, in that one. */ insideId?: Id }) {
   const add = useAddFiles();
   const select = useUi((s) => s.select);
   const { adding, error } = useFiles();

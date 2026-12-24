@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">Alvéa</string>
-    <string name="widget">Mes listes</string>
+    <string name="widget">Jeux, films, livres</string>
     <string name="widget_about">Tes mangas, films, séries et jeux : coche, avance d’un chapitre, ajoute.</string>
     <string name="add">Ajouter</string>
     <string name="read">Mettre à jour</string>

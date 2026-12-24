@@ -185,7 +185,7 @@ export interface Sort {
 }
 
 export interface ViewQuery {
-  /** Only what belongs to this object: a list, a project (decision 0018). */
+  /** Only what belongs to this object, all the way down: an alvéole, a page. */
   within?: Id;
   /** Restrict to these object types (keys). Empty or missing = all types. */
   typeKeys?: string[];
@@ -196,10 +196,14 @@ export interface ViewQuery {
 export interface ViewConfig {
   /** Calendar: keys of the dates it shows. Missing = all of them. */
   dates?: string[];
-  /** Kanban: property used for columns. */
+  /** Kanban: property used for columns. Empty: no groups, chosen as such. */
   groupBy?: string;
-  /** Table: visible property keys, in order. Missing = all properties of the type. */
+  /** Table: visible property keys, in order. Missing = all properties of the type, or with several types those they share. */
   columns?: string[];
+  /** One of the ways of looking every alvéole has (decision 0045). */
+  way?: boolean;
+  /** The alvéole it is a view of, when that one is in another. Missing: that of `spaceId` itself. */
+  place?: Id;
 }
 
 export interface ViewDef {
@@ -212,6 +216,8 @@ export interface ViewDef {
   config: ViewConfig;
   /** Order among the views of the same space. */
   position: number;
+  /** Canvas: where things are until they are placed in this one. Never stored. */
+  placedIn?: Id;
 }
 
 // ---------------------------------------------------------------------------

@@ -62,7 +62,7 @@ test('writes a diagram, sees it drawn, and finds it again without network', asyn
   await expect(page.getByTestId('context-panel')).toContainText('Diagramme modifié');
   // Its picture is on its card.
   await page.getByRole('button', { name: 'Retour' }).click();
-  await page.getByRole('button', { name: 'Canvas global' }).click();
+  await page.getByRole('button', { name: 'Canvas', exact: true }).click();
   await expect(page.getByTestId('canvas-card').filter({ hasText: 'Classes du jeu' }).getByTestId('diagram')).toBeVisible();
   expect(outside).toEqual([]);
 });

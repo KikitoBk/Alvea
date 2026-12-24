@@ -7,6 +7,7 @@ export * from './sync';
 export * from './spaces';
 export * from './document';
 export * from './views';
+export * from './ways';
 export * from './github';
 
 export * from './ids';

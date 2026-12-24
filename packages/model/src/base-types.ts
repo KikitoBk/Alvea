@@ -1,4 +1,16 @@
-import type { ObjectType, PropertyDef, RelationType, SelectOption } from './types';
+import type { Id, ObjectType, PropertyDef, RelationType, SelectOption } from './types';
+
+/** An alvéole in another one. */
+export const PLACE_TYPE = 'type.project';
+
+/**
+ * Lists were a type of their own before they became alvéoles like the others
+ * (decision 0045). Rows that still say so are read as what they are: nothing
+ * has to be rewritten, and an app not yet up to date still finds its lists.
+ */
+export const LIST_TYPE = 'type.collection';
+export const readTypeId = (id: Id): Id => (id === LIST_TYPE ? PLACE_TYPE : id);
+export const readTypeKeys = (keys: readonly string[]): string[] => [...new Set(keys.map((k) => (k === 'collection' ? 'project' : k)))];
 
 /**
  * Built-in object and relation types, shipped as seed data.
@@ -76,11 +88,12 @@ const define = (input: BaseTypeInput): ObjectType => ({
 });
 
 export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
+  // The alvéole in an alvéole, whatever is in it: things belong to as many as wanted (decisions 0018, 0038, 0045).
   define({
     key: 'project',
-    name: 'Projet',
-    pluralName: 'Projets',
-    icon: 'folder-kanban',
+    name: 'Alvéole',
+    pluralName: 'Alvéoles',
+    icon: 'hexagon',
     properties: [
       status([
         { value: 'idea', label: 'Idée', tone: 'neutral' },
@@ -89,6 +102,10 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
         { value: 'done', label: 'Terminé', tone: 'success' },
       ]),
       due,
+      { key: 'description', label: 'Description', kind: 'text', multiline: true },
+      tags,
+      // What it takes of what outside accounts bring (decision 0044).
+      { key: 'takes', label: 'Reçoit des comptes reliés', kind: 'multiSelect', options: mediaKinds, hidden: true },
     ],
   }),
   define({
@@ -324,19 +341,6 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
   }),
   define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [...fileProperties, { key: 'anchor', label: 'Exporté de', kind: 'text', source: 'file', hidden: true }, tags] }),
   define({ key: 'asset', name: 'Asset', pluralName: 'Assets', icon: 'image', properties: [tags] }),
-  // A list one makes: things belong to as many lists as wanted (decision 0018).
-  define({
-    key: 'collection',
-    name: 'Liste',
-    pluralName: 'Listes',
-    icon: 'library',
-    properties: [
-      { key: 'description', label: 'Description', kind: 'text', multiline: true },
-      tags,
-      // What it takes of what outside accounts bring (decision 0044).
-      { key: 'takes', label: 'Reçoit des comptes reliés', kind: 'multiSelect', options: mediaKinds, hidden: true },
-    ],
-  }),
   define({
     key: 'media_item',
     name: 'Média',

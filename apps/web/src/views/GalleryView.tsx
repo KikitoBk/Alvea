@@ -1,9 +1,8 @@
 import { MEDIA_KINDS, formatMinutes, formatPropertyValue, groupBySelect, progressOf, type AlvObject, type Group, type ObjectType, type Space, type ViewDef } from '@alvea/model';
 import { Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Cover } from '../components/Cover';
-import { NewList } from '../components/Lists';
-import { useAllRelations, type TypeIndex } from '../data/hooks';
+import type { TypeIndex } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { useViewObjects, viewTypes } from './viewModel';
 
@@ -14,25 +13,8 @@ const FIRST = 36;
  * Covers first: games, films, books, videos, models. What is in progress
  * comes before the rest, and larger: that is what one is looking for.
  */
-export function GalleryView({ view, objects, types, onCreate }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean; onCreate(listId?: string): void }) {
-  const all = useViewObjects(view, objects, types);
-  const relations = useAllRelations();
-  const [listId, setListId] = useState<string | null>(null);
-
-  const lists = useMemo(() => {
-    const shown = new Set(all.map((o) => o.id));
-    const byList = new Map<string, Set<string>>();
-    for (const r of relations) if (r.typeId === 'relation.belongs_to' && shown.has(r.fromId)) byList.set(r.toId, (byList.get(r.toId) ?? new Set()).add(r.fromId));
-    const filled = new Set(relations.filter((r) => r.typeId === 'relation.belongs_to').map((r) => r.toId));
-    // One with nothing in it yet has its place too, or it would seem lost.
-    return objects
-      .filter((o) => o.typeId === 'type.collection' && (byList.has(o.id) || !filled.has(o.id)))
-      .map((o) => ({ id: o.id, title: o.title || 'Sans titre', members: byList.get(o.id) ?? new Set<string>() }))
-      .sort((a, b) => a.title.localeCompare(b.title, 'fr'));
-  }, [all, relations, objects]);
-  const list = lists.find((l) => l.id === listId);
-  const ofLists = view.query.typeKeys?.includes('collection') ?? false;
-  const rows = list ? all.filter((o) => list.members.has(o.id)) : all;
+export function GalleryView({ view, objects, types, onCreate }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean; onCreate(): void }) {
+  const rows = useViewObjects(view, objects, types);
 
   const groupDef = view.config.groupBy
     ? viewTypes(view, types)
@@ -44,37 +26,20 @@ export function GalleryView({ view, objects, types, onCreate }: { view: ViewDef;
 
   return (
     <div className="mx-auto h-full max-w-[1240px] overflow-y-auto px-1 pb-10" data-testid="gallery-view">
-      {!view.query.within && !ofLists && (lists.length > 0 || view.spaceId !== null) && (
-        <div className="sticky top-0 z-10 -mx-1 mb-5 flex gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]" role="group" aria-label="Listes">
-          {(lists.length > 0 ? [{ id: null as string | null, title: 'Tout', members: null }, ...lists] : []).map((l) => (
-            <button
-              key={l.id ?? 'all'}
-              type="button"
-              aria-pressed={listId === l.id}
-              onClick={() => setListId(l.id)}
-              className={`glass-lite shrink-0 rounded-full px-3.5 py-1.5 text-[13.5px] font-medium transition-colors ${listId === l.id ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}
-            >
-              {l.title}
-              {l.members && <span className="ml-1.5 tabular-nums opacity-60">{l.members.size}</span>}
-            </button>
-          ))}
-          {view.spaceId !== null && <NewList spaceId={view.spaceId} className="rounded-full px-3 py-1.5 text-[13.5px] text-ink-faint hover:text-ink" onMade={(id) => setListId(id)} />}
-        </div>
-      )}
       {groups.map((g) => (
         <Shelf key={g.value ?? 'none'} group={g} title={groupDef ? (g.option?.label ?? `Sans ${groupDef.label.toLowerCase()}`) : null} types={types} large={g.value === 'in_progress'} />
       ))}
       {rows.length === 0 ? (
         <div className="grid h-[60%] place-items-center text-center">
           <div>
-            <p className="font-display text-[26px] font-bold">{list ? `${list.title} est vide` : 'Rien ici pour l’instant'}</p>
-            <button type="button" onClick={() => onCreate(list?.id)} className="btn-amber mt-4 inline-flex h-11 items-center gap-2 rounded-2xl px-5 font-semibold">
+            <p className="font-display text-[26px] font-bold">Rien ici pour l’instant</p>
+            <button type="button" onClick={() => onCreate()} className="btn-amber mt-4 inline-flex h-11 items-center gap-2 rounded-2xl px-5 font-semibold">
               <Plus size={17} /> Ajouter
             </button>
           </div>
         </div>
       ) : (
-        <button type="button" onClick={() => onCreate(list?.id)} className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted">
+        <button type="button" onClick={() => onCreate()} className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted">
           <Plus size={15} /> Ajouter
         </button>
       )}

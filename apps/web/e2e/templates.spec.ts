@@ -39,7 +39,7 @@ test('projects follow one GDD template: each keeps what it wrote, and takes the 
 
   await gddFor(page, 'GDD Phare', 'Projet Alvéa');
   await expect(bar(page)).toContainText('Suit le modèle GDD');
-  await expect(page.getByTestId('context-panel').getByTestId('relations')).toContainText('Projet Alvéa');
+  await expect(page.getByTestId('context-panel').getByTestId('in-places').getByRole('button', { name: 'Projet Alvéa', exact: true })).toBeVisible();
   await rewrite(page, 'Le jeu en une phrase.', 'Un gardien répare son phare.');
   await saved(page);
   await gddFor(page, 'GDD Orbite');

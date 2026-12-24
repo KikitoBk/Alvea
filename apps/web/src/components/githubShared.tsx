@@ -126,7 +126,7 @@ export function AddTokenLink({ spaceId }: { spaceId: Id }) {
       type="button"
       onClick={() => {
         useGitHub.setState({ editToken: true });
-        setSpaceDialog({ mode: 'settings', spaceId });
+        setSpaceDialog({ mode: 'settings', id: spaceId });
       }}
       className="font-medium text-amber-strong hover:underline"
     >

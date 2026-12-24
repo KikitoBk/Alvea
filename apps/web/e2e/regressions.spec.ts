@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { alveole, enter, goInto } from './nav';
+import { alveole, enter, goInto, look } from './nav';
 
 /** One test for each thing that was found broken, in the words of who meets it. */
 
@@ -47,7 +47,7 @@ test('a page that cannot go to another alvéole stays where it is, and says why'
   expect(await sql(page, "SELECT space_id FROM objects WHERE id = 'dossier'")).toEqual([{ space_id: alvea }]);
 });
 
-test('a project that cannot go to another alvéole says why, and there is nothing to take back', async ({ page }) => {
+test('an alvéole that cannot go to another alvéole says why, and there is nothing to take back', async ({ page }) => {
   await start(page);
   const { alvea } = await twoRepositories(page, 'project');
   await add(page, 'boite', alvea, 'project', 'Boîte');
@@ -55,7 +55,8 @@ test('a project that cannot go to another alvéole says why, and there is nothin
   await goInto(page, 'Alvéa');
   await alveole(page, 'Boîte').click();
   await alveole(page, 'Dossier').click();
-  await page.getByRole('button', { name: 'Déplacer Dossier' }).click();
+  await page.getByRole('button', { name: 'Réglages de Dossier' }).click();
+  await page.getByRole('button', { name: 'Déplacer…' }).click();
   await page.getByRole('dialog', { name: /^Déplacer/ }).getByRole('button', { name: /Personnel/ }).first().click();
   await expect(said(page)).toContainText('Le dépôt a/b est déjà dans Personnel.');
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
@@ -107,7 +108,7 @@ test('a notification opened from a page: Back returns to that page', async ({ pa
   await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toHaveValue('Page lue');
 });
 
-test('a film held by a page of a project is seen in the project', async ({ page }) => {
+test('a film held by a page of an alvéole is seen in it', async ({ page }) => {
   await start(page);
   const alvea = await spaceId(page, 'Alvéa');
   await add(page, 'projet', alvea, 'project', 'Ciné-club');
@@ -126,8 +127,7 @@ test('from the Home, a page at the top of an alvéole is dropped at the top of a
   const [alvea, mine] = [await spaceId(page, 'Alvéa'), await spaceId(page, 'Personnel')];
   await add(page, 'a-ranger', alvea, 'document', 'Page à ranger');
   await add(page, 'autre', mine, 'document', 'Page perso');
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Arbre des pages' }).click();
+  await look(page, 'Pages');
   const row = page.getByTestId('page-row').filter({ hasText: 'Page à ranger' });
   await expect(row).toBeVisible();
   const from = (await row.boundingBox())!;
@@ -149,14 +149,14 @@ test('an address with an accent written the old way can be added', async ({ page
   await goInto(page, 'Personnel');
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
   await page.getByRole('menuitem', { name: /Lien/ }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'Ajouter à la médiathèque' });
+  const dialog = page.getByRole('dialog', { name: 'Ajouter un jeu, un film, un lien…' });
   await dialog.getByLabel('Titre ou adresse').fill('https://exemple.fr/caf%E9-du-coin');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('checkbox', { name: 'Lien important' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-/** An empty canvas that shows only what is in a list. */
+/** An empty canvas that shows only what is in an alvéole, one written when there were lists. */
 async function listCanvas(page: Page) {
   const alvea = await spaceId(page, 'Alvéa');
   await add(page, 'liste', alvea, 'collection', 'Idées');
@@ -168,7 +168,7 @@ async function listCanvas(page: Page) {
   await expect(page.locator('[data-testid="canvas-view"][data-ready="true"]')).toBeVisible();
 }
 
-test('what is made or dropped on the canvas of a list goes in that list', async ({ page }) => {
+test('what is made or dropped on the canvas of an alvéole goes in it', async ({ page }) => {
   await start(page);
   await listCanvas(page);
   await page.getByRole('toolbar', { name: 'Ajouter au canvas' }).getByRole('button', { name: 'Note' }).click();
@@ -185,7 +185,7 @@ test('what is made or dropped on the canvas of a list goes in that list', async 
   await expect(page.getByTestId('canvas-card').filter({ hasText: 'plan' })).toBeVisible();
 });
 
-test('a file dropped on the canvas of a project goes in the project', async ({ page }) => {
+test('a file dropped on the canvas of an alvéole in another goes in it', async ({ page }) => {
   await start(page);
   const alvea = await spaceId(page, 'Alvéa');
   await add(page, 'projet', alvea, 'project', 'Maquette');
@@ -193,7 +193,6 @@ test('a file dropped on the canvas of a project goes in the project', async ({ p
   await put(page, alvea, 'dedans', 'projet');
   await goInto(page, 'Alvéa');
   await alveole(page, 'Maquette').click();
-  await page.getByRole('button', { name: 'Vue d’ensemble', exact: true }).click();
   await view(page, 'Canvas');
   await expect(page.getByTestId('canvas-card').filter({ hasText: 'Déjà dedans' })).toBeVisible();
   await page.evaluate(() => {
@@ -209,7 +208,7 @@ test.describe('on a phone', () => {
   test('a card of the board follows the finger that holds it, and a quick swipe still scrolls', async ({ page }) => {
     await start(page, '/?ensemble');
     await enter(page, 'Alvéa');
-    await view(page, 'Tableau');
+    await look(page, 'Kanban');
     const card = page.getByTestId('kanban-column').first().getByTestId('kanban-card').first();
     await expect(card).toBeVisible();
     const title = (await card.innerText()).split('\n')[0]!;

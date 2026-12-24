@@ -23,7 +23,7 @@ import type {
   SpaceRow,
   ViewRow,
 } from './schema';
-import { parseIcon } from '@alvea/model';
+import { parseIcon, readTypeId, readTypeKeys, type ViewQuery } from '@alvea/model';
 
 const EXTENDS = 'extends:';
 /** What `renderer` holds for a row that adds properties to a built-in type. */
@@ -57,7 +57,7 @@ export const toSpace = (r: WithId<SpaceRow>): Space => ({
  * `renderer`, as "extends:type.task": the columns already on the server are enough.
  */
 export const toObjectType = (r: WithId<ObjectTypeRow>): ObjectType => {
-  const extended = r.renderer?.startsWith(EXTENDS) ? r.renderer.slice(EXTENDS.length) : null;
+  const extended = r.renderer?.startsWith(EXTENDS) ? readTypeId(r.renderer.slice(EXTENDS.length)) : null;
   return {
     id: r.id,
     key: r.key ?? '',
@@ -74,7 +74,7 @@ export const toObjectType = (r: WithId<ObjectTypeRow>): ObjectType => {
 export const toObject = (r: WithId<ObjectRow>): AlvObject => ({
   id: r.id,
   spaceId: r.space_id ?? '',
-  typeId: r.type_id ?? '',
+  typeId: readTypeId(r.type_id ?? ''),
   title: r.title ?? '',
   properties: parseJson(r.properties, {}),
   content: parseJson(r.content, null),
@@ -98,15 +98,18 @@ export const toRelation = (r: WithId<RelationRow>): Relation => ({
   createdAt: r.created_at ?? '',
 });
 
-export const toView = (r: WithId<ViewRow>): ViewDef => ({
-  id: r.id,
-  spaceId: r.space_id,
-  name: r.name ?? '',
-  renderer: (r.renderer as ViewRenderer) ?? 'table',
-  query: parseJson(r.query, {}),
-  config: parseJson(r.config, {}),
-  position: r.position ?? 0,
-});
+export const toView = (r: WithId<ViewRow>): ViewDef => {
+  const query = parseJson<ViewQuery>(r.query, {});
+  return {
+    id: r.id,
+    spaceId: r.space_id,
+    name: r.name ?? '',
+    renderer: (r.renderer as ViewRenderer) ?? 'table',
+    query: query.typeKeys ? { ...query, typeKeys: readTypeKeys(query.typeKeys) } : query,
+    config: parseJson(r.config, {}),
+    position: r.position ?? 0,
+  };
+};
 
 export const toActivity = (r: WithId<ActivityRow>): Activity => ({
   id: r.id,

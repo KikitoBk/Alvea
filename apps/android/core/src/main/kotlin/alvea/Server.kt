@@ -100,10 +100,10 @@ internal class Tables(private val http: Http, private val config: Config, privat
         return out
     }
 
-    /** The media, the lists, and what is in the lists: nothing else of the account comes to the phone. */
+    /** The media, the alvéoles, and what is in them: nothing else of the account comes to the phone. */
     fun everything(at: Long): Snapshot {
-        val objects = all("objects?select=id,space_id,type_id,title,properties,updated_at&type_id=in.(${Item.MEDIA},${Item.VIDEO},${Item.LIST})&deleted_at=is.null&order=id")
-        val lists = objects.filter { it.text("type_id") == Item.LIST }.map { "\"${it.text("id")!!.replace("\"", "")}\"" }
+        val objects = all("objects?select=id,space_id,type_id,title,properties,updated_at&type_id=in.(${Item.MEDIA},${Item.VIDEO},${Item.PLACES.joinToString(",")})&deleted_at=is.null&order=id")
+        val lists = objects.filter { it.text("type_id") in Item.PLACES }.map { "\"${it.text("id")!!.replace("\"", "")}\"" }
         return Snapshot(
             objects = objects,
             relations = lists.chunked(40).flatMap { all("relations?select=id,from_id,to_id,type_id&type_id=eq.${Library.BELONGS}&to_id=in.(${enc(it.joinToString(","))})&order=id") },

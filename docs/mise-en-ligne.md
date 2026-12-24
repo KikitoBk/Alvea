@@ -76,17 +76,17 @@ Ensuite, chacun se connecte d'un clic, sans fabriquer de jeton.
 3. **Dans Supabase**, au même endroit : activer **Allow manual linking** (pour relier GitHub à un compte Alvéa déjà créé par e-mail).
 4. **Dans Supabase**, Authentication → URL Configuration : mettre `https://kikitobk.github.io/Alvea/` dans **Site URL** et dans **Redirect URLs**.
 
-Dans Alvéa : Ctrl+K → « Ajouter ou créer un projet GitHub » → « Se connecter avec GitHub ».
+Dans Alvéa : Ctrl+K → « Ajouter ou créer un dépôt GitHub » → « Se connecter avec GitHub ».
 
 ## 6. La fonction `alvea` : notifications app fermée, Steam, TMDB, MyAnimeList (≈ 5 min, facultatif)
 
 Elle fait deux choses. **Les notifications quand Alvéa est fermée** : les points 1 et 2 suffisent, aucune clé à créer, à condition d'avoir relancé `schema.sql` (section « Mettre à jour le serveur »). Pour vérifier, dans Alvéa : cloche → **Essayer**, puis ferme l'app ; la notification arrive dans la minute.
 
-Et **la médiathèque**, qui marche sans, mais où elle ajoute la recherche dans tout Steam, les affiches de films, « où regarder » par pays, et les comptes.
+Et **les jeux, films et livres**, qui marchent sans : elle y ajoute la recherche dans tout Steam, les affiches de films, « où regarder » par pays, et les comptes.
 
 1. **Dans Supabase**, Edge Functions → **Deploy a new function** → **Via Editor**. Nom : `alvea`. Remplacer tout le contenu par celui de [`backend/supabase/functions/alvea/index.ts`](../backend/supabase/functions/alvea/index.ts), puis **Deploy**.
 2. Dans les réglages de cette fonction, désactiver **Verify JWT with legacy secret** : la fonction vérifie elle-même qui appelle.
-3. **Les clés de la médiathèque**, dans Edge Functions → **Secrets**. Chacune est facultative et gratuite ; elles ne vont nulle part ailleurs :
+3. **Les clés des catalogues** (jeux, films), dans Edge Functions → **Secrets**. Chacune est facultative et gratuite ; elles ne vont nulle part ailleurs :
 
 | Secret | Donne | Où l'obtenir |
 |---|---|---|

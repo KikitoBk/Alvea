@@ -250,7 +250,7 @@ test('files are kept in a GitHub repository, and come from one', async ({ page }
     return route.fulfill({ json: [] });
   });
   await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'jeton-de-test'));
-  await openAlveole(page, 'Tous les objets');
+  await openAlveole(page);
   await palette(page, 'réglages', /Réglages et membres/);
   await page.getByLabel('Où ranger les fichiers').selectOption({ label: 'un nouveau dépôt GitHub privé…' });
   await expect(page.getByTestId('file-storage')).toContainText('Les nouveaux fichiers et modèles 3D y sont ajoutés');

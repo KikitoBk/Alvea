@@ -1,4 +1,4 @@
-import type { Id, PropertyValues, ViewDef } from '@alvea/model';
+import { kindKey, type Id, type PropertyValues, type ViewDef } from '@alvea/model';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { createObject, createRelation } from '../data/repo';
 import { useUi, type AddKind } from '../state/ui';
@@ -17,24 +17,24 @@ export function libraryKind(view: ViewDef | undefined, types: TypeIndex): AddKin
 }
 
 /** Making something from a view: of its type, in what it shows. `made` says what to do with it once there. */
-export function useCreate({ view, types, allTypes, spaceId, insideId, made }: { view: ViewDef | undefined; types: TypeIndex; allTypes: TypeIndex; spaceId: Id | undefined; /** The project or list one is in. */ insideId?: Id; made(id: Id, typeKey: string): void }) {
+export function useCreate({ view, types, allTypes, spaceId, insideId, made }: { view: ViewDef | undefined; types: TypeIndex; allTypes: TypeIndex; spaceId: Id | undefined; /** The alvéole one is in, in that one. */ insideId?: Id; made(id: Id, typeKey: string): void }) {
   const db = useDb();
-  return async (properties: PropertyValues = {}, typeKey?: string, listId?: Id): Promise<Id | undefined> => {
+  return async (properties: PropertyValues = {}, typeKey?: string, placeId?: Id): Promise<Id | undefined> => {
     const within = view?.query.within;
     const adds = libraryKind(view, types);
     // Looked for in a catalogue, or pasted, rather than typed.
     if (!typeKey && adds !== null) {
-      useUi.getState().setAddDialog({ kind: adds, spaceId, listId: listId ?? within ?? insideId });
+      useUi.getState().setAddDialog({ kind: adds, spaceId, placeId: placeId ?? within ?? insideId });
       return undefined;
     }
-    // Views over every type (canvas, graph) create tasks; typed views create their type.
     const type = typeKey ? allTypes.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
     if (!spaceId || !type) return undefined;
     // A type of one's own lives in its alvéole, wherever it is used from.
     const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title: '', properties });
-    // Made from a view of a list: it goes in it, or it would vanish.
-    const holder = (typeKey ? listId : within) ?? insideId;
+    // Made from a view of what is in something: it goes in it, or it would vanish.
+    const holder = (typeKey ? placeId : within) ?? insideId;
     if (holder) await createRelation(db, id, holder, 'relation.belongs_to');
+    useUi.getState().showMade(kindKey(type.key, properties));
     made(id, type.key);
     return id;
   };

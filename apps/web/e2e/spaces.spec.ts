@@ -8,14 +8,15 @@ test('creating and renaming an alvéole', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Nouvelle alvéole' }).click();
   await page.getByPlaceholder('Nom de l’alvéole').fill('atelier bois');
+  await page.getByLabel('Dans').selectOption({ label: 'Partagé, avec ses propres membres' });
   await page.getByRole('button', { name: 'Créer l’alvéole' }).click();
 
-  // It opens at once, under its letter in the comb; its default views are a click away.
+  // It opens at once, under its letter in the comb; its views are a click away.
   const dock = page.getByRole('navigation', { name: 'Navigation principale' });
   const cell = dock.getByRole('button', { name: 'atelier bois', exact: true });
   await expect(cell).toContainText('A');
-  await page.getByRole('button', { name: 'Vue d’ensemble', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Tâches', exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: 'Tableau', exact: true }).click();
+  await expect(page.getByTestId('table-view')).toBeVisible();
 
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
@@ -52,7 +53,7 @@ test('inviting with a link, and joining with a code', async ({ page }) => {
   await expect
     .poll(() => writes.filter((r) => r.url().includes('/rest/v1/space_invites')).map((r) => r.postData() ?? '').join(''), { timeout: 30_000 })
     .toContain(code!);
-  await expect(page.getByRole('radio', { name: /Groupe/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: /Partagé/ })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
 
   // Opening an invitation link: the dialog comes up with the code, a wrong one is explained.

@@ -52,14 +52,17 @@ data class Choice(val from: String? = null, val kind: String? = null, val status
     }
 }
 
-/** The media one has, by alvéole and by list: read from the rows, with what is still to be sent. */
+/** The media one has, by alvéole: read from the rows, with what is still to be sent. */
 class Library(snapshot: Snapshot, waiting: List<JsonObject> = emptyList()) {
     val items: List<Item>
+
+    /** The alvéoles that are in another. */
     val lists: List<Named>
     val spaces: List<Named> = snapshot.spaces.map { Named(it.text("id")!!, it.text("name") ?: "") }
 
-    /** What each list holds, right in it. */
+    /** What each holds, right in it. */
     val held: Map<String, Set<String>>
+    private val byId: Map<String, Item>
 
     init {
         val rows = LinkedHashMap<String, JsonObject>()
@@ -67,15 +70,17 @@ class Library(snapshot: Snapshot, waiting: List<JsonObject> = emptyList()) {
         val relations = snapshot.relations.toMutableList()
         for (change in waiting) for (row in change.pending(rows)) if (row.text("type_id") == BELONGS) relations += row else rows[row.text("id")!!] = row
         val live = rows.values.filter { it.text("deleted_at") == null }
-        items = live.filter { it.text("type_id") != Item.LIST }.map(Item::of).sortedWith(compareBy(NAMES) { it.title })
-        lists = live.filter { it.text("type_id") == Item.LIST }.map { Item.of(it) }.map { Named(it.id, it.title, it.space) }.sortedWith(compareBy(NAMES) { it.name })
+        items = live.filter { it.text("type_id") !in Item.PLACES }.map(Item::of).sortedWith(compareBy(NAMES) { it.title })
         held = relations.groupBy({ it.text("to_id") ?: "" }, { it.text("from_id") ?: "" }).mapValues { it.value.toSet() }
+        byId = items.associateBy { it.id }
+        // Those with media in them first: the others are of no use to a widget until one puts some in.
+        lists = live.filter { it.text("type_id") in Item.PLACES }.map { Item.of(it) }.map { Named(it.id, it.title, it.space) }
+            .sortedWith(compareBy<Named> { one -> inside(one.id).none { it in byId } }.thenBy(NAMES) { it.name })
     }
 
-    private val byId = items.associateBy { it.id }
     fun item(id: String): Item? = byId[id]
 
-    /** In a list, or in the lists it holds. */
+    /** In an alvéole, or in those it holds. */
     private fun inside(list: String): Set<String> {
         val seen = linkedSetOf(list)
         val next = ArrayDeque(listOf(list))
@@ -84,7 +89,7 @@ class Library(snapshot: Snapshot, waiting: List<JsonObject> = emptyList()) {
     }
 
     /** Where a widget looks, by name. Gone since (deleted, no longer shared): everything. */
-    fun nameOf(from: String?): String = place(from)?.name ?: "Ma médiathèque"
+    fun nameOf(from: String?): String = place(from)?.name ?: "Tout"
     fun place(from: String?): Named? = when {
         from == null -> null
         from.startsWith("space:") -> spaces.find { it.id == from.removePrefix("space:") }

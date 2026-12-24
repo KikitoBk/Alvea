@@ -43,10 +43,12 @@ class AlveaTest {
             row("dune", Item.MEDIA, "Dune", """{"media_kind":"movie","status":"in_progress","ref":"tmdb:movie:438631"}""", "club"),
             row("talk", Item.VIDEO, "Une conférence", """{"status":"todo"}"""),
             row("task", "type.task", "Rien à voir", """{"status":"todo"}"""),
-            row("reading", Item.LIST, "À lire", "{}"),
-            row("epics", Item.LIST, "Épopées", "{}"),
+            row("reading", Item.PLACE, "À lire", "{}"),
+            // One from before decision 0045.
+            row("epics", "type.collection", "Épopées", "{}"),
+            row("chores", Item.PLACE, "Corvées", "{}"),
         )
-        server.put("relations", link("r1", "one", "epics"), link("r2", "epics", "reading"), link("r3", "berserk", "reading"), link("r4", "talk", "task"))
+        server.put("relations", link("r1", "one", "epics"), link("r2", "epics", "reading"), link("r3", "berserk", "reading"), link("r4", "talk", "task"), link("r5", "task", "chores"))
         alvea.signIn("me@test", "sesame")
     }
 
@@ -54,7 +56,7 @@ class AlveaTest {
     private fun item(id: String) = alvea.library().item(id)!!
 
     @Test
-    fun `reads the media, by list, kind and state`() {
+    fun `reads the media, by alvéole, kind and state`() {
         assertFalse(alvea.read)
         alvea.sync()
         assertTrue(alvea.read)
@@ -65,10 +67,10 @@ class AlveaTest {
         assertEquals(listOf("Dune"), titles(Choice("space:club", status = null)))
         assertEquals(listOf("Berserk"), titles(Choice(kind = "manga", status = "wishlist")))
         assertEquals(listOf("Berserk", "Une conférence"), titles(Choice(status = "wishlist")))
-        assertEquals(listOf("À lire", "Épopées"), alvea.library().lists.map { it.name })
+        assertEquals(listOf("À lire", "Épopées", "Corvées"), alvea.library().lists.map { it.name })
         assertEquals("À lire", alvea.library().nameOf("list:reading"))
-        // A list thrown away since: the widget shows everything, not nothing.
-        assertEquals("Ma médiathèque", alvea.library().nameOf("list:gone"))
+        // An alvéole thrown away since: the widget shows everything, not nothing.
+        assertEquals("Tout", alvea.library().nameOf("list:gone"))
         assertEquals(4, titles(Choice("list:gone", status = null)).size)
         assertTrue(server.asked.none { "type.task" in it })
     }

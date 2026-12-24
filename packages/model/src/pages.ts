@@ -1,4 +1,4 @@
-import { QUIET_TYPE_KEYS } from './base-types';
+import { QUIET_TYPE_KEYS, readTypeKeys } from './base-types';
 import { pageExcerpt } from './document';
 import { pageBlocks } from './templates';
 import type { AlvObject, Id, Relation, ViewDef, ViewQuery, ViewRenderer } from './types';
@@ -175,7 +175,7 @@ export function readPageView(json: unknown): PageViewDef | null {
     return {
       name: typeof d.name === 'string' ? d.name : '',
       renderer: d.renderer!,
-      query: { ...query, typeKeys: strings(query.typeKeys), filters: Array.isArray(query.filters) ? query.filters.filter((f) => f && typeof f.field === 'string' && typeof f.op === 'string') : undefined, sort: Array.isArray(query.sort) ? query.sort.filter((s) => s && typeof s.field === 'string') : undefined },
+      query: { ...query, typeKeys: query.typeKeys ? readTypeKeys(strings(query.typeKeys) ?? []) : undefined, filters: Array.isArray(query.filters) ? query.filters.filter((f) => f && typeof f.field === 'string' && typeof f.op === 'string') : undefined, sort: Array.isArray(query.sort) ? query.sort.filter((s) => s && typeof s.field === 'string') : undefined },
       config: { ...config, columns: strings(config.columns), dates: strings(config.dates) },
     };
   } catch {

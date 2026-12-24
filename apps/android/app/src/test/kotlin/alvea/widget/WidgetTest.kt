@@ -52,7 +52,7 @@ class WidgetTest {
         media("dune", "Dune, deuxième partie", """{"media_kind":"movie","status":"in_progress"}""")
         media("hades", "Hades", """{"media_kind":"game","status":"in_progress"}""")
         media("frieren", "Frieren", """{"media_kind":"anime","status":"wishlist","total":28}""")
-        media("reading", "À lire", "{}", "type.collection")
+        media("reading", "À lire", "{}", "type.project")
         server.put("relations", json("""{"id":"r1","from_id":"one","to_id":"reading","type_id":"relation.belongs_to"}"""))
     }
 
@@ -93,7 +93,7 @@ class WidgetTest {
         assertTrue(!view.shows(R.id.add_box) && !view.shows(R.id.list) && !view.shows(R.id.states))
         signIn()
         view = show(name = "list")
-        assertEquals("Ma médiathèque", view.text(R.id.title))
+        assertEquals("Tout", view.text(R.id.title))
         assertEquals("En cours", view.text(R.id.about))
         assertEquals(listOf("Dune, deuxième partie", "Hades", "Moi, quand je me réincarne en Slime", "One Piece"), view.names())
         val list = view.findViewById<ListView>(R.id.list)

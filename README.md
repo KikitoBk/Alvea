@@ -1,6 +1,6 @@
 # Alvéa
 
-Environnement unifié : un seul modèle d'objets et de relations (projets, tâches, documents, designs, 3D, collections…), affiché par plusieurs vues (table, Kanban, canvas, graphe…). Modifier un objet dans une vue le modifie partout.
+Environnement unifié : un seul modèle d'objets et de relations (tâches, documents, designs, 3D, jeux, livres…), rangés dans des alvéoles et affichés par plusieurs vues (liste, galerie, tableau, Kanban, canvas, graphe…). Modifier un objet dans une vue le modifie partout.
 
 ## État actuel
 
@@ -17,14 +17,15 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - **types et propriétés personnels** : chaque alvéole crée ses types (Personnage, Quête…) et ajoute des propriétés à ceux qui existent ; toutes les vues savent s'en servir ;
 - **diagrammes PlantUML** : objet Diagramme, bloc dans une page, fichiers `.puml` et Markdown de GitHub, dessinés sur l'appareil, sans serveur et sans réseau ;
 - **dates et calendrier** : tout élément peut avoir une date, une heure, une durée ; vue Calendrier (mois, semaine, liste) où l'on déplace à la main ; export `.ics` ;
-- **rappels et notifications** : avant une réunion ou une échéance, et à la sortie d'un épisode, d'un chapitre, d'un film ou d'un jeu de la médiathèque (app fermée aussi, avec un compte et le serveur à jour, voir la décision 0032) ;
+- **rappels et notifications** : avant une réunion ou une échéance, et à la sortie d'un épisode, d'un chapitre, d'un film ou d'un jeu qu'on suit (app fermée aussi, avec un compte et le serveur à jour, voir la décision 0032) ;
+- **une seule sorte d'alvéole**, dans d'autres autant qu'on veut, toutes avec les mêmes vues : liste, galerie, tableau, Kanban, calendrier, canvas, graphe, pages, bilan (décision 0045) ;
 - vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
 - alvéoles : création, réglages, membres, suppression ; tout objet se déplace de l'une à l'autre avec ce qu'il contient ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
 - **notes libres** sur le canvas : double-cliquer pour écrire, cinq couleurs, taille au choix, « En faire une tâche » ;
 - **fichiers** : déposés n'importe où dans l'app, gardés hors ligne puis synchronisés, joints à n'importe quel objet, avec aperçu (images, PDF, sons, vidéos, texte) ;
 - **modèles 3D** (GLB, STL, 3MF, OBJ, PLY, FBX, DAE) : visionneuse avec dimensions, vignettes sur le canvas ;
 - les fichiers d'une alvéole peuvent être rangés dans un dépôt GitHub (100 Mo par fichier), et un dépôt peut être parcouru pour y prendre ses modèles 3D ;
-- **médiathèque** : jeux, films, séries, animes, mangas et livres cherchés dans des bases complètes, vidéos YouTube et liens ajoutés en collant ou en partageant une adresse ; listes, tags, avancement, où regarder légalement ; vue Galerie ;
+- **jeux, films, séries, animes, mangas et livres** cherchés dans des bases complètes, vidéos YouTube et liens ajoutés en collant ou en partageant une adresse ; tags, avancement, où regarder légalement ;
 - **widget Android** : ses mangas, films, séries et jeux sur l'écran d'accueil du téléphone, « +1 chapitre », état et ajout sans ouvrir l'app (`docs/widget-android.md`) ;
 - comptes facultatifs : Steam (« Se connecter avec Steam » : heures, succès), MyAnimeList et TMDB dans les deux sens ;
 - **Penpot intégré** : l'éditeur complet dans Alvéa, aux couleurs du thème choisi, sans compte ni serveur, même hors ligne ; un design est un objet, avec son aperçu, se présente en plein écran et se télécharge en `.penpot` ;
@@ -39,7 +40,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - panneau de contexte : propriétés, relations (dans les deux sens), historique ;
 - palette Ctrl+K : recherche d'objets, d'alvéoles et d'actions (sans tenir compte des accents), dont « Réinitialiser les données de cet appareil ».
 
-Au premier lancement, l'app crée deux alvéoles (« Personnel » et « Alvéa ») avec la feuille de route de la spécification : projet, jalons, fonctionnalités, tâches, décision et document, tous reliés. L'Accueil s'ouvre sur le graphe global.
+Au premier lancement, l'app crée deux alvéoles (« Personnel » et « Alvéa ») avec la feuille de route de la spécification : jalons, fonctionnalités, tâches, décision et document, tous reliés.
 
 ## Apparence
 

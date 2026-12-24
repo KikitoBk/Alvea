@@ -1,10 +1,11 @@
-import { viewLike, type ViewDef } from '@alvea/model';
+import { viewLike, viewsHere, type ViewDef } from '@alvea/model';
+import { Glyph } from './ui';
 import { House, Plus, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAllViews } from '../data/hooks';
 import { spaceStep, useHere, type Step } from '../data/places';
+import { currentUserId } from '../data/user';
 import { placeKey, useUi } from '../state/ui';
-import { Glyph } from './Places';
 import { usePlaceDrop } from './MovePlace';
 import { useNarrow } from './narrow';
 
@@ -28,7 +29,8 @@ export function CombDock({ view }: { /** The one that is open. */ view?: ViewDef
   const views = useAllViews();
   const go = (step: Pick<Step, 'at' | 'go'>) => () => {
     const { viewBySpace, openViewAt } = useUi.getState();
-    const there = overview ? viewLike(views.filter((v) => v.spaceId === step.at.spaceId), view, viewBySpace[placeKey(step.at)]) : undefined;
+    const last = viewBySpace[placeKey(step.at)];
+    const there = overview ? viewLike(viewsHere(views, { spaceId: step.at.spaceId, placeId: step.at.insideId }, currentUserId(), last), view, last) : undefined;
     if (there) openViewAt(step.at, there.id);
     else step.go();
     select(null);

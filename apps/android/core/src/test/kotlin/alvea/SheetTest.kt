@@ -14,7 +14,7 @@ class SheetTest {
     private val server = FakeServer().apply {
         put("spaces", json("""{"id":"home","name":"Perso"}"""))
         put("objects", json("""{"id":"one","space_id":"home","type_id":"type.media_item","title":"One Piece","properties":"{\"media_kind\":\"manga\",\"status\":\"in_progress\",\"progress\":7}","updated_at":"2026-12-01T10:00:00.000Z"}"""))
-        put("objects", json("""{"id":"reading","space_id":"home","type_id":"type.collection","title":"À lire","properties":"{}","updated_at":"2026-12-01T10:00:00.000Z"}"""))
+        put("objects", json("""{"id":"reading","space_id":"home","type_id":"type.project","title":"À lire","properties":"{}","updated_at":"2026-12-01T10:00:00.000Z"}"""))
     }
     private val alvea = Alvea(Store(Files.createTempDirectory("alvea").toFile()), server, Config("https://supabase.test", "public"))
     private val did = mutableListOf<String>()
@@ -37,7 +37,7 @@ class SheetTest {
     private fun signIn() = ask("signIn", """{"email":" me@test ","password":"sesame"}""")
 
     @Test
-    fun `signs in, and has the lists at once`() {
+    fun `signs in, and has the alvéoles at once`() {
         assertEquals("none", ask("open")["ok"]!!.jsonObject.text("account"))
         assertEquals("Adresse ou mot de passe incorrect.", ask("signIn", """{"email":"me@test","password":"no"}""").text("error"))
         val opening = signIn()["ok"]!!.jsonObject

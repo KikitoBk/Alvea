@@ -630,21 +630,21 @@ function AddProperty({ type, onAdd, onClose }: { type: ObjectType; onAdd(def: Pr
   );
 }
 
-/** The way to the objects of the type: its view, made if there is none. */
+/** The way to the objects of the type: its own view when it has one, else the table, kept to them. */
 function ShowThem({ spaceId, type }: { spaceId: Id; type: ObjectType }) {
-  const db = useDb();
-  const openView = useUi((s) => s.openView);
-  const close = useUi((s) => s.setTypeDialog);
+  const { openViewAt, setKind, setTypeDialog } = useUi.getState();
   const views = useViews(spaceId);
   const count = useObjects(spaceId).filter((o) => o.typeId === type.id).length;
-  const view = views.find((v) => v.query.typeKeys?.length === 1 && v.query.typeKeys[0] === type.key);
-  const go = async () => {
-    openView(spaceId, view?.id ?? (await createView(db, spaceId, { name: type.pluralName, renderer: 'table', query: { typeKeys: [type.key] }, config: {} })));
-    close(null);
+  const own = views.find((v) => v.query.typeKeys?.length === 1 && v.query.typeKeys[0] === type.key);
+  const go = () => {
+    openViewAt({ spaceId, door: null, insideId: null }, (own ?? views.find((v) => v.renderer === 'table'))!.id);
+    setKind(spaceId, type.key);
+    setTypeDialog(null);
   };
+  if (count === 0 && !own) return null;
   return (
-    <button type="button" onClick={() => void go()} className="flex h-10 items-center gap-2 self-start rounded-xl px-3.5 font-medium text-ink-muted ring-1 ring-line transition-colors ring-inset hover:bg-ink/[0.06] hover:text-ink">
-      <Table2 size={15} /> {view ? `Ouvrir « ${view.name} »` : 'Lui faire une vue'}
+    <button type="button" onClick={go} className="flex h-10 items-center gap-2 self-start rounded-xl px-3.5 font-medium text-ink-muted ring-1 ring-line transition-colors ring-inset hover:bg-ink/[0.06] hover:text-ink">
+      <Table2 size={15} /> {own ? `Ouvrir « ${own.name} »` : 'Les voir'}
       <span className="text-[13px] font-normal text-ink-faint tabular-nums">{count === 0 ? 'aucun objet' : count === 1 ? '1 objet' : `${count} objets`}</span>
     </button>
   );

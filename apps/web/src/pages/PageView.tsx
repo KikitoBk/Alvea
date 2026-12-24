@@ -1,4 +1,4 @@
-import { baseRelationTypeId, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
+import { baseRelationTypeId, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
 import { ArchiveRestore, ArrowLeft, FilePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
@@ -24,8 +24,6 @@ import type { Person, Written } from './PageEditor';
 const PageEditor = lazy(() => import('./PageEditor'));
 const DiagramPage = lazy(() => import('./DiagramPage'));
 const TreePage = lazy(() => import('./TreePage'));
-
-const ListItems = lazy(() => import('../components/MediaPanel').then((m) => ({ default: m.ListItems })));
 
 const SAVE_DELAY_MS = 600;
 
@@ -157,7 +155,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
         };
       }),
       ...views
-        .filter((v) => PAGE_RENDERERS.includes(v.renderer))
+        .filter((v) => !v.config.way && PAGE_RENDERERS.includes(v.renderer))
         .map((v): PageInsert => {
           const Icon = RENDERER_ICONS[v.renderer];
           return { title: `Vue : ${v.name}`, subtext: 'La vue de l’alvéole, montrée ici', aliases: ['vue', v.name], group: 'Vues de l’alvéole', icon: <Icon size={18} />, block: async () => ({ type: PAGE_VIEW, props: { def: '', view: v.id } }) };
@@ -175,7 +173,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
     .map((r) => index.get(r.fromId))
     .filter((o) => o !== undefined);
 
-  if (!object) return <p className="p-6 text-ink-faint">Cette page n'existe plus.</p>;
+  if (!object) return <Gone />;
   if (object.deletedAt)
     return (
       <div className="mx-auto flex max-w-[820px] flex-col items-start gap-4 px-5 pt-10">
@@ -249,11 +247,6 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
 
       <FilePreview object={object} large />
       {type?.key === 'design' && <DesignPreview object={object} large />}
-      {type?.key === 'collection' && (
-        <Suspense fallback={null}>
-          <ListItems object={object} large />
-        </Suspense>
-      )}
 
       <MentionContext.Provider value={mentionContext}>
         <Suspense fallback={<p className="px-[54px] py-4 text-ink-faint">Ouverture de l'éditeur…</p>}>
@@ -263,7 +256,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
         </Suspense>
       </MentionContext.Provider>
 
-      {(isPage(object) || object.typeId === 'type.project') && <SubPages object={object} types={types} placed={placed} />}
+      {(isPage(object) || object.typeId === PLACE_TYPE) && <SubPages object={object} types={types} placed={placed} />}
 
       {mentionedIn.length > 0 && (
         <section className="mt-10 border-t border-line px-[54px] max-md:px-[18px] pt-5">
@@ -288,13 +281,23 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   );
 }
 
+/** Just made, or not read yet: it is not there for a moment, and that is not worth a word. */
+function Gone() {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSure(true), 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return sure ? <p className="p-6 text-ink-faint">Cette page n’existe plus.</p> : null;
+}
+
 /** How each way of looking is called in the "/" menu: by what one wants. */
 const VIEW_WORDS: Partial<Record<ViewRenderer, { title: string; subtext: string; aliases: string[] }>> = {
   table: { title: 'Base de données', subtext: 'Un tableau d’objets, à remplir ici', aliases: ['tableau', 'table', 'lignes', 'colonnes'] },
   list: { title: 'Liste d’objets', subtext: 'Une ligne par objet', aliases: ['liste'] },
   kanban: { title: 'Kanban', subtext: 'Des colonnes par statut', aliases: ['tableau', 'board', 'colonnes'] },
   calendar: { title: 'Calendrier', subtext: 'Ce qui a une date', aliases: ['agenda', 'dates', 'planning'] },
-  gallery: { title: 'Galerie', subtext: 'Jeux, films, livres…', aliases: ['médiathèque', 'collection', 'images'] },
+  gallery: { title: 'Galerie', subtext: 'Jeux, films, livres…', aliases: ['jeux', 'films', 'livres', 'images'] },
   dashboard: { title: 'Bilan', subtext: 'Où ça en est, en chiffres', aliases: ['tableau de bord', 'avancement', 'dashboard'] },
 };
 

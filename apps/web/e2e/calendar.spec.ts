@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { enter } from './nav';
+import { enter, look } from './nav';
 
 test.setTimeout(90_000);
 test.use({ timezoneId: 'Europe/Paris', locale: 'fr-FR' });
@@ -11,7 +11,6 @@ const panel = (page: Page) => page.getByTestId('context-panel');
 const calendar = (page: Page) => page.getByTestId('calendar-view');
 const day = (page: Page, date: string) => calendar(page).locator(`[data-testid="calendar-day"][data-day="${date}"]`);
 const item = (page: Page, name: string) => calendar(page).getByTestId('calendar-item').filter({ hasText: name });
-const views = (page: Page) => page.getByRole('navigation', { name: 'Vues' });
 const bell = (page: Page) => page.getByRole('button', { name: /^Notifications/ });
 
 /** A Tuesday morning, always the same. */
@@ -21,7 +20,6 @@ async function start(page: Page, space = 'Alvéa') {
   await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await enter(page, space);
-  await expect(views(page).getByRole('button', { name: 'Tâches', exact: true })).toBeVisible();
 }
 /** Things already there, in the alvéole « Alvéa ». */
 async function add(page: Page, rows: Array<[type: string, title: string, properties: Record<string, unknown>]>) {
@@ -36,7 +34,7 @@ async function add(page: Page, rows: Array<[type: string, title: string, propert
 const propertiesOf = (page: Page, title: string) =>
   page.evaluate(async (title) => JSON.parse((await (window as unknown as TestDb).alveaTestDb.get<{ properties: string }>('SELECT properties FROM objects WHERE title = ?', [title])).properties) as Record<string, unknown>, title);
 const openCalendar = async (page: Page) => {
-  await views(page).getByRole('button', { name: 'Calendrier', exact: true }).click();
+  await look(page, 'Calendrier');
   await expect(calendar(page)).toBeVisible();
 };
 async function drag(page: Page, from: Locator, to: Locator, at?: { x: number; y: number }) {
@@ -87,7 +85,7 @@ test('anything takes a date, shows in the calendar, and moves from day to day', 
   await expect(item(page, 'Bande-son')).toBeVisible();
 
   // The same date everywhere: the board of tasks shows it too.
-  await views(page).getByRole('button', { name: 'Tableau', exact: true }).click();
+  await look(page, 'Kanban');
   await expect(page.getByText('8 – 10 déc.')).toBeVisible();
 });
 
@@ -107,7 +105,7 @@ test('the week, hour by hour: made where one points, moved by the quarter', asyn
   await expect.poll(async () => String((await propertiesOf(page, 'Réunion')).date)).toMatch(/^2026-12-17T1[23]:\d\dZ\/2026-12-17T1[34]:\d\dZ$/);
 
   // The way it is looked at is kept, on this device.
-  await views(page).getByRole('button', { name: 'Tâches', exact: true }).click();
+  await look(page, 'Tableau');
   await openCalendar(page);
   await expect(calendar(page)).toHaveAttribute('data-mode', 'week');
   await calendar(page).getByRole('button', { name: 'Après' }).click();
@@ -252,23 +250,20 @@ test('the dates leave for another calendar, with their reminders', async ({ page
   expect(text).toContain('BEGIN:VALARM');
 });
 
-test('an alvéole without a calendar gets one from the menu, about what one chooses', async ({ page }) => {
+test('the calendar of an alvéole is about what one chooses, and goes back to how it was', async ({ page }) => {
   await start(page);
   await add(page, [['event', 'Playtest', { date: '2026-12-16' }], ['task', 'Écran noir', { due: '2026-12-16' }]]);
   await openCalendar(page);
   await page.getByRole('button', { name: 'Régler la vue' }).click();
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   await settings.getByRole('group', { name: 'Dates montrées' }).getByRole('button', { name: 'Date', exact: true }).click();
-  await page.keyboard.press('Escape');
   await expect(item(page, 'Écran noir')).toBeVisible();
   await expect(item(page, 'Playtest')).toHaveCount(0);
 
-  await page.evaluate(() => (window as unknown as TestDb).alveaTestDb.execute("DELETE FROM views WHERE renderer = 'calendar'"));
-  await expect(views(page).getByRole('button', { name: 'Calendrier', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menu', { name: 'Créer' }).getByRole('menuitem', { name: 'Calendrier', exact: true }).click();
+  // It is always there: one does not take it away, one sets it anew.
+  await expect(settings.getByRole('button', { name: 'Supprimer la vue' })).toHaveCount(0);
+  await settings.getByRole('button', { name: 'Remettre comme au départ' }).click();
   await expect(item(page, 'Playtest')).toBeVisible();
-  await expect(views(page).getByRole('button', { name: 'Calendrier', exact: true })).toHaveCount(1);
 });
 
 test.describe('on a phone', () => {

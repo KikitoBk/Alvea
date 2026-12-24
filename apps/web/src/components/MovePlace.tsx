@@ -5,11 +5,11 @@ import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDb, useMembers, type TypeIndex } from '../data/hooks';
 import { canDrop, canMovePlace, dropPlace, movePlace, movedOf, nameOfMoved, nestSpace, raisePlace, targetOf, type Moved } from '../data/placeMoves';
-import { DOOR_NAMES, useHere } from '../data/places';
+import { DOOR_NAMES, glyphOf, useHere } from '../data/places';
 import { currentUserId } from '../data/user';
 import { useUi, type MovingPlace } from '../state/ui';
 import { Dialog } from './Dialog';
-import { Hexagon, TypeIcon, typeColor } from './ui';
+import { Glyph, Hexagon } from './ui';
 
 /**
  * Alvéoles change place (decision 0039): one takes a cell and lets it go on
@@ -163,8 +163,10 @@ function Choose({ moving, moved, types }: { moving: MovingPlace; moved: Moved; t
                         const can = canMovePlace(here, id, to);
                         return (
                           <button key={o.id} type="button" disabled={!can} onClick={() => put(to)} className={LINE} style={{ paddingLeft: 32 + depth * 22 }}>
-                            <span className="grid w-6 shrink-0 place-items-center" style={{ color: typeColor(types.of(o)) }}>
-                              <TypeIcon name={types.of(o)?.icon ?? 'box'} size={17} />
+                            <span className="grid w-6 shrink-0 place-items-center">
+                              <Hexagon size={20}>
+                                <Glyph of={glyphOf(o, types.of(o)?.icon ?? 'box')} size={11} />
+                              </Hexagon>
                             </span>
                             <span className="min-w-0 flex-1 truncate">{o.title || 'Sans titre'}</span>
                             {!can && <span className="shrink-0 text-[13px]">elle y est</span>}
@@ -180,7 +182,7 @@ function Choose({ moving, moved, types }: { moving: MovingPlace; moved: Moved; t
                       <span className="grid w-6 shrink-0 place-items-center text-ink-muted">{kind === 'personal' ? <Door.personal size={17} /> : <Door.group size={17} />}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium">À part, dans {DOOR_NAMES[kind]}</span>
-                        {moved.object && <span className="block text-[13px] text-ink-faint">{kind === 'group' ? 'Un groupe à elle, avec ses propres membres' : 'Une alvéole à elle, pour toi'}</span>}
+                        {moved.object && <span className="block text-[13px] text-ink-faint">{kind === 'group' ? 'Avec ses propres membres' : 'Pour toi'}</span>}
                       </span>
                     </button>
                   </li>
@@ -229,7 +231,7 @@ function Confirm({ moved, to }: { moved: Moved; to: Destination }) {
         `Tout ce qu’elle contient va dans ${place}.`,
         there.length > 0 && `${names(there)} y ${there.length > 1 ? 'auront' : 'aura'} accès, comme au reste de ${target!.name}.`,
         lost.length > 0 && `${names(lost)} n’y ${lost.length > 1 ? 'auront' : 'aura'} plus accès.`,
-        'Les vues que tu y as réglées et sa corbeille ne suivent pas : elles disparaissent.',
+        'Sa corbeille ne suit pas : elle disparaît.',
       ]
     : [
         'Tout ce qu’elle contient la suit.',

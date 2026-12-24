@@ -1,4 +1,4 @@
-import { MEDIA_KINDS, findUrl, linkRef, mediaProperties, siteOf, titleFromUrl, youtubeId, type Id, type PropertyValues } from '@alvea/model';
+import { MEDIA_KINDS, findUrl, kindKey, linkRef, mediaProperties, siteOf, titleFromUrl, youtubeId, type Id, type PropertyValues } from '@alvea/model';
 import { ExternalLink, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { videoFacts } from '../data/catalog';
@@ -8,7 +8,7 @@ import { rememberSpace } from '../shared';
 import { useUi, type AddKind, type AddRequest } from '../state/ui';
 import { CatalogResults } from './CatalogResults';
 import { FIELD } from './githubShared';
-import { ListChips } from './Lists';
+import { PlaceChips } from './InPlaces';
 
 const KINDS: ReadonlyArray<{ kind: AddKind; label: string }> = [...MEDIA_KINDS.map(({ kind, label }) => ({ kind, label })), { kind: 'video', label: 'Vidéo' }, { kind: 'link', label: 'Lien' }];
 const KIND_KEY = 'alvea.add.kind';
@@ -18,9 +18,9 @@ function lastKind(): AddKind {
 }
 
 /**
- * One way in for everything in the library: look for a title in the
- * catalogues, or paste an address. Lists and tags chosen once go to each
- * thing added, so filling a list is a click per title.
+ * One way in for games, films, books, videos and links: look for a title in
+ * the catalogues, or paste an address. The alvéoles and tags chosen once go to
+ * each thing added, so filling one is a click per title.
  */
 export default function AddMedia({ request, defaultSpaceId }: { request: AddRequest; defaultSpaceId: Id | null }) {
   const db = useDb();
@@ -33,8 +33,8 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
   const spaceId = spaces.some((s) => s.id === wanted) ? wanted! : defaultSpaceId;
   const [kind, setKind] = useState<AddKind>(request.kind ?? lastKind());
   const [text, setText] = useState(request.text ?? '');
-  const [lists, setLists] = useState<ReadonlySet<Id>>(new Set(request.listId ? [request.listId] : []));
-  /** Lists made from here: chosen for another alvéole, they go there too. */
+  const [places, setPlaces] = useState<ReadonlySet<Id>>(new Set(request.placeId ? [request.placeId] : []));
+  /** Alvéoles made from here: chosen for another alvéole, they go there too. */
   const [mine, setMine] = useState<readonly Id[]>([]);
   const [tags, setTags] = useState('');
   const [added, setAdded] = useState<ReadonlyMap<string, { id: Id; existed: boolean }>>(new Map());
@@ -53,15 +53,16 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-    const made = await addEntry(db, { spaceId, typeId, title, properties: { ...properties, ...(own.length ? { tags: own } : {}) }, lists: [...lists] });
+    const made = await addEntry(db, { spaceId, typeId, title, properties: { ...properties, ...(own.length ? { tags: own } : {}) }, lists: [...places] });
     rememberSpace(spaceId);
+    useUi.getState().showMade(kindKey(typeId.slice('type.'.length), properties));
     setAdded((m) => new Map(m).set(String(properties.ref), made));
     return made;
   };
 
   return (
     <div className="scrim fixed inset-0 z-50 grid grid-cols-[minmax(0,620px)] place-items-start justify-center overflow-y-auto px-3 py-[7vh] max-md:py-3" onMouseDown={close}>
-      <section role="dialog" aria-label="Ajouter à la médiathèque" onMouseDown={(e) => e.stopPropagation()} className="glass-strong animate-pop w-full rounded-[22px] p-5" data-testid="add-media">
+      <section role="dialog" aria-label="Ajouter un jeu, un film, un lien…" onMouseDown={(e) => e.stopPropagation()} className="glass-strong animate-pop w-full rounded-[22px] p-5" data-testid="add-media">
         <header className="mb-3 flex items-center justify-between gap-3">
           <h2 className="font-display text-[26px] leading-tight font-bold">Ajouter</h2>
           {spaces.length > 1 && (
@@ -70,10 +71,10 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
               value={spaceId ?? ''}
               onChange={(e) => {
                 const next = e.target.value;
-                // A list just named, with nothing in it yet, was meant for there.
-                const along = added.size === 0 ? mine.filter((id) => lists.has(id)) : [];
+                // An alvéole just named, with nothing in it yet, was meant for there.
+                const along = added.size === 0 ? mine.filter((id) => places.has(id)) : [];
                 setSpaceId(next);
-                setLists(new Set(along));
+                setPlaces(new Set(along));
                 if (along.length > 0) void moveObjects(db, along, next);
               }}
               className="ml-auto h-9 max-w-[45%] min-w-0 rounded-xl bg-field px-2.5 text-[13.5px] ring-1 ring-line ring-inset"
@@ -114,13 +115,15 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
 
         {spaceId && (
           <div className="mt-3 flex flex-col gap-2 rounded-2xl bg-well p-3">
-            <ListChips
+            <PlaceChips
+              media
               key={spaceId}
               spaceId={spaceId}
-              chosen={lists}
+              chosen={places}
+              within={spaceId === request.spaceId || !request.spaceId ? request.placeId : undefined}
               onMade={(id) => setMine((m) => [...m, id])}
               onToggle={(id, on) =>
-                setLists((s) => {
+                setPlaces((s) => {
                   const next = new Set(s);
                   if (on) next.add(id);
                   else next.delete(id);

@@ -40,7 +40,7 @@ export function TableView({
       <table className="w-full min-w-[720px] border-separate border-spacing-x-0 border-spacing-y-1.5" data-testid="table-view">
         <thead className="sticky top-0 z-10">
           <tr className="text-left text-[12px] text-ink-faint">
-            <th className="w-[38%] px-5 py-3 font-medium">Titre</th>
+            <th className="w-[38%] min-w-52 px-5 py-3 font-medium">Titre</th>
             {showType && <th className="px-2 py-3 font-medium">Type</th>}
             {showSpace && <th className="px-2 py-3 font-medium">Alvéole</th>}
             {columns.map((c) => (

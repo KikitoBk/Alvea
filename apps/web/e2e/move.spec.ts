@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { goInto, overview } from './nav';
+import { dock, goInto, look } from './nav';
 
 /** Alvéoles one can put right: things move between them, and one can be deleted (decision 0035). */
 
@@ -10,7 +10,6 @@ const sql = (page: Page, text: string, params: unknown[] = []) =>
 const run = (page: Page, text: string, params: unknown[] = []) =>
   page.evaluate(async ([t, p]) => void (await (window as unknown as { alveaTestDb: { execute(sql: string, params: unknown[]): Promise<unknown> } }).alveaTestDb.execute(t as string, p as unknown[])), [text, params] as const);
 const where = async (page: Page, title: string) => (await sql(page, 'SELECT s.name FROM objects o JOIN spaces s ON s.id = o.space_id WHERE o.title = ?', [title])).map((r) => r.name);
-const dock = (page: Page) => page.getByRole('navigation', { name: 'Navigation principale' });
 const panel = (page: Page) => page.getByTestId('context-panel');
 const said = (page: Page) => page.getByTestId('act-toast');
 
@@ -18,26 +17,22 @@ async function start(page: Page) {
   await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
 }
-async function newSpace(page: Page, name: string, library = false) {
+async function newSpace(page: Page, name: string) {
   await page.getByRole('button', { name: 'Nouvelle alvéole' }).click();
   await page.getByPlaceholder('Nom de l’alvéole').fill(name);
-  await page.getByRole('radio', { name: /Groupe/ }).click();
-  if (library) await page.getByRole('checkbox', { name: /Médiathèque/ }).check();
+  await page.getByLabel('Dans').selectOption({ label: 'Partagé, avec ses propres membres' });
   await page.getByRole('button', { name: 'Créer l’alvéole' }).click();
   await expect(dock(page).getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page');
 }
 
-test('a list made in the wrong alvéole goes to the right one, with its games', async ({ page }) => {
+test('an alvéole made in the wrong one goes to the right one, with its games', async ({ page }) => {
   await start(page);
-  await newSpace(page, 'Films', true);
-  await overview(page);
-  // In a gallery, a list is named where it is wanted, and shows while it is still empty.
-  await page.getByRole('button', { name: 'Jeux', exact: true }).click();
-  await page.getByRole('button', { name: 'Nouvelle liste' }).click();
-  await page.getByLabel('Nom de la nouvelle liste').fill('Mes jeux');
+  await newSpace(page, 'Films');
+  await page.getByRole('button', { name: 'Une alvéole' }).click();
+  await page.getByPlaceholder('Nom de l’alvéole').fill('Mes jeux');
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Mes jeux est vide')).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Listes' }).getByRole('button', { name: /Mes jeux/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Mes jeux', level: 1 })).toBeVisible();
+  await look(page, 'Galerie');
 
   // What is added from there goes in it.
   await page.route(/wikidata|wikipedia|steam/i, (route) => route.abort());
@@ -50,21 +45,20 @@ test('a list made in the wrong alvéole goes to the right one, with its games', 
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('poster')).toHaveCount(1);
 
-  // It was meant for elsewhere: one click in its panel.
-  await newSpace(page, 'Mes loisirs', true);
+  // It was meant for elsewhere.
+  await newSpace(page, 'Mes loisirs');
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('Mes jeux');
   await page.getByRole('option', { name: /Mes jeux/ }).first().click();
-  // One is in the list, where its games are; its panel is a click away.
+  // One is in it, where its games are.
   await expect(page.getByTestId('poster')).toHaveCount(1);
   await page.getByRole('button', { name: 'Réglages de Mes jeux' }).click();
-  await panel(page).getByRole('button', { name: 'Dans Films : changer d’alvéole' }).click();
-  await panel(page).getByRole('menuitem', { name: 'Mes loisirs' }).click();
-  await expect(said(page)).toContainText('« Mes jeux » est dans Mes loisirs, avec l’élément qu’il contient.');
-  await expect(panel(page).getByRole('button', { name: /Dans Mes loisirs/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Déplacer…' }).click();
+  await page.getByRole('dialog', { name: /^Déplacer/ }).getByRole('button', { name: /Mes loisirs/ }).click();
+  await expect(said(page)).toContainText('« Mes jeux » est dans Mes loisirs');
+  await expect(page.getByRole('navigation', { name: 'Chemin' })).toHaveText('AccueilPartagéMes loisirs');
   expect(await where(page, 'Mes jeux')).toEqual(['Mes loisirs']);
   expect(await where(page, 'Outer Wilds')).toEqual(['Mes loisirs']);
-  await expect(page.getByTestId('activity')).toContainText('Déplacé de Films vers Mes loisirs');
   expect(await sql(page, "SELECT r.id FROM relations r JOIN spaces s ON s.id = r.space_id WHERE s.name = 'Films'")).toEqual([]);
 
   // And back, if that was the mistake.
@@ -79,7 +73,7 @@ test('from the Home, things go to the alvéole last opened, and say where', asyn
   await dock(page).getByRole('button', { name: 'Accueil', exact: true }).click();
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
   await expect(page.getByLabel('Alvéole où créer').locator('option:checked')).toHaveText('Personnel');
-  await page.getByRole('menuitem', { name: 'Liste, collection' }).click();
+  await page.getByRole('menuitem', { name: 'Fonctionnalité', exact: true }).click();
   await expect(panel(page).getByRole('button', { name: /Dans Personnel/ })).toBeVisible();
 });
 
@@ -118,7 +112,7 @@ test('an alvéole can be deleted, with all that is in it', async ({ page }) => {
   await expect(said(page)).toContainText('Film est supprimée.');
   expect(await sql(page, "SELECT id FROM spaces WHERE name = 'Film'")).toEqual([]);
   // In one request per kind of thing, not one per thing.
-  await expect.poll(() => writes.filter((r) => r.method() === 'DELETE').map((r) => new URL(r.url()).pathname.split('/').pop()), { timeout: 40_000 }).toEqual(['views', 'objects', 'spaces', 'space_members']);
+  await expect.poll(() => writes.filter((r) => r.method() === 'DELETE').map((r) => new URL(r.url()).pathname.split('/').pop()), { timeout: 40_000 }).toEqual(['objects', 'spaces', 'space_members']);
 });
 
 test('a file kept online is sent to the other alvéole before it leaves the first', async ({ page }) => {

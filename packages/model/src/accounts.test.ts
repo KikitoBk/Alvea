@@ -87,7 +87,7 @@ it('a list takes what the accounts brought, not what was only added by hand', ()
   const others: PropertyValues[] = [{ takes: ['anime'] }, {}, { takes: 'game' }];
   expect(others.some((p) => takesKind(p, 'game'))).toBe(false);
   // Every kind an account brings can be written on a list.
-  const takes = BASE_OBJECT_TYPES.find((t) => t.key === 'collection')!.properties.find((d) => d.key === 'takes')!;
+  const takes = BASE_OBJECT_TYPES.find((t) => t.key === 'project')!.properties.find((d) => d.key === 'takes')!;
   for (const kind of Object.values(BROUGHT).flat()) expect(takes.options!.map((o) => o.value)).toContain(kind);
 });
 

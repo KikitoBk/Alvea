@@ -1,5 +1,5 @@
 import { MEDIA_KINDS, type Id, type ObjectType, type Space } from '@alvea/model';
-import { CalendarDays, ChevronDown, Clapperboard, GitBranch, Hexagon as HexIcon, LayoutTemplate, ListTree, Paperclip, Plus, Shapes, Table2 } from 'lucide-react';
+import { ChevronDown, Clapperboard, GitBranch, Hexagon as HexIcon, LayoutTemplate, Paperclip, Plus, Shapes, Table2 } from 'lucide-react';
 import type { TypeIndex } from '../data/hooks';
 import { useUi, type AddKind } from '../state/ui';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -7,7 +7,7 @@ import { TypeIcon, typeColor } from './ui';
 
 /** What one makes oneself, by what it is for. The rest comes from a file, a catalogue or GitHub. */
 export const MAKE = {
-  work: ['task', 'event', 'project', 'feature', 'bug', 'milestone', 'decision'],
+  work: ['task', 'event', 'feature', 'bug', 'milestone', 'decision'],
   write: ['document', 'note', 'design', 'diagram', 'family_tree', 'asset'],
 } as const;
 
@@ -23,8 +23,7 @@ export function CreateMenu({
   onFiles,
   onGddTemplate,
   onView,
-  onCalendar,
-  onPages,
+  comb,
 }: {
   /** The types of the alvéole things go to. */
   types: TypeIndex;
@@ -32,15 +31,15 @@ export function CreateMenu({
   target: Space | undefined;
   /** From the Home, where one chooses the alvéole. */
   onTarget?: (id: Id) => void;
-  /** What the open view is about, or null for the library. */
+  /** What the open view is about, or null for what comes from a catalogue. */
   main: ObjectType | null;
   onMain(): void;
   onCreate(typeKey: string): void;
   onFiles(): void;
   onGddTemplate(): void;
   onView(): void;
-  onCalendar(): void;
-  onPages(): void;
+  /** Going through the alvéoles: there is no view to follow. */
+  comb: boolean;
 }) {
   const ui = useUi.getState();
   const own = types.list.filter((t) => t.spaceId !== null);
@@ -90,8 +89,13 @@ export function CreateMenu({
               </label>
             )}
             <div className="mb-1.5 border-b border-line pb-1.5">
-              <MenuItem icon={main ? <TypeIcon name={main.icon} size={16} /> : <Clapperboard size={16} />} color={main ? typeColor(main) : undefined} hint="ce que montre cette vue" onClick={run(onMain)}>
-                {main ? main.name : 'Ajouter à la médiathèque'}
+              {!comb && (
+                <MenuItem icon={main ? <TypeIcon name={main.icon} size={16} /> : <Clapperboard size={16} />} color={main ? typeColor(main) : undefined} hint="ce que montre cette vue" onClick={run(onMain)}>
+                  {main ? main.name : 'Jeu, film, livre…'}
+                </MenuItem>
+              )}
+              <MenuItem icon={<HexIcon size={16} />} color="var(--color-amber)" hint={comb ? undefined : 'pour y ranger des choses'} onClick={run(() => ui.setSpaceDialog({ mode: 'create' }))}>
+                Alvéole
               </MenuItem>
             </div>
             <div className="columns-2 gap-2 sm:columns-3">
@@ -111,12 +115,7 @@ export function CreateMenu({
                   Modèle de GDD
                 </MenuItem>
               </MenuGroup>
-              <MenuGroup title="Médiathèque">
-                {types.byKey.get('collection') && (
-                  <MenuItem icon={<TypeIcon name={types.byKey.get('collection')!.icon} size={16} />} color={typeColor(types.byKey.get('collection'))} onClick={run(() => onCreate('collection'))}>
-                    Liste, collection
-                  </MenuItem>
-                )}
+              <MenuGroup title="Jeux, films, livres">
                 {MEDIA_KINDS.map((k) => media(k.kind, k.label, '', 'media_item'))}
                 {media('video', 'Vidéo', 'play', 'video')}
                 {media('link', 'Lien', 'link', 'link')}
@@ -126,19 +125,10 @@ export function CreateMenu({
                   Fichier, modèle 3D…
                 </MenuItem>
                 <MenuItem icon={<GitBranch size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'github', spaceId }))}>
-                  Projet GitHub…
+                  Dépôt GitHub…
                 </MenuItem>
                 <MenuItem icon={<Table2 size={16} />} onClick={run(onView)}>
                   Vue
-                </MenuItem>
-                <MenuItem icon={<CalendarDays size={16} />} onClick={run(onCalendar)}>
-                  Calendrier
-                </MenuItem>
-                <MenuItem icon={<ListTree size={16} />} onClick={run(onPages)}>
-                  Arbre des pages
-                </MenuItem>
-                <MenuItem icon={<HexIcon size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'create' }))}>
-                  Alvéole…
                 </MenuItem>
               </MenuGroup>
             </div>

@@ -1,7 +1,7 @@
-import { QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPropertyValue, isPlace, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
+import { PLACE_TYPE, QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPropertyValue, isPlace, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
 import { ChevronDown, Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, useSpaces, type TypeIndex } from '../data/hooks';
+import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, type TypeIndex } from '../data/hooks';
 import { addChoice, changeObjectType, createRelation, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { SpaceChip } from './SpaceChip';
@@ -13,13 +13,16 @@ import { TreePreview } from './Trees';
 import { DiagramPreview } from './Diagrams';
 import { CommitsSection, GitHubPanel } from './GitHub';
 import { PropertyEditor } from './PropertyEditor';
+import { InPlaces } from './InPlaces';
 import { EnterPlace } from './Places';
 import { NewFromTemplate } from './Templates';
-import { Hexagon, SectionTitle, TypeIcon, typeColor } from './ui';
+import { SectionTitle, TypeIcon, typeColor } from './ui';
 import { useDraft } from './useDraft';
 
 const MediaPanel = lazy(() => import('./MediaPanel'));
-const MEDIA = new Set(['media_item', 'video', 'link', 'collection']);
+const MEDIA = new Set(['media_item', 'video', 'link']);
+/** Their alvéole is their repository: it is told below. */
+const FROM_GITHUB = new Set(['issue', 'pull_request']);
 
 /**
  * The context of an object: its properties, everything it is related to and
@@ -166,6 +169,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
           <MediaPanel key={object.id} object={object} type={type} />
         </Suspense>
       )}
+      {!beside && type && !QUIET_TYPE_KEYS.has(type.key) && type.key !== 'component' && !isPlace(object) && !FROM_GITHUB.has(type.key) && <InPlaces key={`in-${object.id}`} object={object} />}
 
       {(type?.key !== 'component' || type.properties.some((def) => !def.hidden)) && <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
         {!type?.properties.some((def) => !def.hidden) && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
@@ -196,11 +200,11 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
         )}
       </section>}
 
-      {beside && <RelationsSection object={object} types={types} />}
+      {beside && <RelationsSection object={object} types={types} beside />}
       <GitHubPanel object={object} types={types} />
       <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
       {type?.key !== 'diagram' && type?.key !== 'family_tree' && <PageSection object={object} />}
-      {type?.key === 'project' && <NewFromTemplate projectId={object.id} />}
+      {object.typeId === PLACE_TYPE && <NewFromTemplate placeId={object.id} />}
       <AttachedFiles key={`files-${object.id}`} object={object} />
       {!beside && <RelationsSection object={object} types={types} />}
       <ActivitySection objectId={object.id} type={type} />
@@ -263,7 +267,7 @@ function PageSection({ object }: { object: AlvObject }) {
   );
 }
 
-function RelationsSection({ object, types }: { object: AlvObject; types: TypeIndex }) {
+function RelationsSection({ object, types, beside = false }: { object: AlvObject; types: TypeIndex; beside?: boolean }) {
   const db = useDb();
   const select = useUi((s) => s.select);
   const relations = useRelationsOf(object.id);
@@ -281,11 +285,12 @@ function RelationsSection({ object, types }: { object: AlvObject; types: TypeInd
       const line = { relation: r, label, other: index.get(outgoing ? r.toId : r.fromId) };
       if (!line.other) continue; // target deleted or not visible
       if (types.of(line.other)?.key === 'commit') continue; // commits have their own section
-      if (r.typeId === 'relation.belongs_to' && MEDIA.has(types.of(outgoing ? object : line.other)?.key ?? '') && (outgoing ? line.other : object).typeId === 'type.collection') continue; // lists have theirs too
+      // The alvéoles it is in are said above, and what is in one is seen by going in.
+      if (r.typeId === 'relation.belongs_to' && !beside && (outgoing ? line.other : object).typeId === PLACE_TYPE) continue;
       map.set(label, [...(map.get(label) ?? []), line]);
     }
     return [...map.entries()];
-  }, [relations, relationTypes, index, object.id, types]);
+  }, [relations, relationTypes, index, object, types, beside]);
 
   return (
     <section className="px-5 pt-1 pb-4" data-testid="relations">

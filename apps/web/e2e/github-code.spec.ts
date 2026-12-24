@@ -158,9 +158,9 @@ test('from an issue to its branch, its commits and its pull request', async ({ p
 test('commits stay out of the views that do not ask for them, and cannot be renamed', async ({ page }) => {
   await setup(page);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Tous les objets', exact: true }).click();
-  // 21 seeded objects, the repository and its issue.
-  await expect(page.getByTestId('table-row')).toHaveCount(23);
+  await page.getByRole('button', { name: 'Tableau', exact: true }).click();
+  // 20 seeded objects (the alvéole in it has its tab), the repository and its issue.
+  await expect(page.getByTestId('table-row')).toHaveCount(22);
 
   await open(page, 'Premier jet');
   const panel = page.getByTestId('context-panel');

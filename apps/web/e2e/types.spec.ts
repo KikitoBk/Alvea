@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { enter } from './nav';
+import { enter, tasks } from './nav';
 
 test.setTimeout(120_000);
 
@@ -104,7 +104,7 @@ test('makes a type with its properties, and uses it in every kind of view', asyn
 
 test('adds properties to a built-in type, for one alvéole, and loses no value on the way', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Tâches', exact: true }).click();
+  await tasks(page);
   await page.getByTestId('table-view').getByRole('button', { name: 'Ajouter une propriété' }).click();
   await addProperty(page, 'Lieu', 'Texte');
   await dialog(page).getByRole('button', { name: 'Fermer' }).click();

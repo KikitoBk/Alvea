@@ -1,5 +1,5 @@
 import { sinceBackup, type Space } from '@alvea/model';
-import { Archive, ChevronDown, Cloud, Download, FolderInput, GalleryVerticalEnd, Gamepad2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
+import { Archive, ChevronDown, Cloud, Download, FolderInput, Gamepad2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
 import { useAccount } from '../data/account';
 import { useActs } from '../data/acts';
 import { useHere } from '../data/places';
@@ -12,7 +12,7 @@ import { THEMES, useUi } from '../state/ui';
 import { Menu, MenuGroup, MenuItem } from './Menu';
 
 /** Under the alvéole's name: its settings, then the app's. A phone has no room for the name, only for the way in. */
-export function AppMenu({ space, name, onAddLibrary }: { space: Space | null; /** Of where one is: it can be a project in the alvéole. */ name: string; onAddLibrary?: () => Promise<void> }) {
+export function AppMenu({ space, name }: { space: Space | null; /** Of where one is: it can be an alvéole in that one. */ name: string }) {
   const theme = useUi((s) => s.theme);
   const ui = useUi.getState();
   const mode = useAccount((s) => s.mode);
@@ -51,23 +51,18 @@ export function AppMenu({ space, name, onAddLibrary }: { space: Space | null; /*
           <>
             {space && (
               <MenuGroup title="Cette alvéole">
-                <MenuItem icon={<Settings2 size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'settings', spaceId: space.id }))}>
+                <MenuItem icon={<Settings2 size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'settings', id: inside?.id ?? space.id }))}>
                   Réglages et membres
                 </MenuItem>
                 <MenuItem icon={<FolderInput size={16} />} onClick={run(() => ui.setMovingPlace({ id: inside?.id ?? space.id }))}>
-                  Déplacer {inside ? name : 'l’alvéole'}…
+                  Déplacer l’alvéole…
                 </MenuItem>
                 <MenuItem icon={<Shapes size={16} />} onClick={run(() => ui.setTypeDialog({ spaceId: space.id }))}>
                   Types et propriétés
                 </MenuItem>
                 <MenuItem icon={<GitBranch size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'github', spaceId: space.id }))}>
-                  Projets GitHub
+                  Dépôts GitHub
                 </MenuItem>
-                {onAddLibrary && (
-                  <MenuItem icon={<GalleryVerticalEnd size={16} />} onClick={run(() => void onAddLibrary())}>
-                    Ajouter les vues de médiathèque
-                  </MenuItem>
-                )}
               </MenuGroup>
             )}
             <MenuGroup title="Récupérer">

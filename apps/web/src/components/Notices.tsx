@@ -80,7 +80,7 @@ function Panel({ lines, fresh, objects, types, close }: { lines: NoticeLine[]; f
       </div>
       {!quiet && <Permission />}
       {!quiet && permission === 'granted' && <WhenClosed />}
-      {told.length === 0 && next.length === 0 && <p className="px-2.5 pt-1 pb-3 text-ink-muted">Rien pour l’instant. Ajoute un rappel depuis la date d’un élément ; les sorties de ta médiathèque arrivent toutes seules.</p>}
+      {told.length === 0 && next.length === 0 && <p className="px-2.5 pt-1 pb-3 text-ink-muted">Rien pour l’instant. Ajoute un rappel depuis la date d’un élément ; les sorties de tes séries, films et jeux arrivent toutes seules.</p>}
       {told.length > 0 && (
         <ul aria-label="Reçues">
           {told.map((l) => (

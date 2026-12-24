@@ -66,11 +66,11 @@ import {
   inOrder,
   type RestorePlan,
   type RowChange,
-  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia } from '@alvea/model';
+  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal, rowsOf } from './acts';
 import { currentUserId } from './user';
-import { createSpace as insertSpace, insertLibraryViews } from './seed';
+import { createSpace as insertSpace } from './seed';
 import { extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation } from './rows';
 import type { ObjectRow, ObjectTypeRow, OutboxRow, RelationRow } from './schema';
 
@@ -204,6 +204,14 @@ export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to:
         if (move.missing.length > 0) await editDefs(tx, to, there.find((t) => t.id === move.typeId)!, (defs) => [...defs, ...move.missing.map((d) => ({ ...d, owner: undefined }))]);
       }
     }
+    // An alvéole goes with its own views, and what is placed in them.
+    const going = new Set(objects.map((o) => o.id));
+    for (const view of await tx.getAll<{ id: string; config: string | null }>("SELECT id, config FROM views WHERE config LIKE '%\"place\"%'")) {
+      const config = JSON.parse(view.config ?? '{}') as ViewConfig;
+      if (!config.place || !going.has(config.place)) continue;
+      await tx.execute('UPDATE views SET space_id = ?, config = ? WHERE id = ?', [to, JSON.stringify({ ...config, place: idThere(config.place, to) }), view.id]);
+      for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM view_items WHERE view_id = ?', [view.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to, id]);
+    }
     const places = new Map<Id, string>();
     for (const o of objects) {
       if (!places.has(o.spaceId)) places.set(o.spaceId, await nameOf(o.spaceId));
@@ -309,6 +317,11 @@ export async function eraseObjects(db: PowerSyncDatabase, ids: readonly Id[]): P
         if (!row) continue;
         for (const { id: relation } of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE from_id = ?1 OR to_id = ?1', [id])) await tx.execute('DELETE FROM relations WHERE id = ?', [relation]);
         await tx.execute('DELETE FROM view_items WHERE object_id = ?', [id]);
+        // An alvéole's views go with it.
+        for (const { id: view } of await tx.getAll<{ id: string }>("SELECT id FROM views WHERE json_extract(config, '$.place') = ?", [id])) {
+          await tx.execute('DELETE FROM view_items WHERE view_id = ?', [view]);
+          await tx.execute('DELETE FROM views WHERE id = ?', [view]);
+        }
         if (comesFromElsewhere(toObject(row))) await tx.execute("UPDATE objects SET title = '', properties = ?, content = NULL, deleted_at = coalesce(deleted_at, ?), updated_at = ? WHERE id = ?", [JSON.stringify({ erased: true }), at, at, id]);
         else await tx.execute('DELETE FROM objects WHERE id = ?', [id]);
       }
@@ -356,7 +369,7 @@ export async function revertChanges(db: PowerSyncDatabase, changes: readonly Row
   return { changed, kept };
 }
 
-/** Links that follow each other are read and written together: a large library in a list is a thousand of them. */
+/** Links that follow each other are read and written together: a large library put in an alvéole is a thousand of them. */
 function inRuns(changes: readonly RowChange[]): RowChange[][] {
   const runs: RowChange[][] = [];
   let ids = new Set<Id>();
@@ -426,7 +439,7 @@ async function revertObject(tx: Transaction, row: ObjectRow & { id: string }, va
  */
 export async function setViewLayouts(
   db: PowerSyncDatabase,
-  viewId: Id,
+  view: ViewDef,
   layouts: ReadonlyArray<{ objectId: Id; layout: unknown }>,
   /** Placed by the app, not by someone. */
   { auto = false } = {},
@@ -434,19 +447,20 @@ export async function setViewLayouts(
   if (layouts.length === 0) return;
   await act(db, async (tx, name) => {
     if (!auto) name(layouts.length === 1 ? `déplacement de ${await titleIn(tx, layouts[0]!.objectId)}` : `déplacement de ${layouts.length} éléments`);
-    const view = await tx.getOptional<{ space_id: string | null; owner_id: string | null }>(
+    if (view.config.way) await keepWay(tx, view);
+    const row = await tx.getOptional<{ space_id: string | null; owner_id: string | null }>(
       'SELECT space_id, owner_id FROM views WHERE id = ?',
-      [viewId],
+      [view.id],
     );
     for (const { objectId, layout } of layouts) {
-      const id = `${viewId}.${objectId}`;
+      const id = `${view.id}.${objectId}`;
       const json = JSON.stringify(layout);
       const exists = await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [id]);
       if (exists) await tx.execute('UPDATE view_items SET layout = ? WHERE id = ?', [json, id]);
       else
         await tx.execute(
           'INSERT INTO view_items (id, view_id, space_id, owner_id, object_id, layout) VALUES (?, ?, ?, ?, ?, ?)',
-          [id, viewId, view?.space_id ?? null, view?.owner_id ?? null, objectId, json],
+          [id, view.id, row?.space_id ?? null, row?.owner_id ?? null, objectId, json],
         );
     }
   });
@@ -491,8 +505,8 @@ export async function deleteRelation(db: PowerSyncDatabase, relationId: Id): Pro
 // Alvéoles and people. Not objects: no activity lines.
 // ---------------------------------------------------------------------------
 
-export async function createSpace(db: PowerSyncDatabase, name: string, kind: 'personal' | 'group', library = false): Promise<Id> {
-  return db.writeTransaction((tx) => insertSpace(tx, kind, name.trim(), spaceGlyph(name), new Date().toISOString(), library));
+export async function createSpace(db: PowerSyncDatabase, name: string, kind: 'personal' | 'group'): Promise<Id> {
+  return db.writeTransaction((tx) => insertSpace(tx, kind, name.trim(), spaceGlyph(name), new Date().toISOString()));
 }
 
 export async function renameSpace(db: PowerSyncDatabase, spaceId: Id, name: string): Promise<void> {
@@ -506,17 +520,29 @@ export async function setSpaceKind(db: PowerSyncDatabase, spaceId: Id, kind: 'pe
   await act(db, async (tx, name) => {
     const space = await tx.getOptional<{ name: string | null; kind: string | null }>('SELECT name, kind FROM spaces WHERE id = ?', [spaceId]);
     if (!space || space.kind === kind) return;
-    name(`passage de ${quoted(space.name ?? '')} en ${kind === 'group' ? 'groupe' : 'perso'}`);
+    name(`${quoted(space.name ?? '')} dans ${kind === 'group' ? 'Partagé' : 'Personnel'}`);
     await tx.execute('UPDATE spaces SET kind = ?, updated_at = ? WHERE id = ?', [kind, nowIso(), spaceId]);
   });
 }
 
-/** A project or a list that holds a whole alvéole, before it goes in another one (decision 0039). Not an action by itself. */
-export async function wrapSpace(db: PowerSyncDatabase, spaceId: Id, typeId: 'type.project' | 'type.collection', title: string, loose: readonly Id[]): Promise<Id> {
+/** The views of an alvéole that went in another one, with what is placed in them, or of one that came out of it (decision 0045). */
+export async function giveViews(db: PowerSyncDatabase, from: { spaceId: Id; placeId: Id | null }, to: { spaceId: Id; placeId: Id | null }): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    for (const row of await tx.getAll<{ id: string; config: string | null }>('SELECT id, config FROM views WHERE space_id = ?', [from.spaceId])) {
+      const { place, ...config } = JSON.parse(row.config ?? '{}') as ViewConfig;
+      if ((place ?? null) !== from.placeId) continue;
+      await tx.execute('UPDATE views SET space_id = ?, config = ? WHERE id = ?', [to.spaceId, JSON.stringify(to.placeId ? { ...config, place: to.placeId } : config), row.id]);
+      if (to.spaceId !== from.spaceId) for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM view_items WHERE view_id = ?', [row.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to.spaceId, id]);
+    }
+  });
+}
+
+/** One that holds all there is in an alvéole, before it goes in another one (decision 0039). Not an action by itself. */
+export async function wrapSpace(db: PowerSyncDatabase, spaceId: Id, title: string, loose: readonly Id[]): Promise<Id> {
   const at = nowIso();
   const id = newId();
   await db.writeTransaction(async (tx) => {
-    await tx.execute('INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)', [id, spaceId, typeId, title, '{}', at, at]);
+    await tx.execute('INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)', [id, spaceId, PLACE_TYPE, title, '{}', at, at]);
     await logActivity(tx, id, 'create', { title: [null, title] }, at);
     for (const child of loose) {
       await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), spaceId, child, id, 'relation.belongs_to', at]);
@@ -535,12 +561,13 @@ export async function dropWrapper(db: PowerSyncDatabase, id: Id): Promise<void> 
 }
 
 /**
- * A project or a list that became an alvéole: what it held is right in that
- * alvéole. What was written on it stays, as a page; without that it goes to
- * the trash there.
+ * One that now stands by itself: what it held is right in it, and its views
+ * are its own. What was written on it stays, as a page; without that it goes
+ * to the trash there.
  */
-export async function unwrapPlace(db: PowerSyncDatabase, id: Id, written: boolean): Promise<void> {
+export async function unwrapPlace(db: PowerSyncDatabase, spaceId: Id, id: Id, written: boolean): Promise<void> {
   const at = nowIso();
+  await giveViews(db, { spaceId, placeId: id }, { spaceId, placeId: null });
   await db.writeTransaction(async (tx) => {
     for (const r of await tx.getAll<{ id: string; from_id: string }>("SELECT id, from_id FROM relations WHERE to_id = ? AND type_id = 'relation.belongs_to'", [id])) {
       await tx.execute('DELETE FROM relations WHERE id = ?', [r.id]);
@@ -744,11 +771,11 @@ export async function changeFollowing(db: PowerSyncDatabase, id: Id, change: (pa
   });
 }
 
-/** A new document that follows a template, in a project if one is given. */
-export async function createFromTemplate(db: PowerSyncDatabase, input: { templateId: Id; type: ObjectType; title: string; spaceId: Id; projectId?: Id }): Promise<Id> {
+/** A new document that follows a template, in an alvéole in the alvéole if one is given. */
+export async function createFromTemplate(db: PowerSyncDatabase, input: { templateId: Id; type: ObjectType; title: string; spaceId: Id; placeId?: Id }): Promise<Id> {
   const id = await createObject(db, { spaceId: input.spaceId, type: input.type, title: input.title, properties: {} });
   await followPageTemplate(db, id, input.templateId);
-  if (input.projectId) await createRelation(db, id, input.projectId, 'relation.belongs_to');
+  if (input.placeId) await createRelation(db, id, input.placeId, 'relation.belongs_to');
   return id;
 }
 
@@ -868,6 +895,22 @@ export interface ViewInput {
   config: ViewConfig;
 }
 
+/** A way of looking every alvéole has is written once it is set, or things are placed in it (decision 0045). */
+async function keepWay(tx: Transaction, view: ViewDef) {
+  if (await tx.getOptional('SELECT id FROM views WHERE id = ?', [view.id])) return;
+  await tx.execute('INSERT INTO views (id, space_id, owner_id, name, renderer, query, config, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+    view.id,
+    view.spaceId,
+    view.spaceId === null ? currentUserId() : null,
+    view.name,
+    view.renderer,
+    // As it is by itself: what is on the screen may be about one kind of things only.
+    JSON.stringify(plainWay(view).query),
+    JSON.stringify(plainWay(view).config),
+    view.position,
+  ]);
+}
+
 /** A new view at the end of the alvéole's views (or of Home's, owned by the current user). */
 export async function createView(db: PowerSyncDatabase, spaceId: Id | null, input: ViewInput): Promise<Id> {
   const id = newId();
@@ -896,7 +939,10 @@ export async function createView(db: PowerSyncDatabase, spaceId: Id | null, inpu
 
 const viewIn = async (tx: Transaction, id: Id) => quoted((await tx.getOptional<{ name: string | null }>('SELECT name FROM views WHERE id = ?', [id]))?.name);
 
-export async function updateView(db: PowerSyncDatabase, id: Id, input: Partial<ViewInput>): Promise<void> {
+export async function updateView(db: PowerSyncDatabase, view: ViewDef, given: Partial<ViewInput>): Promise<void> {
+  const { id } = view;
+  // One of the ways every alvéole has is written whole: what is stored of it may be from before they were that.
+  const input = view.config.way ? { name: view.name, query: view.query, config: view.config, ...given } : given;
   const sets: string[] = [];
   const values: unknown[] = [];
   if (input.name !== undefined) sets.push('name = ?') && values.push(input.name.trim() || 'Sans nom');
@@ -905,7 +951,8 @@ export async function updateView(db: PowerSyncDatabase, id: Id, input: Partial<V
   if (input.config !== undefined) sets.push('config = ?') && values.push(JSON.stringify(input.config));
   if (sets.length === 0) return;
   await act(db, async (tx, name) => {
-    name(`réglages de la vue ${await viewIn(tx, id)}`);
+    name(`réglages de la vue ${view.config.way ? quoted(view.name) : await viewIn(tx, id)}`);
+    if (view.config.way) await keepWay(tx, view);
     await tx.execute(`UPDATE views SET ${sets.join(', ')} WHERE id = ?`, [...values, id]);
   });
 }
@@ -1259,7 +1306,12 @@ export async function updateType(db: PowerSyncDatabase, id: Id, look: TypeLook):
 async function editDefs(tx: Transaction, spaceId: Id, type: Pick<ObjectType, 'id' | 'spaceId' | 'name' | 'pluralName' | 'icon'>, edit: (defs: PropertyDef[]) => PropertyDef[]): Promise<void> {
   const id = type.spaceId === null ? extensionId(spaceId, type.id) : type.id;
   const row = await tx.getOptional<ObjectTypeRow & { id: string }>('SELECT * FROM object_types WHERE id = ?', [id]);
-  const before = row ? toObjectType(row).properties : [];
+  const own = row ? toObjectType(row).properties : [];
+  // What one had put in it is the alvéole's now: kept in one place.
+  const old = type.id === PLACE_TYPE ? await tx.getOptional<ObjectTypeRow & { id: string }>('SELECT * FROM object_types WHERE id = ?', [extensionId(spaceId, LIST_TYPE)]) : null;
+  const more = old ? toObjectType(old).properties.filter((d) => !own.some((x) => x.key === d.key)) : [];
+  if (more.length > 0) await tx.execute('UPDATE object_types SET properties = ? WHERE id = ?', ['[]', old!.id]);
+  const before = [...own, ...more];
   const after = JSON.stringify(edit(before));
   if (row) {
     if (after !== row.properties) await tx.execute('UPDATE object_types SET properties = ? WHERE id = ?', [after, id]);
@@ -1275,7 +1327,7 @@ export async function editTypeProperties(db: PowerSyncDatabase, spaceId: Id, typ
 }
 
 const objectsOf = async (tx: Pick<Transaction, 'getAll'>, spaceId: Id, typeId: Id) =>
-  (await tx.getAll<ObjectRow & { id: string }>('SELECT * FROM objects WHERE space_id = ? AND type_id = ?', [spaceId, typeId])).map(toObject);
+  (await tx.getAll<ObjectRow & { id: string }>('SELECT * FROM objects WHERE space_id = ? AND type_id IN (?, ?)', [spaceId, typeId, typeId === PLACE_TYPE ? LIST_TYPE : typeId])).map(toObject);
 
 /** What another kind would do to the values there are, before doing it. */
 export async function previewKind(db: PowerSyncDatabase, spaceId: Id, type: ObjectType, def: PropertyDef, kind: PropertyKind): Promise<KindChange> {
@@ -1426,7 +1478,7 @@ async function relateIn(tx: Transaction, spaceId: Id, fromId: Id, toId: Id, at: 
   await logActivity(tx, fromId, 'relate', { [`relation.${typeId}`]: [null, toId] }, at);
 }
 
-/** Things put in a list, or taken out of it, all at once. Those already so are left. Returns how many moved. */
+/** Things put in an alvéole, or taken out of it, all at once. Those already so are left. Returns how many moved. */
 async function listMany(tx: Transaction, spaceId: Id, ids: readonly Id[], listId: Id, on: boolean, at: string): Promise<number> {
   const type_id = 'relation.belongs_to';
   const held = new Map((await tx.getAll<StoredRow>('SELECT * FROM relations WHERE to_id = ? AND type_id = ?', [listId, type_id])).map((r) => [String(r.from_id), r]));
@@ -1456,7 +1508,7 @@ export interface NewEntry {
   lists?: readonly Id[];
 }
 
-/** Adds an entry of a catalogue, a video or a link; one already there is only put in the lists, and taken out of the trash. */
+/** Adds an entry of a catalogue, a video or a link; one already there is only put in the alvéoles, and taken out of the trash. */
 export async function addEntry(db: PowerSyncDatabase, { spaceId, typeId, title, properties, lists = [] }: NewEntry): Promise<{ id: Id; existed: boolean }> {
   const at = nowIso();
   let id = mediaObjectId(spaceId, String(properties.ref ?? newId()));
@@ -1492,13 +1544,13 @@ export async function addEntry(db: PowerSyncDatabase, { spaceId, typeId, title, 
   return { id, existed };
 }
 
-/** Writes what an outside account brought, each change with its history line. What is new goes in the lists that take it (decision 0044). */
+/** Writes what an outside account brought, each change with its history line. What is new goes in the alvéoles that take it (decision 0044). */
 export async function applyAccountPlan(db: PowerSyncDatabase, spaceId: Id, plan: Pick<AccountPlan, 'create' | 'update'>): Promise<void> {
   if (plan.create.length + plan.update.length === 0) return;
   const at = nowIso();
   await db.writeTransaction(async (tx) => {
     const type = await typeOf(tx, 'type.media_item');
-    const lists = (await tx.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND type_id = 'type.collection' AND deleted_at IS NULL", [spaceId])).map(toObject).filter((l) => l.properties.takes);
+    const lists = (await tx.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND type_id IN ('type.project', 'type.collection') AND deleted_at IS NULL", [spaceId])).map(toObject).filter((l) => l.properties.takes);
     const fresh: Array<{ id: Id; kind: unknown }> = [];
     for (const c of plan.create) {
       const row = await tx.getOptional<{ deleted_at: string | null }>('SELECT deleted_at FROM objects WHERE id = ?', [c.id]);
@@ -1519,10 +1571,10 @@ export async function applyAccountPlan(db: PowerSyncDatabase, spaceId: Id, plan:
 }
 
 /**
- * A list starts or stops taking what the accounts bring of one kind. What is
+ * An alvéole starts or stops taking what the accounts bring of one kind. What is
  * already here goes in, or out, at once. Returns how many did.
  */
-export async function setListTakes(db: PowerSyncDatabase, listId: Id, kind: MediaKind, on: boolean): Promise<number> {
+export async function setPlaceTakes(db: PowerSyncDatabase, listId: Id, kind: MediaKind, on: boolean): Promise<number> {
   const at = nowIso();
   return act(db, async (tx, name) => {
     const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [listId]);
@@ -1531,7 +1583,7 @@ export async function setListTakes(db: PowerSyncDatabase, listId: Id, kind: Medi
     const words = MEDIA_KINDS.find((k) => k.kind === kind)!.plural.toLocaleLowerCase('fr');
     name(on ? `${words} rangés dans ${quoted(list.title)}` : `${words} retirés de ${quoted(list.title)}`);
     const kinds = (Array.isArray(list.properties.takes) ? (list.properties.takes as string[]) : []).filter((k) => k !== kind);
-    const { object, diff } = applyPatch(list, { properties: { takes: on ? [...kinds, kind] : kinds } }, await typeOf(tx, 'type.collection'), at);
+    const { object, diff } = applyPatch(list, { properties: { takes: on ? [...kinds, kind] : kinds } }, await typeOf(tx, PLACE_TYPE), at);
     if (Object.keys(diff).length > 0) {
       await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(object.properties), at, listId]);
       await logActivity(tx, listId, 'update', diff, at);
@@ -1565,11 +1617,6 @@ export async function setReadingPosition(db: PowerSyncDatabase, id: Id, position
     const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
     if (row) await tx.execute('UPDATE objects SET properties = ? WHERE id = ?', [JSON.stringify({ ...(JSON.parse(row.properties ?? '{}') as PropertyValues), position }), id]);
   });
-}
-
-/** Adds the library's views after those an alvéole already has. */
-export async function addLibraryViews(db: PowerSyncDatabase, spaceId: Id): Promise<Id> {
-  return db.writeTransaction((tx) => insertLibraryViews(tx, spaceId));
 }
 
 // ---------------------------------------------------------------------------

@@ -1,17 +1,18 @@
-import { INVITE_PARAM, inviteCodeFrom, inviteLink, type Space } from '@alvea/model';
-import { Check, Copy, FolderInput, LogOut, Shapes, Trash, UserPlus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { INVITE_PARAM, PLACE_TYPE, inviteCodeFrom, inviteLink, isPlace, placesAround, type AlvObject, type Destination, type Id, type Space, type SpaceKind } from '@alvea/model';
+import { Check, Copy, FileText, FolderInput, ListChecks, LogOut, Shapes, Trash, UserPlus, UsersRound, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { accountsEnabled, joinWithCode, useAccount } from '../data/account';
 import { say } from '../data/acts';
 import { useDb, useInviteCode, useMembers, useObjects, useObjectTypes, useSpaces } from '../data/hooks';
 import { eraseSpace } from '../data/move';
 import { turnSpace } from '../data/placeMoves';
-import { useHere } from '../data/places';
-import { createInvite, createObject, createRelation, createSpace, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
+import { DOOR_NAMES, useHere, type Here } from '../data/places';
+import { createInvite, createObject, createRelation, createSpace, patchObject, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { GitHubSection } from './GitHub';
 import { GitHubProjects } from './GitHubProjects';
-import { useUi, type PlaceKind } from '../state/ui';
+import { trash } from './Trash';
+import { useUi } from '../state/ui';
 import { useDraft } from './useDraft';
 
 /** Where a pending invitation waits while the person signs in. */
@@ -54,7 +55,7 @@ export function SpaceDialog() {
   }, [dialog]);
 
   if (!dialog) return null;
-  const title = dialog.mode === 'create' ? 'Nouvelle alvéole' : dialog.mode === 'join' ? 'Rejoindre une alvéole' : dialog.mode === 'github' ? 'Projets GitHub' : null;
+  const title = dialog.mode === 'create' ? 'Nouvelle alvéole' : dialog.mode === 'join' ? 'Rejoindre une alvéole' : dialog.mode === 'github' ? 'Dépôts GitHub' : null;
 
   return (
     <div className="scrim fixed inset-0 z-50 grid grid-cols-[minmax(0,460px)] place-items-start justify-center overflow-y-auto px-4 py-[10vh]" onMouseDown={close}>
@@ -73,11 +74,11 @@ export function SpaceDialog() {
             <JoinSpace initialCode={dialog.code} onDone={close} />
           </Shell>
         ) : dialog.mode === 'github' ? (
-          <Shell title="Projets GitHub" onClose={close}>
+          <Shell title="Dépôts GitHub" onClose={close}>
             <GitHubProjects spaceId={dialog.spaceId} onDone={close} />
           </Shell>
         ) : (
-          <SpaceSettings spaceId={dialog.spaceId} onClose={close} />
+          <PlaceSettings key={dialog.id} id={dialog.id} onClose={close} />
         )}
       </section>
     </div>
@@ -100,17 +101,15 @@ function Shell({ title, onClose, children }: { title: ReactNode; onClose(): void
 
 const FIELD = 'h-11 w-full rounded-xl bg-field px-3.5 ring-1 ring-line outline-none ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber';
 
-const KINDS: Record<PlaceKind, { label: string; hint: string }> = {
-  project: { label: 'Projet', hint: 'pages, tâches, fichiers' },
-  collection: { label: 'Liste', hint: 'films, jeux, livres…' },
-  personal: { label: 'Perso', hint: 'pour toi' },
-  group: { label: 'Groupe', hint: 'à partager' },
+const KINDS: Record<SpaceKind, { label: string; hint: string }> = {
+  personal: { label: DOOR_NAMES.personal, hint: 'pour toi' },
+  group: { label: DOOR_NAMES.group, hint: 'avec d’autres' },
 };
 
-function KindChoice<K extends PlaceKind>({ value, kinds, onChange }: { value: K; kinds: readonly K[]; onChange(kind: K): void }) {
+function KindChoice({ value, onChange }: { value: SpaceKind; onChange(kind: SpaceKind): void }) {
   return (
-    <div role="radiogroup" aria-label="Genre d’alvéole" className="grid grid-cols-2 gap-1 rounded-2xl bg-well p-1">
-      {kinds.map((kind) => (
+    <div role="radiogroup" aria-label="Pour qui" className="grid grid-cols-2 gap-1 rounded-2xl bg-well p-1">
+      {(['personal', 'group'] as const).map((kind) => (
         <button
           key={kind}
           type="button"
@@ -126,54 +125,78 @@ function KindChoice<K extends PlaceKind>({ value, kinds, onChange }: { value: K;
     </div>
   );
 }
-const SPACE_KINDS = ['personal', 'group'] as const;
 
-/** A new alvéole: a project or a list where one is, or one that stands by itself, with its own members (decision 0038). */
-function CreatePlace({ wanted, onDone }: { wanted?: PlaceKind; onDone(): void }) {
+interface Spot {
+  key: string;
+  label: string;
+  to: Destination;
+}
+/** Where a new alvéole can go: where one is, what is around, or by itself, mine or shared. */
+function spotsOf({ spaces, space, inside, places }: Here): Spot[] {
+  const out: Spot[] = [];
+  const put = (s: Space, parentId: Id | null, label: string) => {
+    if (!out.some((x) => x.key === (parentId ?? s.id))) out.push({ key: parentId ?? s.id, label, to: { spaceId: s.id, parentId } });
+  };
+  if (space) {
+    if (inside)
+      for (const id of [inside.id, ...placesAround(places, inside.id).reverse()]) {
+        const o = places.objects.get(id)!;
+        // A repository holds what GitHub says.
+        if (o.typeId !== 'type.repository') put(space, id, o.title || 'Sans titre');
+      }
+    put(space, null, space.name);
+  }
+  // One's only alvéole is the door itself: what is mine goes in it.
+  const mine = spaces.filter((s) => s.kind === 'personal');
+  if (mine.length === 1) put(mine[0]!, null, mine[0]!.name);
+  else out.push({ key: 'personal', label: DOOR_NAMES.personal, to: { alone: 'personal' } });
+  out.push({ key: 'group', label: `${DOOR_NAMES.group}, avec ses propres membres`, to: { alone: 'group' } });
+  return out;
+}
+
+/** A new alvéole: a name, and where it goes, which is where one is (decision 0045). */
+function CreatePlace({ wanted, onDone }: { wanted?: SpaceKind; onDone(): void }) {
   const db = useDb();
   const here = useHere();
   const types = useObjectTypes();
   const { goToSpace, enter } = useUi.getState();
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<PlaceKind>(wanted ?? (here.space ? 'project' : (here.door ?? 'personal')));
-  const [library, setLibrary] = useState(false);
-  const within = kind === 'project' || kind === 'collection';
+  const spots = useMemo(() => spotsOf(here), [here]);
+  const kind = wanted ?? here.door;
+  const [picked, setPicked] = useState<string | null>(null);
+  const spot = spots.find((s) => s.key === picked) ?? (kind ? spots.find((s) => 'alone' in s.to && s.to.alone === kind) : undefined) ?? spots[0]!;
+  const { to } = spot;
+  const shared = 'spaceId' in to && here.spaces.find((s) => s.id === to.spaceId)?.kind === 'group' ? spot.label : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const title = name.trim();
     if (!title) return;
-    if (within) {
-      const type = types.byKey.get(kind);
-      const spaceId = here.space?.id;
-      if (!type || !spaceId) return;
-      const id = await createObject(db, { spaceId, type, title });
-      if (here.inside) await createRelation(db, id, here.inside.id, 'relation.belongs_to');
-      onDone();
-      enter({ id, spaceId });
-      return;
+    if ('alone' in to) goToSpace(await createSpace(db, title, to.alone));
+    else {
+      const type = types.byId.get(PLACE_TYPE);
+      if (!type) return;
+      const id = await createObject(db, { spaceId: to.spaceId, type, title });
+      if (to.parentId) await createRelation(db, id, to.parentId, 'relation.belongs_to');
+      enter({ id, spaceId: to.spaceId });
     }
-    goToSpace(await createSpace(db, title, kind, library));
     onDone();
   };
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <input className={FIELD} autoFocus required placeholder="Nom de l’alvéole" value={name} onChange={(e) => setName(e.target.value)} />
-      <KindChoice value={kind} kinds={here.space ? (['project', 'collection', ...SPACE_KINDS] as const) : SPACE_KINDS} onChange={setKind} />
-      {within ? (
-        <p className="px-1 text-ink-muted">
-          Dans {here.name}{here.space?.kind === 'group' ? ', avec les mêmes membres.' : '.'}
-        </p>
-      ) : (
-        <label className="flex items-start gap-2.5 px-1 py-1">
-          <input type="checkbox" className="mt-0.5 size-4 accent-amber" checked={library} onChange={(e) => setLibrary(e.target.checked)} />
-          <span>
-            Médiathèque
-            <span className="block text-[13px] text-ink-muted">Avec les vues Jeux, Films et séries, Animes et mangas, Livres, Vidéos, Liens et Listes.</span>
-          </span>
-        </label>
-      )}
+      <label className="flex items-center gap-3 px-1 text-ink-muted">
+        Dans
+        <select aria-label="Dans" value={spot.key} onChange={(e) => setPicked(e.target.value)} className="h-10 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber">
+          {spots.map((s) => (
+            <option key={s.key} value={s.key}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {(shared || ('alone' in to && to.alone === 'group')) && <p className="px-1 text-[13px] text-ink-faint">{shared ? `Mêmes membres que « ${shared} ».` : 'Tu pourras y inviter du monde.'}</p>}
       <button type="submit" className="btn-amber mt-1 h-11 rounded-xl font-semibold">
         Créer l’alvéole
       </button>
@@ -267,18 +290,88 @@ function JoinSpace({ initialCode, onDone }: { initialCode?: string; onDone(): vo
 
 const PLAIN = 'flex h-10 items-center gap-2 rounded-xl px-3.5 font-medium text-ink-muted ring-1 ring-line transition-colors ring-inset hover:bg-ink/[0.06] hover:text-ink';
 
-function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void }) {
+/** The settings of any alvéole, by itself or in another: the same window (decision 0045). */
+function PlaceSettings({ id, onClose }: { id: Id; onClose(): void }) {
+  const here = useHere();
+  const space = here.spaces.find((s) => s.id === id);
+  const object = here.places.objects.get(id);
+  if (space) return <SpaceSettings space={space} onClose={onClose} />;
+  return object && !object.deletedAt ? <InnerSettings here={here} object={object} onClose={onClose} /> : null;
+}
+
+/** One that is in another: who sees that one sees it. */
+function InnerSettings({ here, object, onClose }: { here: Here; object: AlvObject; onClose(): void }) {
   const db = useDb();
-  const space = useSpaces().find((s) => s.id === spaceId);
-  const members = useMembers(spaceId);
+  const type = useObjectTypes().of(object);
+  const members = useMembers(object.spaceId);
+  const space = here.spaces.find((s) => s.id === object.spaceId);
+  const { setMovingPlace, setTypeDialog, openPage, select, enter, goToSpace } = useUi.getState();
+  const run = (action: () => void) => () => {
+    onClose();
+    action();
+  };
+  if (!space) return null;
+  const others = members.filter((m) => m.userId !== currentUserId());
+  const remove = async () => {
+    onClose();
+    const parent = here.places.objects.get(here.places.parents.get(object.id) ?? '');
+    const within = here.inside && [here.inside.id, ...placesAround(here.places, here.inside.id)].includes(object.id);
+    await trash(db, object);
+    // One was in it: back in what held it.
+    if (!within) return;
+    if (parent && isPlace(parent)) enter(parent);
+    else goToSpace(space.id);
+  };
+  return (
+    <Shell title={<NameField name={object.title} onRename={(title) => void patchObject(db, object.id, { title }, type)} fixed={type?.key === 'repository'} />} onClose={onClose}>
+      <div className="flex flex-col gap-5">
+        <section>
+          <h3 className="mb-2 text-[13px] font-semibold text-ink-muted">Qui y a accès</h3>
+          <p>{others.length === 0 ? (space.kind === 'group' ? `Les membres de ${space.name} : pour l’instant, personne d’autre que toi.` : 'Personne d’autre que toi.') : `Les membres de ${space.name} : ${['toi', ...others.map((m) => m.name ?? 'quelqu’un')].join(', ')}.`}</p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {space.kind === 'group' && (
+              <button type="button" onClick={() => useUi.getState().setSpaceDialog({ mode: 'settings', id: space.id })} className={PLAIN}>
+                <UsersRound size={15} /> Membres de {space.name}
+              </button>
+            )}
+            <button type="button" onClick={run(() => setMovingPlace({ id: object.id, to: { alone: 'group' } }))} className={PLAIN}>
+              <UserPlus size={15} /> Lui donner ses propres membres
+            </button>
+          </div>
+        </section>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={run(() => select(object.id))} className={PLAIN}>
+            <ListChecks size={15} /> Statut, dates, relations
+          </button>
+          <button type="button" onClick={run(() => openPage(object.id))} className={PLAIN}>
+            <FileText size={15} /> Page de présentation
+          </button>
+          <button type="button" onClick={run(() => setTypeDialog({ spaceId: object.spaceId }))} className={PLAIN}>
+            <Shapes size={15} /> Types et propriétés
+          </button>
+          <button type="button" onClick={run(() => setMovingPlace({ id: object.id }))} className={PLAIN}>
+            <FolderInput size={15} /> Déplacer…
+          </button>
+        </div>
+        <div className="border-t border-line pt-4">
+          <button type="button" onClick={() => void remove()} className="flex h-10 items-center gap-2 rounded-xl px-3 text-[13.5px] text-ink-muted hover:bg-danger/10 hover:text-danger">
+            <Trash size={15} /> Mettre à la corbeille
+          </button>
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
+function SpaceSettings({ space, onClose }: { space: Space; onClose(): void }) {
+  const db = useDb();
+  const members = useMembers(space.id);
   const goToSpace = useUi((s) => s.goToSpace);
   const me = currentUserId();
   const mine = members.find((m) => m.userId === me);
   // Nobody in it: one left it, and it stayed on this device. It is still one's to handle.
   const isOwner = mine?.role === 'owner' || members.length === 0;
   const alone = !members.some((m) => m.userId !== me);
-
-  if (!space) return null;
 
   const leave = async () => {
     if (!mine) return;
@@ -295,12 +388,12 @@ function SpaceSettings({ spaceId, onClose }: { spaceId: string; onClose(): void 
   };
 
   return (
-    <Shell title={<NameField space={space} />} onClose={onClose}>
+    <Shell title={<NameField name={space.name} onRename={(name) => void renameSpace(db, space.id, name)} />} onClose={onClose}>
       <div className="flex flex-col gap-5">
-        <KindChoice value={space.kind} kinds={SPACE_KINDS} onChange={(kind) => void turnSpace(db, space, kind)} />
+        <KindChoice value={space.kind} onChange={(kind) => void turnSpace(db, space, kind)} />
 
         <section>
-          <h3 className="mb-2 text-[13px] font-semibold text-ink-muted">Membres</h3>
+          <h3 className="mb-2 text-[13px] font-semibold text-ink-muted">Qui y a accès</h3>
           <ul className="flex flex-col gap-1">
             {members.map((m) => (
               <li key={m.id} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-ink/[0.05]">
@@ -423,12 +516,12 @@ function DeleteSpace({ space, alone, onDone }: { space: Space; alone: boolean; o
 }
 
 /** The title, editable in place. */
-function NameField({ space }: { space: Space }) {
-  const db = useDb();
-  const { draft, change, leave, cancel } = useDraft(space.name, (name) => (name.trim() && name.trim() !== space.name ? void renameSpace(db, space.id, name) : false));
+function NameField({ name: given, onRename, fixed = false }: { name: string; onRename(name: string): void; /** GitHub names it. */ fixed?: boolean }) {
+  const { draft, change, leave, cancel } = useDraft(given, (name) => (name.trim() && name.trim() !== given ? onRename(name.trim()) : false));
   return (
     <input
       aria-label="Nom de l’alvéole"
+      readOnly={fixed}
       value={draft}
       onChange={(e) => change(e.target.value)}
       onBlur={leave}

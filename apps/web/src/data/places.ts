@@ -1,4 +1,4 @@
-import { isPlace, placesAround, readPlaces, type AlvObject, type Places, type Space, type SpaceKind } from '@alvea/model';
+import { PLACE_TYPE, isPlace, placesAround, readPlaces, spaceGlyph, type AlvObject, type Places, type Space, type SpaceKind } from '@alvea/model';
 import { createContext, useContext, useMemo } from 'react';
 import { useUi, type Place } from '../state/ui';
 import { useAllRelations, useObjectIndex } from './hooks';
@@ -8,7 +8,7 @@ import { useAllRelations, useObjectIndex } from './hooks';
 export interface Step {
   key: string;
   name: string;
-  /** What stands in its cell: a letter, or the icon of its type. */
+  /** What stands in its cell: a letter, or for a repository its icon. */
   glyph: { letter: string } | { icon: string } | { door: SpaceKind };
   at: Place;
   go(): void;
@@ -19,7 +19,7 @@ export interface Here {
   spaces: readonly Space[];
   space: Space | null;
   door: SpaceKind | null;
-  /** The project or list one is in. */
+  /** The alvéole one is in, in that one. */
   inside: AlvObject | null;
   name: string;
   /** From the Home, itself left out, to here. */
@@ -29,6 +29,9 @@ export interface Here {
 }
 
 export const DOOR_NAMES: Record<SpaceKind, string> = { personal: 'Personnel', group: 'Partagé' };
+
+/** An alvéole goes by its letter, wherever it is. */
+export const glyphOf = (o: Pick<AlvObject, 'typeId' | 'title'>, icon: string): Step['glyph'] => (o.typeId === PLACE_TYPE ? { letter: spaceGlyph(o.title) } : { icon });
 
 export const spaceStep = (s: Space): Step => ({ key: s.id, name: s.name, glyph: { letter: s.icon || s.name.slice(0, 1) }, at: { spaceId: s.id, door: null, insideId: null }, go: () => useUi.getState().goToSpace(s.id) });
 
@@ -51,7 +54,7 @@ export function useWhere(spaces: readonly Space[], iconOf: (o: AlvObject) => str
     const inside = space && found && isPlace(found) && found.spaceId === space.id ? found : null;
     const at = space ? null : door;
     const doors = [doorStep('personal', spaces), doorStep('group', spaces)];
-    const placeStep = (o: AlvObject): Step => ({ key: o.id, name: o.title || 'Sans titre', glyph: { icon: iconOf(o) }, at: { spaceId: o.spaceId, door: null, insideId: o.id }, go: () => useUi.getState().enter(o) });
+    const placeStep = (o: AlvObject): Step => ({ key: o.id, name: o.title || 'Sans titre', glyph: glyphOf(o, iconOf(o)), at: { spaceId: o.spaceId, door: null, insideId: o.id }, go: () => useUi.getState().enter(o) });
     const path: Step[] = [];
     const first = space?.kind ?? at;
     if (first) path.push(doors[first === 'personal' ? 0 : 1]!);
@@ -64,7 +67,7 @@ export function useWhere(spaces: readonly Space[], iconOf: (o: AlvObject) => str
 export const HereContext = createContext<Here | null>(null);
 export const useHere = (): Here => useContext(HereContext)!;
 
-/** Opening what holds a page: one goes in a project or a list, the rest is a page. */
+/** Opening what holds a page: one goes in an alvéole, the rest is a page. */
 export function openThere(object: Pick<AlvObject, 'id' | 'spaceId' | 'typeId' | 'deletedAt'>) {
   if (isPlace(object)) useUi.getState().enter(object);
   else useUi.getState().openPage(object.id);

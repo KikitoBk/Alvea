@@ -4,9 +4,6 @@ import {
   baseRelationTypeId,
   baseTypeId,
   newId,
-  type ViewConfig,
-  type ViewQuery,
-  type ViewRenderer,
 } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { currentUserId } from './user';
@@ -21,7 +18,6 @@ export async function seedIfEmpty(db: PowerSyncDatabase): Promise<void> {
     await upsertBaseTypes(tx);
     const anySpace = await tx.getOptional('SELECT id FROM spaces LIMIT 1');
     if (!anySpace) await createStarterContent(tx);
-    else await addMissingViews(tx);
   });
 }
 
@@ -32,8 +28,8 @@ export async function refreshBuiltins(db: PowerSyncDatabase): Promise<void> {
 
 /**
  * Signed in, once the account's data has arrived: a new account gets a
- * personal alvéole and home views, an existing one only what is missing.
- * Runs after the first sync so a new device never duplicates them.
+ * personal alvéole. Runs after the first sync so a new device never
+ * duplicates it.
  */
 export async function ensureAccountBasics(db: PowerSyncDatabase, email: string | null): Promise<void> {
   await db.writeTransaction(async (tx) => {
@@ -44,27 +40,7 @@ export async function ensureAccountBasics(db: PowerSyncDatabase, email: string |
     }
     const anySpace = await tx.getOptional('SELECT id FROM spaces LIMIT 1');
     if (!anySpace) await createSpace(tx, 'personal', 'Personnel', 'P', new Date().toISOString());
-    await addMissingViews(tx);
   });
-}
-
-/**
- * Databases created by an earlier version get the views added since then.
- * A view is matched by renderer: a space that already has a graph keeps its own.
- */
-/**
- * Home and every alvéole need at least one view. Views are the user's to
- * delete, rename or add, so only an empty set is refilled: never one view
- * at a time, which would bring back a view on every start (and on every
- * synced device).
- */
-async function addMissingViews(tx: Transaction) {
-  const spaces = await tx.getAll<{ id: string }>('SELECT id FROM spaces');
-  for (const spaceId of [null, ...spaces.map((s) => s.id)]) {
-    const where = spaceId === null ? 'space_id IS NULL' : 'space_id = ?';
-    const any = await tx.getOptional(`SELECT id FROM views WHERE ${where} LIMIT 1`, spaceId === null ? [] : [spaceId]);
-    if (!any) await insertViews(tx, spaceId, spaceId === null ? HOME_VIEWS : DEFAULT_VIEWS);
-  }
 }
 
 /** "kilian.dupont@…" → "Kilian": a first name to start with, changed in the account dialog. */
@@ -108,96 +84,19 @@ async function upsertBaseTypes(tx: Transaction) {
   }
 }
 
-interface ViewSeed {
-  name: string;
-  renderer: ViewRenderer;
-  query: ViewQuery;
-  config?: ViewConfig;
-}
-
-const DEFAULT_VIEWS: ViewSeed[] = [
-  { name: 'Tâches', renderer: 'table', query: { typeKeys: ['task'] } },
-  { name: 'Tableau', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
-  { name: 'Pages', renderer: 'pages', query: {} },
-  { name: 'Calendrier', renderer: 'calendar', query: {} },
-  { name: 'Canvas', renderer: 'canvas', query: {} },
-  { name: 'Graphe', renderer: 'graph', query: {} },
-  { name: 'Liste', renderer: 'list', query: {}, config: { groupBy: 'status' } },
-  { name: 'Bilan', renderer: 'dashboard', query: {}, config: { groupBy: 'status' } },
-  { name: 'Tous les objets', renderer: 'table', query: {}, config: { columns: ['status'] } },
-];
-
-/** Home opens on the graph of everything: the whole environment at a glance. */
-const HOME_VIEWS: ViewSeed[] = [
-  { name: 'Graphe global', renderer: 'graph', query: {} },
-  { name: 'Toutes les tâches', renderer: 'table', query: { typeKeys: ['task'], sort: [{ field: 'status', direction: 'asc' }] } },
-  { name: 'Tableau global', renderer: 'kanban', query: { typeKeys: ['task'] }, config: { groupBy: 'status' } },
-  { name: 'Toutes les pages', renderer: 'pages', query: {} },
-  { name: 'Calendrier global', renderer: 'calendar', query: {} },
-  { name: 'Canvas global', renderer: 'canvas', query: {} },
-  { name: 'Bilan global', renderer: 'dashboard', query: {}, config: { groupBy: 'status' } },
-];
-
-/** For an alvéole about games, films, books… (decision 0018). */
-const media = (kinds: string[]): ViewQuery => ({ typeKeys: ['media_item'], filters: [{ field: 'media_kind', op: 'in', value: kinds }], sort: [{ field: 'updatedAt', direction: 'desc' }] });
-const LIBRARY_VIEWS: ViewSeed[] = [
-  { name: 'Tout', renderer: 'gallery', query: { typeKeys: ['media_item', 'video'], sort: [{ field: 'updatedAt', direction: 'desc' }] } },
-  { name: 'Jeux', renderer: 'gallery', query: media(['game']), config: { groupBy: 'status' } },
-  { name: 'Films et séries', renderer: 'gallery', query: media(['movie', 'series']), config: { groupBy: 'status' } },
-  { name: 'Animes et mangas', renderer: 'gallery', query: media(['anime', 'manga']), config: { groupBy: 'status' } },
-  { name: 'Livres', renderer: 'gallery', query: media(['book']), config: { groupBy: 'status' } },
-  { name: 'Vidéos', renderer: 'gallery', query: { typeKeys: ['video'], sort: [{ field: 'createdAt', direction: 'desc' }] }, config: { groupBy: 'status' } },
-  { name: 'Liens', renderer: 'list', query: { typeKeys: ['link'], sort: [{ field: 'important', direction: 'desc' }, { field: 'title', direction: 'asc' }] }, config: { columns: ['important', 'site', 'tags'] } },
-  { name: 'Sorties', renderer: 'calendar', query: { typeKeys: ['media_item'] }, config: { dates: ['release'] } },
-  { name: 'Listes', renderer: 'gallery', query: { typeKeys: ['collection'], sort: [{ field: 'title', direction: 'asc' }] } },
-];
-
-/** Returns the first one's id. */
-export async function insertLibraryViews(tx: Transaction, spaceId: string): Promise<string> {
-  const last = await tx.getOptional<{ p: number | null }>('SELECT max(position) AS p FROM views WHERE space_id = ?', [spaceId]);
-  const [first] = await insertViews(tx, spaceId, LIBRARY_VIEWS, (last?.p ?? -1) + 1);
-  return first!;
-}
-
-/** Views of an alvéole belong to it; home views (no alvéole) to the current user. */
-async function insertViews(tx: Transaction, spaceId: string | null, seeds: ViewSeed[], firstPosition = 0): Promise<string[]> {
-  const ids = seeds.map(() => newId());
-  for (const [i, v] of seeds.entries()) {
-    await tx.execute(
-      'INSERT INTO views (id, space_id, owner_id, name, renderer, query, config, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [
-        ids[i]!,
-        spaceId,
-        spaceId === null ? currentUserId() : null,
-        v.name,
-        v.renderer,
-        JSON.stringify(v.query),
-        JSON.stringify(v.config ?? {}),
-        firstPosition + i,
-      ],
-    );
-  }
-  return ids;
-}
-
-/** A new alvéole with its default views, owned by the current user. */
-export async function createSpace(tx: Transaction, kind: 'personal' | 'group', name: string, icon: string, at: string, library = false) {
+/** A new alvéole, owned by the current user. Its views are those every one has (decision 0045): nothing to write for them. */
+export async function createSpace(tx: Transaction, kind: 'personal' | 'group', name: string, icon: string, at: string) {
   const id = newId();
   await tx.execute(
     'INSERT INTO spaces (id, kind, name, icon, parent_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)',
     [id, kind, name, icon, currentUserId(), at, at],
   );
   await tx.execute('INSERT INTO space_members (id, space_id, user_id, role) VALUES (?, ?, ?, ?)', [newId(), id, currentUserId(), 'owner']);
-  if (library) await insertLibraryViews(tx, id);
-  else await insertViews(tx, id, DEFAULT_VIEWS);
   return id;
 }
 
 async function createStarterContent(tx: Transaction) {
   const at = new Date().toISOString();
-
-  // Home: views across every space.
-  await insertViews(tx, null, HOME_VIEWS);
 
   const personal = await createSpace(tx, 'personal', 'Personnel', 'P', at);
   const alvea = await createSpace(tx, 'group', 'Alvéa', 'A', at);
@@ -286,8 +185,8 @@ async function createStarterContent(tx: Transaction) {
   // Personal space: a few objects, one of them linked across spaces.
   const ideas = await insert('document', 'Idées pour Alvéa', {}, personal);
   await relate(ideas, project, 'linked_to');
-  const games = await insert('collection', 'Jeux vidéo', {}, personal);
-  const reading = await insert('collection', 'Lectures', {}, personal);
+  const games = await insert('project', 'Jeux vidéo', {}, personal);
+  const reading = await insert('project', 'Lectures', {}, personal);
   const errands = await insert('task', 'Trier les notes de la semaine', { status: 'todo', priority: 'low' }, personal);
   await relate(errands, ideas, 'uses');
   await relate(games, reading, 'linked_to');

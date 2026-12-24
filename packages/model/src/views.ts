@@ -13,7 +13,7 @@ export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   kanban: 'Kanban',
   canvas: 'Canvas',
   graph: 'Graphe',
-  dashboard: 'Tableau de bord',
+  dashboard: 'Bilan',
   gallery: 'Galerie',
   calendar: 'Calendrier',
   pages: 'Pages',

@@ -54,8 +54,8 @@ test('a GitHub repository brings its issues and pull requests in, linked', async
   await page.keyboard.press('Escape');
 
   // The items are objects of the alvéole, like any other.
-  await page.getByRole('button', { name: 'Tous les objets', exact: true }).click();
-  await expect(page.getByTestId('table-row')).toHaveCount(25);
+  await page.getByRole('button', { name: 'Tableau', exact: true }).click();
+  await expect(page.getByTestId('table-row')).toHaveCount(24);
   await openFromSearch(page, 'Corrige le saut du graphe');
   const panel = page.getByTestId('context-panel');
   await expect(panel).toContainText('Fusionnée');

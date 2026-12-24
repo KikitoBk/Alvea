@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { alveole, dock, enter, overview } from './nav';
+import { alveole, dock, enter, goInto, look, only, views } from './nav';
 
 const SVG = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${color}"/></svg>`;
 const picture = (route: Route) => route.fulfill({ contentType: 'image/svg+xml', body: SVG(route.request().url().includes('mqdefault') ? '#822' : '#268') });
@@ -25,26 +25,23 @@ async function makeLibrary(page: Page) {
   await page.getByPlaceholder(/Chercher/).fill('nouvelle alvéole');
   await page.getByRole('option', { name: 'Nouvelle alvéole' }).click();
   await page.getByPlaceholder('Nom de l’alvéole').fill('Loisirs');
-  await page.getByRole('checkbox', { name: /Médiathèque/ }).check();
   await page.getByRole('button', { name: 'Créer l’alvéole' }).click();
-  await page.getByRole('button', { name: 'Vue d’ensemble', exact: true }).click();
+  await look(page, 'Galerie');
   await expect(page.getByTestId('gallery-view')).toBeVisible();
 }
-const view = (page: Page, name: string) => page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name, exact: true }).click();
 const plus = async (page: Page) => {
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Ajouter à la médiathèque' }).click();
+  await page.getByRole('menuitem', { name: 'Jeu', exact: true }).click();
 };
 
-test('a game and an anime are found, put in lists, and followed', async ({ page }) => {
+test('a game and an anime are found, put in an alvéole, and followed', async ({ page }) => {
   await catalogues(page);
   await makeLibrary(page);
-  await view(page, 'Jeux');
   await plus(page);
-  const dialog = page.getByRole('dialog', { name: 'Ajouter à la médiathèque' });
+  const dialog = page.getByRole('dialog', { name: 'Ajouter un jeu, un film, un lien…' });
   await expect(dialog.getByRole('radio', { name: 'Jeu' })).toHaveAttribute('aria-checked', 'true');
-  await dialog.getByRole('button', { name: 'Nouvelle liste' }).click();
-  await dialog.getByLabel('Nom de la nouvelle liste').fill('Pour les vacances');
+  await dialog.getByRole('button', { name: 'Nouvelle alvéole' }).click();
+  await dialog.getByLabel('Nom de la nouvelle alvéole').fill('Pour les vacances');
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('button', { name: 'Pour les vacances' })).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByLabel('Titre ou adresse').fill('hades');
@@ -57,8 +54,9 @@ test('a game and an anime are found, put in lists, and followed', async ({ page 
   await expect(dialog.getByRole('button', { name: 'Ajouté' })).toBeVisible();
   await page.keyboard.press('Escape');
 
+  await expect(page.getByTestId('poster')).toHaveCount(2);
+  await only(page, 'Animes');
   await expect(page.getByTestId('poster')).toHaveCount(1);
-  await view(page, 'Animes et mangas');
   await expect(page.getByRole('heading', { name: /À découvrir/ })).toBeVisible();
   await page.getByTestId('poster').click();
 
@@ -68,12 +66,15 @@ test('a game and an anime are found, put in lists, and followed', async ({ page 
   await expect(panel.getByTestId('media-work')).toContainText('épisode 1 sur 28');
   await expect(page.getByRole('heading', { name: /En cours/ })).toBeVisible();
 
-  // The list holds both, in the gallery's chips and on its own page.
-  await view(page, 'Tout');
-  await page.getByTestId('gallery-view').getByRole('group', { name: 'Listes' }).getByRole('button', { name: /Pour les vacances/ }).click();
+  // The alvéole made on the way holds both, and is looked at in the same way.
+  await dock(page).getByRole('button', { name: 'Loisirs', exact: true }).click();
+  await look(page, 'Alvéoles');
+  await alveole(page, 'Pour les vacances').click();
+  await look(page, 'Galerie');
   await expect(page.getByTestId('poster')).toHaveCount(2);
-  await panel.getByTestId('in-lists').getByRole('button', { name: 'Pour les vacances' }).click();
-  await expect(page.getByTestId('gallery-view').getByTestId('poster')).toHaveCount(1);
+  await page.getByTestId('poster').filter({ hasText: 'Frieren' }).click();
+  await panel.getByTestId('in-places').getByRole('button', { name: 'Retirer de Pour les vacances' }).click();
+  await expect(page.getByTestId('poster')).toHaveCount(1);
 
   // Added again: the same object.
   await plus(page);
@@ -83,7 +84,7 @@ test('a game and an anime are found, put in lists, and followed', async ({ page 
   await expect(dialog.getByRole('button', { name: 'Déjà là' })).toBeVisible();
 });
 
-test('videos and links come from a pasted or shared address, with lists and tags', async ({ page }) => {
+test('videos and links come from a pasted or shared address, with alvéoles and tags', async ({ page }) => {
   await catalogues(page);
   await makeLibrary(page);
   await page.evaluate(() => {
@@ -91,22 +92,22 @@ test('videos and links come from a pasted or shared address, with lists and tags
     data.setData('text/plain', 'https://youtu.be/dQw4w9WgXcQ?si=abc');
     document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   });
-  const dialog = page.getByRole('dialog', { name: 'Ajouter à la médiathèque' });
+  const dialog = page.getByRole('dialog', { name: 'Ajouter un jeu, un film, un lien…' });
   await expect(dialog.getByLabel('Titre', { exact: true })).toHaveValue('Comment marche un moteur ionique');
   await dialog.getByLabel('Tags').fill('espace, moteurs');
   await dialog.getByRole('button', { name: 'Ajouter la vidéo' }).click();
   const panel = page.getByTestId('context-panel');
   await expect(panel.getByTestId('video')).toBeVisible();
   await expect(panel.getByLabel('Tags')).toHaveValue('espace, moteurs');
-  // A second list, straight from the panel.
+  // Two alvéoles, straight from the panel.
+  await panel.getByTestId('in-places').getByRole('button', { name: 'Autre' }).click();
   for (const name of ['Espace', 'À montrer à Papa']) {
-    await panel.getByRole('button', { name: 'Nouvelle liste' }).click();
-    await panel.getByLabel('Nom de la nouvelle liste').fill(name);
+    await panel.getByRole('button', { name: 'Nouvelle alvéole' }).click();
+    await panel.getByLabel('Nom de la nouvelle alvéole').fill(name);
     await page.keyboard.press('Enter');
     await expect(panel.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
   }
   await panel.getByRole('button', { name: 'Marquer comme vue' }).click();
-  await view(page, 'Vidéos');
   await expect(page.getByRole('heading', { name: /Vue/ })).toBeVisible();
 
   // Shared from the phone: title and address come in one text.
@@ -114,13 +115,14 @@ test('videos and links come from a pasted or shared address, with lists and tags
   await expect(dialog.getByLabel('Titre', { exact: true })).toHaveValue('Doc Godot');
   expect(new URL(page.url()).search).toBe('');
   await dialog.getByRole('checkbox', { name: 'Lien important' }).check();
+  await dialog.getByRole('group', { name: 'Alvéoles' }).getByRole('button', { name: 'Loisirs', exact: true }).click();
   await dialog.getByRole('button', { name: 'Ajouter le lien' }).click();
   await expect(panel.getByRole('link', { name: 'Ouvrir le lien' })).toHaveAttribute('href', /docs\.godotengine\.org/);
   // Opened by the share, the app is at its Home.
   await dock(page).getByRole('button', { name: 'Personnel', exact: true }).click();
   await alveole(page, 'Loisirs').click();
-  await overview(page);
-  await view(page, 'Liens');
+  await look(page, 'Liste');
+  await only(page, 'Liens');
   await expect(page.getByTestId('list-row')).toHaveCount(1);
 });
 
@@ -181,7 +183,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   key = true;
   await steam.getByRole('button', { name: 'C’est fait' }).click();
 
-  await steam.getByLabel('Alvéole').selectOption({ label: 'Personnel' });
+  await steam.getByLabel('Alvéole', { exact: true }).selectOption({ label: 'Personnel' });
   await steam.getByRole('button', { name: 'Se connecter avec Steam' }).click();
   await expect(steam.getByRole('alert')).toContainText('n’a pas confirmé');
   accepts = true;
@@ -189,30 +191,30 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   await expect(steam).toContainText('Kikito dans Personnel');
   expect(new URL(page.url()).search).toBe('');
   // One came back where one was.
-  await expect(page.getByRole('button', { name: 'Alvéoles', exact: true })).toBeVisible();
+  await expect(views(page).getByRole('button', { name: 'Alvéoles', exact: true })).toBeVisible();
   // A profile that keeps its games to itself: where to change that, then again.
   await expect(steam.getByRole('link', { name: /Confidentialité/ })).toHaveAttribute('href', 'https://steamcommunity.com/my/edit/settings');
   open = true;
   await steam.getByRole('button', { name: 'Mettre à jour' }).click();
   await expect(steam).toContainText(', à jour'); // the games are here, and not only the button
   await expect(steam.getByRole('alert')).toHaveCount(0);
-  // Which list: what is here goes in at once, or back out, and what comes next follows.
-  await expect(steam.getByLabel('Alvéole')).toHaveCount(0);
-  const lists = steam.getByRole('group', { name: 'Listes des jeux' });
-  const readings = lists.getByRole('button', { name: 'Lectures' });
+  // Which alvéole: what is here goes in at once, or back out, and what comes next follows.
+  await expect(steam.getByLabel('Alvéole', { exact: true })).toHaveCount(0);
+  const places = steam.getByRole('group', { name: 'Alvéoles des jeux' });
+  const readings = places.getByRole('button', { name: 'Lectures' });
   await readings.click();
-  await expect(page.getByTestId('act-toast')).toContainText('1 jeu de plus dans cette liste');
+  await expect(page.getByTestId('act-toast')).toContainText('1 jeu de plus dans cette alvéole');
   await expect(readings).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('act-toast').getByRole('button', { name: 'Annuler' }).click();
   await expect(readings).toHaveAttribute('aria-pressed', 'false');
-  await lists.getByRole('button', { name: 'Jeux vidéo' }).click();
-  await lists.getByRole('button', { name: 'Nouvelle liste' }).click();
-  await lists.getByLabel('Nom de la nouvelle liste').fill('À trier');
+  await places.getByRole('button', { name: 'Jeux vidéo' }).click();
+  await places.getByRole('button', { name: 'Nouvelle alvéole' }).click();
+  await places.getByLabel('Nom de la nouvelle alvéole').fill('À trier');
   await page.keyboard.press('Enter');
-  const sort = lists.getByRole('button', { name: 'À trier' });
+  const sort = places.getByRole('button', { name: 'À trier' });
   await expect(sort).toHaveAttribute('aria-pressed', 'true');
   await sort.click();
-  await expect(page.getByTestId('act-toast')).toContainText('1 jeu de moins dans cette liste');
+  await expect(page.getByTestId('act-toast')).toContainText('1 jeu de moins dans cette alvéole');
   bought = true;
   // The address of a profile does as well.
   await steam.getByRole('button', { name: 'Déconnecter' }).click();
@@ -225,15 +227,13 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   await dialog.getByRole('button', { name: 'Se connecter avec MyAnimeList' }).click();
   await expect(dialog.getByTestId('account-mal')).toContainText('kiki');
   await expect(dialog.getByTestId('account-mal')).toContainText('à jour');
-  await expect(dialog.getByTestId('account-mal').getByRole('group', { name: 'Listes des mangas' })).toBeVisible();
+  await expect(dialog.getByTestId('account-mal').getByRole('group', { name: 'Alvéoles des mangas' })).toBeVisible();
   expect(new URL(page.url()).search).toBe('');
   await page.keyboard.press('Escape');
 
   await enter(page, 'Personnel');
-  await page.keyboard.press('Control+k');
-  await page.getByPlaceholder(/Chercher/).fill('vues médiathèque');
-  await page.getByRole('option', { name: /Ajouter les vues de médiathèque/ }).click();
-  await expect(page.getByTestId('poster')).toHaveCount(3); // Celeste was never played
+  await look(page, 'Galerie');
+  await expect(page.getByTestId('poster')).toHaveCount(5); // with the page and the task that were there; Celeste was never played
   await expect(page.getByTestId('poster').filter({ hasText: 'Hades' })).toContainText('49 h, 31 sur 49 succès');
 
   await page.getByTestId('poster').filter({ hasText: 'Frieren' }).click();
@@ -243,11 +243,11 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   expect(asked.find((a) => a.method === 'PATCH')).toMatchObject({ path: 'anime/52991/my_list_status', token: 'a', body: { num_watched_episodes: '4' } });
   expect((asked.find((a) => a.method === 'PATCH')!.body as object)).not.toHaveProperty('score');
 
-  // The game bought since went in the list by itself; the anime did not.
+  // The game bought since went in the alvéole by itself; the anime did not.
   await goInto(page, 'Personnel');
   await alveole(page, 'Jeux vidéo').click();
   await expect(page.getByRole('heading', { name: 'Jeux vidéo', level: 1 })).toBeAttached();
-  await overview(page);
+  await look(page, 'Galerie');
   await expect(page.getByTestId('poster')).toHaveCount(2);
   await expect(page.getByTestId('poster').filter({ hasText: 'Balatro' })).toBeVisible();
 });

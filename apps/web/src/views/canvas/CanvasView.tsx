@@ -80,12 +80,23 @@ export function CanvasView(props: CanvasViewProps) {
   );
 }
 
+/** Where things are: in this one, or else where they were for the whole alvéole (see `placedIn`). */
+function useLayoutsHere(view: ViewDef, rows: readonly AlvObject[]): Map<Id, CanvasLayout> | null {
+  const mine = useViewLayouts<CanvasLayout>(view.id);
+  const before = useViewLayouts<CanvasLayout>(view.placedIn ?? '');
+  return useMemo(() => {
+    if (!mine || (view.placedIn && !before)) return null;
+    if (!before?.size) return mine;
+    return new Map([...rows.flatMap((o) => (before.has(o.id) ? [[o.id, before.get(o.id)!] as const] : [])), ...mine]);
+  }, [mine, before, view.placedIn, rows]);
+}
+
 function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceId }: CanvasViewProps) {
   const addFiles = useAddFiles();
   const { inside } = useHere();
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
-  const layouts = useViewLayouts<CanvasLayout>(view.id);
+  const layouts = useLayoutsHere(view, rows);
   const relations = useAllRelations();
   const relationTypes = useRelationTypes();
   const graph = useMemo(() => buildGraph(rows, relations), [rows, relations]);
@@ -121,11 +132,11 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     );
     void setViewLayouts(
       db,
-      view.id,
+      view,
       [...initial].map(([objectId, layout]) => ({ objectId, layout })),
       { auto: true },
     );
-  }, [layouts, rows, graph.edges, db, view.id]);
+  }, [layouts, rows, graph.edges, db, view]);
   // Framed once the cards are where they were put, however long that takes.
   const framed = useRef(false);
   useEffect(() => {
@@ -143,7 +154,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     (moved: Array<{ id: Id; x: number; y: number; w?: number; h?: number }>) =>
       setViewLayouts(
         db,
-        view.id,
+        view,
         moved.map(({ id, x, y, w, h }) => {
           const before = saved.current.get(id);
           const width = w ?? before?.w;
@@ -151,7 +162,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
           return { objectId: id, layout: { x: Math.round(x), y: Math.round(y), ...(width && height ? { w: Math.round(width), h: Math.round(height) } : {}) } };
         }),
       ),
-    [db, view.id],
+    [db, view],
   );
 
   // Database → nodes. A node being dragged keeps its live position.
@@ -361,7 +372,7 @@ function Tool({ label, title, onClick, children }: { label: string; title: strin
 }
 
 /** Everything else one can put on a canvas, types of one's own first. */
-const MORE = [...MAKE.write, 'collection', ...MAKE.work].filter((k) => !['task', 'note', 'design'].includes(k)); // those have their button
+const MORE = [...MAKE.write, ...MAKE.work].filter((k) => !['task', 'note', 'design'].includes(k)); // those have their button
 function MoreTypes({ types, onPick }: { types: TypeIndex; onPick(typeKey: string): void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);

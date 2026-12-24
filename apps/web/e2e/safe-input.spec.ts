@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enter } from './nav';
+import { enter, look, tasks } from './nav';
 
 /** What one is typing is kept however one leaves it, and dropped only by Escape. */
 
@@ -7,16 +7,17 @@ type Row = Record<string, string | null>;
 const sql = (page: Page, text: string, params: unknown[] = []) =>
   page.evaluate(([t, p]) => (window as unknown as { alveaTestDb: { getAll(sql: string, params: unknown[]): Promise<Row[]> } }).alveaTestDb.getAll(t as string, p as unknown[]), [text, params] as const);
 
-async function openAlvea(page: Page, view: string) {
+async function openAlvea(page: Page, view?: string) {
   await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await enter(page, 'Alvéa');
-  await page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: view, exact: true }).click();
+  if (view) await look(page, view);
+  else await tasks(page);
 }
 const count = async (page: Page, title: string) => (await sql(page, 'SELECT id FROM objects WHERE title = ? AND deleted_at IS NULL', [title])).length;
 
 test('a page title typed just before the browser’s Back is kept', async ({ page }) => {
-  await openAlvea(page, 'Tâches');
+  await openAlvea(page);
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Document', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toBeFocused();
@@ -29,7 +30,7 @@ test('a page title typed just before the browser’s Back is kept', async ({ pag
 const panelTitle = (page: Page) => page.getByTestId('context-panel').getByRole('textbox', { name: 'Titre' });
 
 test('a value typed in the panel of a page is kept, for that page alone, when one goes back to another', async ({ page }) => {
-  await openAlvea(page, 'Tâches');
+  await openAlvea(page);
   for (const name of ['Page une', 'Page deux']) {
     await page.getByRole('button', { name: 'Créer', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Document', exact: true }).click();
@@ -45,7 +46,7 @@ test('a value typed in the panel of a page is kept, for that page alone, when on
 });
 
 test('what one is typing is written when the app is put away', async ({ page }) => {
-  await openAlvea(page, 'Tableau');
+  await openAlvea(page, 'Kanban');
   await page.getByTestId('kanban-card').filter({ hasText: 'Fichiers et 3D' }).click();
   await panelTitle(page).fill('Fichiers, 3D et sons');
   // A phone goes to another app: the page may never be seen again.
@@ -57,9 +58,10 @@ test('what one is typing is written when the app is put away', async ({ page }) 
 });
 
 test('a view renamed, then left with a click elsewhere, keeps its name', async ({ page }) => {
-  await openAlvea(page, 'Tâches');
+  await openAlvea(page);
   await page.getByRole('button', { name: 'Régler la vue' }).click();
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
+  await settings.getByRole('button', { name: 'Nouvelle vue' }).click();
   await settings.getByLabel('Nom de la vue').fill('À faire en premier');
   await page.mouse.click(720, 880);
   await expect(settings).toBeHidden();
@@ -67,7 +69,7 @@ test('a view renamed, then left with a click elsewhere, keeps its name', async (
 });
 
 test('a filter typed, then left at once, is applied', async ({ page }) => {
-  await openAlvea(page, 'Tâches');
+  await openAlvea(page);
   await page.getByRole('button', { name: 'Régler la vue' }).click();
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   await settings.getByRole('button', { name: 'Ajouter un filtre' }).click();
@@ -78,8 +80,9 @@ test('a filter typed, then left at once, is applied', async ({ page }) => {
 });
 
 test('a note being written is kept when one leaves the canvas', async ({ page }) => {
-  await openAlvea(page, 'Tâches');
-  await page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: 'Canvas', exact: true }).click();
+  await openAlvea(page);
+  // Only the tasks: what one makes is seen all the same.
+  await look(page, 'Canvas');
   await expect(page.locator('[data-testid="canvas-view"][data-ready="true"]')).toBeVisible();
   await page.getByRole('toolbar', { name: 'Ajouter au canvas' }).getByRole('button', { name: 'Note' }).click();
   const area = page.getByRole('textbox', { name: 'Texte de la note' });
@@ -91,7 +94,7 @@ test('a note being written is kept when one leaves the canvas', async ({ page })
 });
 
 test('Escape in a table cell gives back what was there', async ({ page }) => {
-  await openAlvea(page, 'Tâches');
+  await openAlvea(page);
   const cell = page.getByTestId('table-row').locator('input[value="Fichiers et 3D"]');
   await cell.fill('Autre chose');
   await page.keyboard.press('Escape');
@@ -101,7 +104,7 @@ test('Escape in a table cell gives back what was there', async ({ page }) => {
 });
 
 test('an alvéole renamed, then closed with Escape or a click beside, keeps its name', async ({ page }) => {
-  await openAlvea(page, 'Tâches');
+  await openAlvea(page);
   await page.getByRole('button', { name: 'Réglages', exact: true }).first().click();
   await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
   const name = page.getByLabel('Nom de l’alvéole');

@@ -1,10 +1,10 @@
-import { canGoIn, isPage, isPlace, looseIn, type AlvObject, type Destination, type Id, type Places, type Space, type SpaceKind } from '@alvea/model';
+import { PLACE_TYPE, canGoIn, idThere, isPage, isPlace, looseIn, type AlvObject, type Destination, type Id, type Places, type Space, type SpaceKind } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useUi } from '../state/ui';
 import { asOne, noteFinal, say } from './acts';
 import { eraseSpace, moveTo } from './move';
 import type { Here } from './places';
-import { createSpace, dropWrapper, setParent, setSpaceKind, unwrapPlace, wrapSpace } from './repo';
+import { createSpace, dropWrapper, giveViews, setParent, setSpaceKind, unwrapPlace, wrapSpace } from './repo';
 
 /**
  * An alvéole changes place (decision 0039). For the person they are all
@@ -72,49 +72,48 @@ async function putObject(db: PowerSyncDatabase, here: Here, object: AlvObject, t
     else if (!(await moveTo(db, object.id, space))) {
       await setParent(db, object.id, to.parentId, from);
       return false;
-    } else if (here.inside?.id === object.id) useUi.getState().enter({ id: object.id, spaceId: space.id });
+    } else if (here.inside?.id === object.id) useUi.getState().enter({ id: idThere(object.id, space.id), spaceId: space.id });
     return true;
   });
 }
 
-const MEDIA = new Set(['type.media_item', 'type.video', 'type.link']);
-
-/** An alvéole with its members becomes a project, or a list when it held only films, games and the like, in another one. */
+/** An alvéole with its members goes in another one, whose members it then has. */
 export async function nestSpace(db: PowerSyncDatabase, places: Places, space: Space, to: { space: Space; parentId: Id | null }): Promise<boolean> {
   return asOne('', async () => {
     const loose = looseIn(places, space.id).map((id) => places.objects.get(id)!);
-    // Made for one repository, or one list, of the same name: that one goes, without a project around it.
+    // Made for one repository, or for one alvéole of the same name: that one goes, with nothing around it.
     const only = loose.length === 1 && isPlace(loose[0]) && loose[0]!.title.trim().toLocaleLowerCase('fr') === space.name.trim().toLocaleLowerCase('fr') ? loose[0]! : null;
-    const list = loose.length > 0 && loose.every((o) => MEDIA.has(o.typeId));
-    const id = only?.id ?? (await wrapSpace(db, space.id, list ? 'type.collection' : 'type.project', space.name, loose.map((o) => o.id)));
+    const id = only?.id ?? (await wrapSpace(db, space.id, space.name, loose.map((o) => o.id)));
     if (!(await moveTo(db, id, to.space))) {
       if (!only) await dropWrapper(db, id);
       return false;
     }
-    if (to.parentId) await setParent(db, id, null, to.parentId);
+    const there = idThere(id, to.space.id);
+    if (to.parentId) await setParent(db, there, null, to.parentId);
+    await giveViews(db, { spaceId: space.id, placeId: null }, { spaceId: to.space.id, placeId: there });
     const left = await db.get<{ n: number }>("SELECT count(*) AS n FROM objects WHERE space_id = ? AND deleted_at IS NULL AND id NOT LIKE 'person:%'", [space.id]);
     // Never erased with something in it.
     if (left.n === 0) await eraseSpace(db, space.id);
     noteFinal(`déplacement de ${quoted(space.name)} dans ${quoted(to.space.name)}`, 'Pour en refaire une alvéole à part, déplace-la de nouveau.');
-    useUi.getState().enter({ id, spaceId: to.space.id });
+    useUi.getState().enter({ id: there, spaceId: to.space.id });
     say(left.n === 0 ? `${quoted(space.name)} est dans ${to.space.name}.` : `${quoted(space.name)} est dans ${to.space.name}, mais tout n’a pas pu suivre : l’ancienne alvéole reste, avec ${left.n} élément${left.n > 1 ? 's' : ''}.`);
     return true;
   });
 }
 
-/** A project, a list, a repository or a tree becomes an alvéole by itself. */
+/** One that was in another stands by itself, with members of its own. */
 export async function raisePlace(db: PowerSyncDatabase, here: Here, object: AlvObject, kind: SpaceKind): Promise<boolean> {
   return asOne('', async () => {
     const name = object.title.trim() || 'Sans titre';
     const from = holderOf(here, object.id);
-    const spaceId = await createSpace(db, name, kind, object.typeId === 'type.collection');
+    const spaceId = await createSpace(db, name, kind);
     await setParent(db, object.id, from, null);
     if (!(await moveTo(db, object.id, { id: spaceId, name }))) {
       await setParent(db, object.id, null, from);
       await eraseSpace(db, spaceId);
       return false;
     }
-    if (object.typeId === 'type.project' || object.typeId === 'type.collection') await unwrapPlace(db, object.id, isPage(object));
+    if (object.typeId === PLACE_TYPE) await unwrapPlace(db, spaceId, object.id, isPage(object));
     noteFinal(`passage de ${quoted(name)} en alvéole à part`, 'Pour la remettre où elle était, déplace-la de nouveau.');
     useUi.getState().goToSpace(spaceId);
     say(`${quoted(name)} est une alvéole à part, dans ${kind === 'group' ? 'Partagé' : 'Personnel'}.`);

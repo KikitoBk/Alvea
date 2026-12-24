@@ -10,14 +10,17 @@ interface UiState {
   spaceId: Id | null;
   /** From the Home, one of its two alvéoles (decision 0038): what is mine, what is shared. */
   door: SpaceKind | null;
-  /** The project or list one went in, in the alvéole. */
+  /** The alvéole one went in, in that one. */
   insideId: Id | null;
-  /** Everything at once, in the views; else the alvéoles one goes through. */
+  /** In one of the views; else in the first tab, the alvéoles one goes through. */
   overview: boolean;
   /** The alvéole last opened: what is made from the Home goes there. */
   lastSpaceId: Id | null;
   /** Last view opened in each place (see `placeKey`). */
   viewBySpace: Record<string, Id>;
+  /** What one keeps to in each place: the games, the tasks… Not kept: what is there is never hidden from one day to the next. */
+  kindByPlace: Record<string, string | null>;
+  setKind(place: string, kind: string | null): void;
   selectedId: Id | null;
   /** Object whose page is open full screen, over the current view. */
   pageId: Id | null;
@@ -52,9 +55,11 @@ interface UiState {
   goToSpace(spaceId: Id | null): void;
   /** Into the alvéole of the Home for what is mine, or shared. */
   goToDoor(door: SpaceKind): void;
-  /** Into a project, a list. */
+  /** Into an alvéole of an alvéole. */
   enter(place: { id: Id; spaceId: Id }): void;
   setOverview(overview: boolean): void;
+  /** What one has just made is seen, even where one kept to another kind. */
+  showMade(kind: string): void;
   openView(spaceId: Id | null, viewId: Id): void;
   /** Elsewhere, still in the views (decision 0041). */
   openViewAt(place: Place, viewId: Id): void;
@@ -81,7 +86,8 @@ interface UiState {
 
 export interface TemplateRequest {
   templateId?: Id;
-  projectId?: Id;
+  /** The alvéole in the alvéole it is for. */
+  placeId?: Id;
 }
 
 export interface TypeRequest {
@@ -107,19 +113,17 @@ export interface AddRequest {
   text?: string;
   title?: string;
   spaceId?: Id;
-  listId?: Id;
+  /** The alvéole in the alvéole it goes in. */
+  placeId?: Id;
 }
 
-export type SpaceDialog = { mode: 'create'; kind?: PlaceKind } | { mode: 'settings'; spaceId: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
+export type SpaceDialog = { mode: 'create'; kind?: SpaceKind } | { mode: 'settings'; /** Any alvéole, by itself or in another. */ id: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
 
 export interface MovingPlace {
   id: Id;
   to?: Destination;
   door?: SpaceKind;
 }
-
-/** What can be made as an alvéole. */
-export type PlaceKind = SpaceKind | 'project' | 'collection';
 
 export const THEMES = [
   { id: 'ambre', name: 'Ambre vivant' },
@@ -147,11 +151,22 @@ export function applyTheme(theme: Theme) {
 
 const STORAGE_KEY = 'alvea.ui';
 
+/** What one keeps to is for now: a reload leaves it, the next visit shows everything. */
+const KINDS_KEY = 'alvea.kinds';
+function keptKinds(): Record<string, string | null> {
+  try {
+    return JSON.parse(sessionStorage.getItem(KINDS_KEY) ?? '{}') as Record<string, string | null>;
+  } catch {
+    return {};
+  }
+}
+
 function loadPersisted(): Pick<UiState, 'lastSpaceId' | 'viewBySpace'> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    const { lastSpaceId = null, viewBySpace = {} } = raw ? (JSON.parse(raw) as Partial<UiState>) : {};
-    return { lastSpaceId, viewBySpace };
+    // Under a name of its own since every alvéole has the same views (decision 0045): what was open before is not among them.
+    const { lastSpaceId = null, viewAt = {} } = raw ? (JSON.parse(raw) as { lastSpaceId?: Id | null; viewAt?: Record<string, Id> }) : {};
+    return { lastSpaceId, viewBySpace: viewAt };
   } catch {
     // Storage can be unavailable (private mode…): start fresh.
   }
@@ -243,6 +258,13 @@ export const useUi = create<UiState>((set, get) => ({
   ...loadPersisted(),
   ...start,
   selectedId: null,
+  kindByPlace: keptKinds(),
+  showMade: (kind) => {
+    const s = get();
+    const chosen = s.kindByPlace[placeKey(s)];
+    if (chosen && chosen !== kind) s.setKind(placeKey(s), null);
+  },
+  setKind: (place, kind) => set({ kindByPlace: { ...get().kindByPlace, [place]: kind } }),
   ...(start.pageId && beside(start.pageId)),
   movingPageId: null,
   movingPlace: null,
@@ -283,7 +305,12 @@ export const useUi = create<UiState>((set, get) => ({
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setSpaceDialog: (spaceDialog) => set({ spaceDialog }),
-  setAddDialog: (addDialog) => set({ addDialog }),
+  // What is added goes where one is, whoever asks: a menu, the palette, something pasted.
+  setAddDialog: (request) => {
+    const { spaceId, insideId } = get();
+    const here = insideId && (request?.spaceId ?? spaceId) === spaceId ? insideId : undefined;
+    set({ addDialog: request && { ...request, placeId: request.placeId ?? here } });
+  },
   setAccountsOpen: (accountsOpen) => set({ accountsOpen }),
   setTemplateDialog: (templateDialog) => set({ templateDialog }),
   setTypeDialog: (typeDialog) => set({ typeDialog }),
@@ -314,7 +341,8 @@ window.addEventListener('popstate', (e) => {
 
 useUi.subscribe((s) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lastSpaceId: s.lastSpaceId, viewBySpace: s.viewBySpace }));
+    sessionStorage.setItem(KINDS_KEY, JSON.stringify(s.kindByPlace));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lastSpaceId: s.lastSpaceId, viewAt: s.viewBySpace }));
   } catch {
     // Not critical: navigation just won't be restored.
   }

@@ -1,14 +1,15 @@
+import { PLACE_TYPE } from './base-types';
 import { isPage, parentsOf } from './pages';
 import type { AlvObject, Id, Relation } from './types';
 
 /**
- * Alvéoles in alvéoles (decision 0038). A project, a list and a repository are
- * places: one goes in, and finds what belongs to them. Nothing is stored for
- * that: like the tree of pages, it is read from "belongs to".
+ * Alvéoles in alvéoles (decision 0038). One goes in, and finds what belongs to
+ * it. Nothing is stored for that: like the tree of pages, it is read from
+ * "belongs to". A repository is one too, that GitHub fills.
  */
 
 const HOLDS = 'relation.belongs_to';
-const PLACES = new Set(['type.project', 'type.collection', 'type.repository']);
+const PLACES = new Set([PLACE_TYPE, 'type.repository']);
 
 export const isPlace = (o: Pick<AlvObject, 'typeId' | 'deletedAt'> | null | undefined): boolean => Boolean(o && !o.deletedAt && PLACES.has(o.typeId));
 
@@ -18,7 +19,7 @@ type Objects = ReadonlyMap<Id, AlvObject>;
 export interface Places {
   objects: Objects;
   parents: ReadonlyMap<Id, Id>;
-  /** What each object holds: several can hold the same thing (a film in two lists). */
+  /** What each object holds: several can hold the same thing (a film in two alvéoles). */
   held: ReadonlyMap<Id, readonly Id[]>;
 }
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { look } from './nav';
 
 /** Pages in pages, and views in pages (decision 0036). */
 
@@ -78,7 +79,7 @@ test('pages are put elsewhere in the tree, and go to the trash together', async 
     await crumbs(page).getByRole('button', { name: 'Monde' }).click();
     await expect(title(page)).toHaveValue('Monde');
   }
-  await page.getByRole('button', { name: 'Vues' }).or(page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: 'Toutes les pages' })).click();
+  await look(page, 'Pages');
   const pages = page.getByTestId('pages-view');
   await expect(row(page, 'Régions')).toBeVisible();
 
@@ -89,7 +90,6 @@ test('pages are put elsewhere in the tree, and go to the trash together', async 
   await page.mouse.move(to.x + 60, to.y + 10, { steps: 6 });
   await page.mouse.move(to.x + 90, to.y + 20, { steps: 3 });
   await expect(page.locator('body > div').getByText('Peuples', { exact: true }).last()).toBeVisible();
-  await page.screenshot({ path: '/home/claude/scratch/drag.png' });
   await expect(page.locator('.is-drop')).toHaveCount(1);
   await page.mouse.up();
   await expect(pages.getByRole('treeitem', { name: 'Régions' }).getByRole('treeitem', { name: 'Peuples' })).toBeVisible();
@@ -166,7 +166,7 @@ test('a table in a page: its own rows, its settings, and the same objects everyw
   await expect(table.getByRole('textbox', { name: 'Nom de la vue dans la page' })).toHaveValue('À faire');
 
   // The same tasks, in the alvéole's own view.
-  await page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: 'Toutes les tâches' }).click();
+  await look(page, 'Tableau');
   await expect(page.locator('input[value="Écrire les dialogues"]')).toBeVisible();
 
   // Removed from the page, the objects stay.
@@ -174,7 +174,7 @@ test('a table in a page: its own rows, its settings, and the same objects everyw
   await table.getByRole('button', { name: 'Régler cette vue' }).click();
   await settings.getByRole('button', { name: 'Retirer de la page' }).click();
   await expect(table).toHaveCount(0);
-  await page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: 'Toutes les tâches' }).click();
+  await look(page, 'Tableau');
   await expect(page.locator('input[value="Écrire les dialogues"]')).toBeVisible();
 });
 
@@ -198,12 +198,16 @@ test('a board in a page: cards drag from one column to the other', async ({ page
   await expect(columns.nth(1)).toContainText('Carte');
   await expect(columns.nth(0)).not.toContainText('Carte');
 
-  // A view of the alvéole, shown there too: the same one, opened by its name.
+  // A view one made in the alvéole, shown there too: the same one, opened by its name.
+  await page.evaluate(async () => {
+    const db = (window as unknown as { alveaTestDb: { execute(sql: string, args?: unknown[]): Promise<unknown> } }).alveaTestDb;
+    await db.execute("INSERT INTO views (id, space_id, name, renderer, query, config, position) SELECT 'a-moi', space_id, 'Mes tâches', 'table', ?, '{}', 50 FROM objects WHERE title = 'Suivi'", [JSON.stringify({ typeKeys: ['task'] })]);
+  });
   await page.locator('.alv-editor .bn-block-content').last().click();
-  await slash(page, 'vue', /^Vue : Tâches/);
+  await slash(page, 'vue', /^Vue : Mes tâches/);
   const linked = page.getByTestId('embedded-view').nth(1);
   await expect(linked.getByTestId('table-row').filter({ has: page.locator('input[value="Carte"]') })).toHaveCount(1);
-  await linked.getByRole('button', { name: 'Tâches' }).click();
+  await linked.getByRole('button', { name: 'Mes tâches' }).click();
   await expect(page.getByTestId('page-view')).toHaveCount(0);
   await expect(page.getByTestId('table-view')).toBeVisible();
   await page.goBack();

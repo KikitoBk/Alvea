@@ -9,6 +9,7 @@ import { getRepositoryFile, githubToken, onGithubTokenChange, putRepositoryFile 
 import { createObject, createRelation, setFilePlace } from './repo';
 import { toObject } from './rows';
 import type { ObjectRow } from './schema';
+import { useUi } from '../state/ui';
 
 /**
  * Files (decision 0016). Adding one writes it on the device and creates its
@@ -76,6 +77,7 @@ export async function addFiles(
       const id = await createObject(db, { spaceId, type, title: made.title, properties: { ...made.properties, ...(stored ? { stored: formatPlace(stored) } : {}), ...extra } });
       if (attachTo) await createRelation(db, id, attachTo, 'relation.belongs_to');
       ids.push(id);
+      useUi.getState().showMade(made.typeKey);
       // The picture goes along when it is ready soon; a slow one never holds the file back.
       void Promise.race([addThumb(file, file.name, hash), new Promise((r) => setTimeout(r, 8000))]).then(() => sendFiles(db));
     } catch (e) {

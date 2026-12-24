@@ -114,7 +114,10 @@ data class Item(val id: String, val space: String, val type: String, val title: 
     companion object {
         const val MEDIA = "type.media_item"
         const val VIDEO = "type.video"
-        const val LIST = "type.collection"
+        const val PLACE = "type.project"
+
+        /** An alvéole in another; those called lists before decision 0045 are the same. */
+        val PLACES = setOf(PLACE, "type.collection")
 
         fun of(row: JsonObject) = Item(row.text("id")!!, row.text("space_id") ?: "", row.text("type_id") ?: "", row.text("title")?.ifBlank { null } ?: "Sans titre", properties(row))
 

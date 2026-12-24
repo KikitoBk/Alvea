@@ -30,6 +30,7 @@ export interface Opening {
   item: PhoneItem | null;
   /** The widget one comes from; null when the app was opened by its icon. */
   choice: Choice | null;
+  /** The alvéoles that are in another, those with media in them first. */
   lists: Array<{ id: Id; name: string; space: Id }>;
   spaces: Array<{ id: Id; name: string }>;
   /** Changes not sent yet, and what the server refused. */

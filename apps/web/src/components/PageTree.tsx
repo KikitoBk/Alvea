@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay, MouseSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core';
-import { canHold, isPage, isPlace, sortPages, type AlvObject, type Id, type PageNode, type Space } from '@alvea/model';
+import { PLACE_TYPE, canHold, isPage, isPlace, sortPages, type AlvObject, type Id, type PageNode, type Space } from '@alvea/model';
 import { ChevronRight, CornerLeftUp, Ellipsis, FilePlus, FolderInput, ListTree, PencilLine, Plus, Trash as TrashIcon, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -53,7 +53,7 @@ const underPointer: Modifier = ({ activatorEvent, draggingNodeRect: r, transform
 const top = (spaceId: Id) => `top:${spaceId}`;
 
 /** The tree of one alvéole, or of each of them. */
-export function PageTree({ spaceId, types, current = null, wanted, root = null, onOpened }: { spaceId: Id | null; /** Only what is in this project or list. */ root?: Id | null; types: TypeIndex; current?: Id | null; wanted?: (o: AlvObject) => boolean; onOpened?: () => void }) {
+export function PageTree({ spaceId, types, current = null, wanted, root = null, onOpened }: { spaceId: Id | null; /** Only what is in this alvéole. */ root?: Id | null; types: TypeIndex; current?: Id | null; wanted?: (o: AlvObject) => boolean; onOpened?: () => void }) {
   const db = useDb();
   const spaces = useSpaces();
   const pages = usePages();
@@ -175,7 +175,7 @@ function Branch({ node, depth }: { node: PageNode; depth: number }) {
   const db = useDb();
   const type = types.of(object);
   const expanded = children.length > 0 && isOpen(node, depth);
-  // A project is there for the pages it holds: it is not moved from here.
+  // An alvéole is there for the pages it holds: it is not moved from here.
   const page = isPage(object);
   const drag = useDraggable({ id: object.id, disabled: !page });
   const drop = useDroppable({ id: object.id, disabled: drag.isDragging });
@@ -375,7 +375,7 @@ function MovePage({ id, types }: { id: Id; types: TypeIndex }) {
   const places = useMemo(() => {
     if (!object) return [];
     const out = [...pages.index.values()]
-      .filter((o) => (isPage(o) || o.typeId === 'type.project') && o.id !== parentId && canHold(o.id, id, pages.parents))
+      .filter((o) => (isPage(o) || o.typeId === PLACE_TYPE) && o.id !== parentId && canHold(o.id, id, pages.parents))
       .map((o) => ({ object: o, path: pathOf(pages, o.id).map((a) => a.title || 'Sans titre') }));
     return out.sort((a, b) => Number(b.object.spaceId === object.spaceId) - Number(a.object.spaceId === object.spaceId) || a.object.title.localeCompare(b.object.title, 'fr', { numeric: true }));
   }, [pages, object, id, parentId]);

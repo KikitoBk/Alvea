@@ -1,5 +1,6 @@
-import { Book, Bookmark, Box, Bug, CalendarDays, Camera, Car, Castle, CircleDot, Clapperboard, Clock, Code, Coins, Component, Cpu, Crown, Database, Dices, DoorOpen, Dumbbell, File, FileText, Flag, Flame, FlaskConical, FolderKanban, Gamepad2, Gem, Ghost, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Hammer, Heart, House, Image, KeyRound, Layers, Leaf, Library, Lightbulb, Link, Mail, Map as MapIcon, MapPin, MessageCircle, Mic, Moon, Mountain, Music, Orbit, Package, PawPrint, PenTool, Plane, Play, Puzzle, Rocket, Satellite, Scale, Shield, ShoppingCart, Skull, Sparkles, SquareCheck, Star, StickyNote, Swords, Tag, Target, Trees, Trophy, User, UserRound, Users, Utensils, Wallet, WandSparkles, TreeDeciduous, Workflow, Wrench, Zap, type LucideIcon } from 'lucide-react';
+import { Book, Bookmark, Box, Bug, CalendarDays, Camera, Car, Castle, CircleDot, Clapperboard, Clock, Code, Coins, Component, Cpu, Crown, Database, Dices, DoorOpen, Dumbbell, File, FileText, Flag, Flame, FlaskConical, Gamepad2, Gem, Ghost, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Hammer, Heart, Hexagon as HexIcon, House, Image, KeyRound, Layers, Leaf, Lightbulb, Link, Mail, Map as MapIcon, MapPin, MessageCircle, Mic, Moon, Mountain, Music, Orbit, Package, PawPrint, PenTool, Plane, Play, Puzzle, Rocket, Satellite, Scale, Shield, ShoppingCart, Skull, Sparkles, SquareCheck, Star, StickyNote, Swords, Tag, Target, Trees, Trophy, User, UserRound, Users, UsersRound, Utensils, Wallet, WandSparkles, TreeDeciduous, Workflow, Wrench, Zap, type LucideIcon } from 'lucide-react';
 import type { OptionTone } from '@alvea/model';
+import type { Step } from '../data/places';
 import { useId, type ReactNode } from 'react';
 
 /** Icons to choose from for a type of one's own. */
@@ -76,13 +77,12 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   file: File,
   'file-text': FileText,
   flag: Flag,
-  'folder-kanban': FolderKanban,
   'git-branch': GitBranch,
   'git-commit': GitCommitHorizontal,
   'git-pull-request': GitPullRequest,
   'circle-dot': CircleDot,
+  hexagon: HexIcon,
   image: Image,
-  library: Library,
   link: Link,
   'pen-tool': PenTool,
   play: Play,
@@ -219,4 +219,12 @@ export function SectionTitle({ icon, children }: { icon?: ReactNode; children: R
       {children}
     </h3>
   );
+}
+
+/** What an alvéole goes by, in its cell: its letter, or a drawing. */
+export function Glyph({ of, size }: { of: Step['glyph']; size: number }) {
+  if ('letter' in of) return <span className="font-display leading-none font-bold" style={{ fontSize: size }}>{of.letter}</span>;
+  if ('icon' in of) return <TypeIcon name={of.icon} size={size} />;
+  const Icon = of.door === 'personal' ? UserRound : UsersRound;
+  return <Icon size={size} />;
 }

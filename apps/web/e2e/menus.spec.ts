@@ -16,7 +16,7 @@ async function start(page: Page, space?: string) {
 
 test('makes each kind of thing from the list, without any shortcut', async ({ page }) => {
   await start(page, 'Alvéa');
-  for (const name of ['Tâche', 'Projet', 'Fonctionnalité', 'Bug', 'Jalon', 'Décision']) {
+  for (const name of ['Tâche', 'Fonctionnalité', 'Bug', 'Jalon', 'Décision']) {
     await openMenu(page);
     await pick(page, 'Travail', name);
     await expect(menu(page)).toHaveCount(0);
@@ -35,8 +35,8 @@ test('makes each kind of thing from the list, without any shortcut', async ({ pa
   await expect(page.getByTestId('diagram-page')).toBeVisible();
 
   await openMenu(page);
-  await pick(page, 'Médiathèque', 'Livre');
-  const add = page.getByRole('dialog', { name: 'Ajouter à la médiathèque' });
+  await pick(page, 'Jeux, films, livres', 'Livre');
+  const add = page.getByRole('dialog', { name: 'Ajouter un jeu, un film, un lien…' });
   await expect(add).toBeVisible();
   await add.getByRole('button', { name: 'Fermer' }).click();
 
@@ -57,6 +57,8 @@ test('makes each kind of thing from the list, without any shortcut', async ({ pa
   await page.getByRole('button', { name: 'Créer', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(menu(page).getByRole('menuitem').first()).toBeFocused();
+  // An alvéole can always be made; then one's own.
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await expect(menu(page).getByRole('menuitem', { name: 'Quête', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
@@ -70,7 +72,7 @@ test('from the Home, one chooses the alvéole; settings have a list too', async 
   await start(page);
   await openMenu(page);
   await menu(page).getByLabel('Alvéole où créer').selectOption({ label: 'Personnel' });
-  await pick(page, 'Travail', 'Projet');
+  await pick(page, 'Travail', 'Tâche');
   await expect(panel(page).locator('header')).toContainText('Personnel');
   await panel(page).getByRole('button', { name: 'Fermer' }).click();
 

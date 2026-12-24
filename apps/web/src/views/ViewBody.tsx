@@ -26,7 +26,7 @@ export function ViewBody({
   showSpace: boolean;
   /** Where what is made on a canvas goes. */
   spaceId: Id | null;
-  onCreate(properties?: PropertyValues, typeKey?: string, listId?: Id): Promise<Id | undefined>;
+  onCreate(properties?: PropertyValues, typeKey?: string, placeId?: Id): Promise<Id | undefined>;
 }) {
   const { view } = props;
   switch (view.renderer) {
@@ -41,7 +41,7 @@ export function ViewBody({
     case 'calendar':
       return <CalendarView key={view.id} {...props} onCreate={(p, typeKey) => void onCreate(p, typeKey, view.query.within)} />;
     case 'gallery':
-      return <GalleryView key={view.id} {...props} onCreate={(listId) => void onCreate({}, undefined, listId)} />;
+      return <GalleryView key={view.id} {...props} onCreate={() => void onCreate()} />;
     case 'dashboard':
       return <DashboardView key={view.id} {...props} />;
     case 'pages':

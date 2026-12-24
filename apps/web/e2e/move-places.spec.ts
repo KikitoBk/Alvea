@@ -11,10 +11,11 @@ const home = async (page: Page) => {
   await page.goto('/');
   await expect(page.getByTestId('alveole')).toHaveCount(2);
 };
-async function make(page: Page, name: string, kind: 'Projet' | 'Liste' | 'Groupe' | 'Perso') {
+/** Where one is, unless one says otherwise. */
+async function make(page: Page, name: string, where?: string) {
   await dock(page).getByRole('button', { name: 'Nouvelle alvéole', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Nouvelle alvéole' });
-  await dialog.getByRole('radio', { name: new RegExp(`^${kind}`) }).click();
+  if (where) await dialog.getByLabel('Dans').selectOption({ label: where });
   await dialog.getByRole('textbox').first().fill(name);
   await dialog.getByRole('button', { name: 'Créer l’alvéole' }).click();
   await here(page, name);
@@ -31,12 +32,17 @@ async function carry(page: Page, from: ReturnType<typeof alveole>, to: ReturnTyp
   await expect(to).toHaveAttribute('data-drop', 'over');
   await page.mouse.up();
 }
+/** From its settings. */
+const move = async (page: Page, name: string) => {
+  await page.getByRole('button', { name: `Réglages de ${name}` }).click();
+  await page.getByRole('button', { name: 'Déplacer…' }).click();
+};
 const choose = (page: Page) => page.getByRole('dialog', { name: /^Déplacer/ });
 
-test('a project is carried in another, back out by the way, and to another alvéole by the comb', async ({ page }) => {
+test('an alvéole is carried in another, back out by the way, and to another alvéole by the comb', async ({ page }) => {
   await home(page);
   await goInto(page, 'Alvéa');
-  await make(page, 'Suite', 'Projet');
+  await make(page, 'Suite');
   await goInto(page, 'Alvéa');
 
   await carry(page, alveole(page, 'Suite'), alveole(page, 'Projet Alvéa'));
@@ -60,7 +66,7 @@ test('a project is carried in another, back out by the way, and to another alvé
   await carry(page, alveole(page, 'Projet Alvéa'), dock(page).getByRole('button', { name: 'Personnel', exact: true }));
   await said(page, 'est dans Personnel');
   await goInto(page, 'Personnel');
-  await expect(alveole(page, 'Projet Alvéa')).toContainText('1 page');
+  await expect(alveole(page, 'Projet Alvéa')).toContainText('16 éléments');
   await page.keyboard.press('Control+z');
   await expect(alveole(page, 'Projet Alvéa')).toHaveCount(0);
 });
@@ -69,9 +75,9 @@ test('from the list: where one can put it, and nowhere in itself', async ({ page
   await home(page);
   await goInto(page, 'Alvéa');
   await alveole(page, 'Projet Alvéa').click();
-  await make(page, 'Dedans', 'Projet');
+  await make(page, 'Dedans');
   await page.getByRole('navigation', { name: 'Chemin' }).getByRole('button', { name: 'Projet Alvéa' }).click();
-  await page.getByRole('button', { name: 'Déplacer Projet Alvéa' }).click();
+  await move(page, 'Projet Alvéa');
   const list = choose(page);
   await expect(list.getByRole('button', { name: /Dedans/ })).toHaveCount(0);
   await expect(list.getByRole('button', { name: /^A? ?Alvéa.*elle y est/ })).toBeDisabled();
@@ -83,11 +89,11 @@ test('from the list: where one can put it, and nowhere in itself', async ({ page
   await expect(alveole(page, 'Dedans')).toBeVisible();
 });
 
-test('a group goes in another one, as a project, and comes back out as a group', async ({ page }) => {
+test('a group goes in another one, and comes back out as a group', async ({ page }) => {
   await home(page);
   const before = await rows<{ title: string }>(page, "SELECT title FROM objects WHERE space_id = (SELECT id FROM spaces WHERE name = 'Alvéa') AND deleted_at IS NULL AND id NOT LIKE 'person:%' ORDER BY title");
   await alveole(page, 'Partagé').click();
-  await make(page, 'Studio', 'Groupe');
+  await make(page, 'Studio');
   await dock(page).getByRole('button', { name: 'Partagé', exact: true }).click();
   await carry(page, alveole(page, 'Alvéa'), alveole(page, 'Studio'));
   const ask = page.getByRole('dialog', { name: /Mettre .*Alvéa.* dans Studio/ });
@@ -108,7 +114,7 @@ test('a group goes in another one, as a project, and comes back out as a group',
   await page.keyboard.press('Control+z');
   expect(await rows(page, inStudio)).toHaveLength(before.length + 1);
 
-  await page.getByRole('button', { name: 'Déplacer Alvéa' }).click();
+  await move(page, 'Alvéa');
   await choose(page).getByRole('button', { name: /À part, dans Partagé/ }).click();
   await page.getByRole('dialog', { name: /alvéole à part/ }).getByRole('button', { name: 'Déplacer', exact: true }).click();
   await here(page, 'Alvéa');
@@ -137,7 +143,7 @@ test('a group becomes one’s own, unless others are in it', async ({ page }) =>
 test('an alvéole made for a repository goes in the group: the repository itself, with what GitHub says of it', async ({ page }) => {
   await home(page);
   await alveole(page, 'Partagé').click();
-  await make(page, 'Jeu', 'Perso');
+  await make(page, 'Jeu');
   await page.evaluate(async () => {
     const db = (window as unknown as { alveaTestDb: Db & { execute(sql: string, args?: unknown[]): Promise<unknown> } }).alveaTestDb;
     const space = (await db.getAll<{ id: string }>("SELECT id FROM spaces WHERE name = 'Jeu'"))[0]!.id;
@@ -148,7 +154,7 @@ test('an alvéole made for a repository goes in the group: the repository itself
     await db.execute("INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES ('lien', ?, ?, 'depot', 'relation.belongs_to', ?)", [space, `github:${space}:kilian/jeu#1`, at]);
   });
   await expect(alveole(page, 'Jeu')).toBeVisible();
-  await page.getByRole('button', { name: 'Déplacer Jeu' }).click();
+  await move(page, 'Jeu');
   await choose(page).getByRole('button', { name: /^A? ?Alvéa/ }).click();
   await page.getByRole('dialog', { name: /Mettre/ }).getByRole('button', { name: 'Déplacer', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Chemin' })).toHaveText('AccueilPartagéAlvéa');
@@ -163,7 +169,7 @@ test.describe('on a phone', () => {
   test('a finger that waits takes the cell', async ({ page }) => {
     await home(page);
     await goInto(page, 'Alvéa');
-    await make(page, 'Suite', 'Projet');
+    await make(page, 'Suite');
     await goInto(page, 'Alvéa');
     await page.waitForTimeout(450);
     const middle = async (l: ReturnType<typeof alveole>) => {

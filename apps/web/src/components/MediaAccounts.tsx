@@ -3,13 +3,13 @@ import { ArrowUpRight, Copy, LoaderCircle, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import { say } from '../data/acts';
-import { useDb, useObjects, useSpaces } from '../data/hooks';
+import { useDb, useSpaces } from '../data/hooks';
 import { connectMal, connectSteam, connectTmdb, disconnect, signInSteam, STEAM_HIDDEN, syncAccount, useMediaAccounts, type AccountName } from '../data/mediaAccounts';
 import { secretsPage, services, useServices } from '../data/relay';
-import { setListTakes } from '../data/repo';
+import { setPlaceTakes } from '../data/repo';
 import { useUi } from '../state/ui';
 import { ago, CHIP, FIELD } from './githubShared';
-import { ListChips } from './Lists';
+import { PlaceChips, usePlacesIn } from './InPlaces';
 
 const ROW = 'flex flex-wrap items-center gap-x-2.5 gap-y-1.5';
 
@@ -60,7 +60,7 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
             <X size={18} />
           </button>
         </header>
-        <p className="mb-4 text-ink-muted">Tous facultatifs : la médiathèque marche sans.</p>
+        <p className="mb-4 text-ink-muted">Tous facultatifs.</p>
 
         {!signedIn ? (
           <>
@@ -138,7 +138,7 @@ function Service({ name, title, gives, on, missing, children }: { name: AccountN
               Déconnecter
             </button>
           </div>
-          {space && <InWhichLists spaceId={space.id} kinds={BROUGHT[name]} />}
+          {space && <InWhichPlaces spaceId={space.id} kinds={BROUGHT[name]} />}
         </>
       ) : busy ? (
         <p className="mt-2.5 flex items-center gap-2 text-[13.5px] text-ink-muted">
@@ -163,22 +163,23 @@ function Service({ name, title, gives, on, missing, children }: { name: AccountN
   );
 }
 
-/** The lists each kind goes in (decision 0044): what is here already, and what comes next. */
-function InWhichLists({ spaceId, kinds }: { spaceId: Id; kinds: readonly MediaKind[] }) {
+/** The alvéoles each kind goes in (decision 0044): what is here already, and what comes next. */
+function InWhichPlaces({ spaceId, kinds }: { spaceId: Id; kinds: readonly MediaKind[] }) {
   const db = useDb();
-  const lists = useObjects(spaceId).filter((o) => o.typeId === 'type.collection');
+  const places = usePlacesIn(spaceId, true);
   return (
     <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-well p-3.5">
       {kinds.map((kind) => {
         const { label, plural } = MEDIA_KINDS.find((k) => k.kind === kind)!;
         const words = plural.toLocaleLowerCase('fr');
         return (
-          <div key={kind} role="group" aria-label={`Listes des ${words}`}>
-            <p className="mb-2 text-[13.5px] font-medium">Dans quelle liste ranger tes {words} ?</p>
-            <ListChips
+          <div key={kind} role="group" aria-label={`Alvéoles des ${words}`}>
+            <p className="mb-2 text-[13.5px] font-medium">Dans quelle alvéole ranger tes {words} ?</p>
+            <PlaceChips
+              media
               spaceId={spaceId}
-              chosen={new Set(lists.filter((l) => takesKind(l.properties, kind)).map((l) => l.id))}
-              onToggle={(id, on) => void setListTakes(db, id, kind, on).then((n) => n > 0 && say(`${n} ${n > 1 ? words : label.toLocaleLowerCase('fr')} de ${on ? 'plus' : 'moins'} dans cette liste.`, 'undo'))}
+              chosen={new Set(places.filter((l) => takesKind(l.properties, kind)).map((l) => l.id))}
+              onToggle={(id, on) => void setPlaceTakes(db, id, kind, on).then((n) => n > 0 && say(`${n} ${n > 1 ? words : label.toLocaleLowerCase('fr')} de ${on ? 'plus' : 'moins'} dans cette alvéole.`, 'undo'))}
             />
           </div>
         );

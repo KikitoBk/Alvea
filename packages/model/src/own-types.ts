@@ -6,7 +6,7 @@
  *   row is rewritten at each start and so cannot hold them.
  * Everything else sees ordinary types, put together here. Pure.
  */
-import { baseTypeId, QUIET_TYPE_KEYS } from './base-types';
+import { baseTypeId, QUIET_TYPE_KEYS, LIST_TYPE } from './base-types';
 import { coercePropertyValue } from './properties';
 import type { AlvObject, Id, ObjectType, OptionTone, PropertyDef, PropertyKind, PropertyValue, SelectOption } from './types';
 
@@ -40,7 +40,7 @@ export function typesIn(rows: readonly ObjectType[], spaceId: Id | null): Object
   for (const t of rows) if (t.extends && mine(t)) extensions.set(t.extends, [...(extensions.get(t.extends) ?? []), t]);
 
   return rows
-    .filter((t) => !t.extends && mine(t))
+    .filter((t) => !t.extends && mine(t) && t.id !== LIST_TYPE)
     .map((t) => {
       const added = extensions.get(t.id) ?? [];
       const dated = !QUIET_TYPE_KEYS.has(t.key) && t.key !== 'component' && !t.properties.some((d) => d.key === 'date' || (d.key === 'due' && t.spaceId === null));

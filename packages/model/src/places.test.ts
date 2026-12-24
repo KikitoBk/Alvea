@@ -7,7 +7,7 @@ const read = (list: AlvObject[], links: ReturnType<typeof inside>[]) => readPlac
 const names = (list: AlvObject[]) => list.map((x) => x.id);
 const loud = () => false;
 
-const list = [o('Jeu', 'project'), o('Films', 'collection'), o('Jalon', 'milestone'), o('GDD', 'document'), o('Règles', 'document'), o('Notes', 'document'), o('Coder'), o('Ranger'), o('Dune', 'media_item'), o('Musique', 'collection'), o('Ailleurs', 'project', { spaceId: 'autre' })];
+const list = [o('Jeu', 'project'), o('Films', 'project'), o('Jalon', 'milestone'), o('GDD', 'document'), o('Règles', 'document'), o('Notes', 'document'), o('Coder'), o('Ranger'), o('Dune', 'media_item'), o('Musique', 'project'), o('Ailleurs', 'project', { spaceId: 'autre' })];
 const links = [inside('Jalon', 'Jeu'), inside('Coder', 'Jalon'), inside('GDD', 'Jeu'), inside('Règles', 'GDD'), inside('Dune', 'Films'), inside('Musique', 'Jeu')];
 
 describe('places', () => {
@@ -27,18 +27,18 @@ describe('places', () => {
     expect(placesAround(places, 'Règles')).toEqual(['Jeu']);
   });
   it('what is in two lists is in both', () => {
-    const places = read([o('A', 'collection'), o('B', 'collection'), o('Dune', 'media_item')], [inside('Dune', 'A'), inside('Dune', 'B')]);
+    const places = read([o('A', 'project'), o('B', 'project'), o('Dune', 'media_item')], [inside('Dune', 'A'), inside('Dune', 'B')]);
     expect([names(contentOf(places, 's', 'A', loud).others), names(contentOf(places, 's', 'B', loud).others)]).toEqual([['Dune'], ['Dune']]);
   });
   it('a film right in a list stays there, even if a list inside has it too', () => {
-    const places = read([o('A', 'collection'), o('B', 'collection'), o('Dune', 'media_item')], [inside('B', 'A'), inside('Dune', 'A'), inside('Dune', 'B')]);
+    const places = read([o('A', 'project'), o('B', 'project'), o('Dune', 'media_item')], [inside('B', 'A'), inside('Dune', 'A'), inside('Dune', 'B')]);
     expect(names(contentOf(places, 's', 'A', loud).others)).toEqual(['Dune']);
   });
   it('nothing is lost: each object of an alvéole is reached from its top', () => {
     let seed = 7;
     const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
     for (let round = 0; round < 200; round++) {
-      const objects = Array.from({ length: 12 }, (_, i) => o(`${i}`, ['task', 'project', 'collection', 'document'][rnd(4)]!));
+      const objects = Array.from({ length: 12 }, (_, i) => o(`${i}`, ['task', 'project', 'project', 'document'][rnd(4)]!));
       const places = read(objects, Array.from({ length: 14 }, () => inside(`${rnd(12)}`, `${rnd(12)}`, `${rnd(9)}`)));
       const seen = new Set<string>();
       const visit = (id: string | null) => {

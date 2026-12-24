@@ -13,8 +13,8 @@ Une nouvelle version s'installe par-dessus l'ancienne, sans rien perdre.
 
 - **+1** avance d'un chapitre ou d'un épisode, **✓** marque comme terminé. **Annuler** reste en bas une minute.
 - Toucher une **ligne** : tous les états, et le chapitre au choix (dans la bande, ou en l'écrivant).
-- **+** cherche un titre et l'ajoute, dans la liste que montre le widget.
-- Toucher le **titre** du widget : quelle alvéole ou quelle liste, quoi, quel état, quelles couleurs. On peut poser plusieurs widgets, chacun réglé à sa façon.
+- **+** cherche un titre et l'ajoute, dans l'alvéole que montre le widget.
+- Toucher le **titre** du widget : quelle alvéole, quoi, quel état, quelles couleurs. On peut poser plusieurs widgets, chacun réglé à sa façon.
 
 ## Se connecter avec GitHub (une seule fois)
 

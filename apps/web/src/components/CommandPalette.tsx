@@ -1,4 +1,4 @@
-import { insideOf, matches, search, searchWords, isPlace, QUIET_TYPE_KEYS, type AlvObject, type Hit, type HitKind, type Id, type Mark, type SearchCache, type Space } from '@alvea/model';
+import { insideOf, matches, search, searchWords, isPlace, QUIET_TYPE_KEYS, type AlvObject, type Hit, type HitKind, type Mark, type SearchCache, type Space } from '@alvea/model';
 import { Command } from 'cmdk';
 import { Check, ChevronDown, Palette, Search } from 'lucide-react';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -62,7 +62,7 @@ function Results({ spaces, types, onFirst, ...calls }: Props & { onFirst(value: 
   const spaceById = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
   useKeyboardHeight();
 
-  // Only where one is: a project with all it holds, an alvéole, or those behind a door.
+  // Only where one is: an alvéole with all it holds, or those behind a door.
   const { space, inside, door, places } = here;
   const wanted = useMemo(() => {
     if (!only) return undefined;
@@ -121,7 +121,7 @@ function Results({ spaces, types, onFirst, ...calls }: Props & { onFirst(value: 
       select(o.id);
     });
 
-  /** Where it is, as one would say it: the project or list, else the alvéole. */
+  /** Where it is, as one would say it: the alvéole it is in, the nearest one. */
   const whereIs = (o: AlvObject) => {
     const parent = places.objects.get(places.parents.get(o.id) ?? '');
     return isPlace(parent) && parent!.title ? parent!.title : spaceById.get(o.spaceId)?.name;

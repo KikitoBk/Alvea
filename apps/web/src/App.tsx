@@ -1,8 +1,8 @@
 import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { insideOf, type AlvObject, type Id, type ViewDef } from '@alvea/model';
-import { Hexagon as HexIcon, LayoutGrid, SlidersHorizontal } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { insideOf, kindsIn, seeThrough, type AlvObject, type Id, type ViewDef } from '@alvea/model';
+import { SlidersHorizontal } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
 import { AppMenu } from './components/AppMenu';
 import { CreateMenu } from './components/CreateMenu';
@@ -24,7 +24,7 @@ import { TemplateDialog, useNewGddTemplate } from './components/Templates';
 import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
-import { addLibraryViews, createRelation, createView } from './data/repo';
+import { createRelation, createView } from './data/repo';
 import { HereContext, useWhere } from './data/places';
 import { useNoticeKeeper, useOpenFromNotice } from './data/notices';
 import { useAgendaSender, usePushKeeper } from './data/push';
@@ -35,12 +35,12 @@ import { CarryPlaces, MovePlaceDialog } from './components/MovePlace';
 import { MovePageDialog } from './components/PageTree';
 import { PlaceScreen } from './components/Places';
 import { TrashDialog } from './components/Trash';
+import { Kinds, ViewBar } from './components/ViewBar';
 import { useUndoKeys } from './data/undo';
 import { useSharedAddress } from './shared';
 import { useTreeFromHestia } from './data/trees';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
-import { RENDERER_ICONS } from './views/rendererIcons';
 import { placeKey, settleIn, useUi } from './state/ui';
 import { libraryKind, useCreate } from './views/useCreate';
 import { ViewBody } from './views/ViewBody';
@@ -165,17 +165,18 @@ function Workspace() {
   useSharedAddress();
   useTreeFromHestia(db, spaces, allTypes);
   const addDialog = useUi((s) => s.addDialog);
-  const setAddDialog = useUi((s) => s.setAddDialog);
   const typeDialog = useUi((s) => s.typeDialog);
   const accountsOpen = useUi((s) => s.accountsOpen);
   const accountsReturned = useMediaAccounts((s) => s.returned);
   const backupOpen = useUi((s) => s.backupOpen);
   const readingId = useUi((s) => s.readingId);
   const addFiles = useAddFiles();
-  const views = useViews(currentSpaceId);
+  const place = placeKey({ spaceId: currentSpaceId, door, insideId: inside?.id ?? null });
+  const requestedView = viewBySpace[place];
+  const views = useViews(currentSpaceId, inside?.id ?? null, requestedView);
   // Taken out of everything: from one canvas to the next, what is in the first is never laid out on the second.
   const ofSpace = useMemo(() => (currentSpaceId ? everything.filter((o) => o.spaceId === currentSpaceId) : everything), [everything, currentSpaceId]);
-  // Everything at once is everything in here: a project's views are those of its alvéole, on what it holds.
+  // An alvéole shows all it holds, that of the alvéoles in it too.
   const objects = useMemo(() => {
     if (inside) {
       const held = insideOf(here.places, inside.id);
@@ -185,11 +186,16 @@ function Workspace() {
     const mine = new Set(spaces.filter((s) => s.kind === door).map((s) => s.id));
     return ofSpace.filter((o) => mine.has(o.spaceId));
   }, [ofSpace, inside, door, spaces, here.places]);
-  const place = placeKey({ spaceId: currentSpaceId, door, insideId: inside?.id ?? null });
-  const requestedView = viewBySpace[place];
-  const view: ViewDef | undefined = views.find((v) => v.id === requestedView) ?? views[0];
+  // Everything one has, from the start: how it all holds together.
+  const view: ViewDef | undefined = views.find((v) => v.id === requestedView) ?? (space || door ? undefined : views.find((v) => v.renderer === 'graph')) ?? views[0];
   const viewPending = Boolean(requestedView) && view?.id !== requestedView && views.length > 0 && Date.now() - lastViewRequest.current < 3000;
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
+  // The same view everywhere, about what there is here (decision 0045).
+  const chosenKind = useUi((s) => s.kindByPlace[place] ?? null);
+  const there = useMemo(() => kindsIn(objects, (o) => types.of(o)), [objects, types]);
+  const seen = useMemo(() => view && seeThrough(view, there, chosenKind), [view, there, chosenKind]);
+  /** Going through the alvéoles, rather than in a view or on a page. */
+  const comb = !pageId && !overview;
 
   /** New objects go to the current space; from Home, to the one chosen when creating, else the one last opened. */
   const [homeTarget, setHomeTarget] = useState<Id | null>(null);
@@ -197,11 +203,11 @@ function Workspace() {
   // In what is shared, or mine: one of these.
   const within = door ? spaces.filter((s) => s.kind === door) : spaces;
   const target = space ?? spaces.find((s) => s.id === homeTarget) ?? within.find((s) => s.id === lastSpaceId) ?? within.find((s) => s.kind === 'group') ?? within[0] ?? spaces[0];
-  const adds = overview ? libraryKind(view, types) : null;
+  const adds = overview ? libraryKind(seen?.view, types) : null;
   // Going through one's alvéoles, one makes a page; in a view, what it shows.
-  const makes = overview ? view && defaultTypeFor(view, types) : types.byKey.get('document');
+  const makes = overview ? seen && defaultTypeFor(seen.view, types) : types.byKey.get('document');
   const create = useCreate({
-    view,
+    view: comb ? undefined : seen?.view,
     types,
     allTypes,
     spaceId: target?.id,
@@ -213,12 +219,10 @@ function Workspace() {
     },
   });
 
-  /** Going through the alvéoles, rather than in a view or on a page. */
-  const comb = !pageId && !overview;
   /** Makes one from a menu, and opens it where it is worked on. */
   const make = async (typeKey: string) => {
     // Named first, then one is in it.
-    if (comb && space && (typeKey === 'project' || typeKey === 'collection')) return useUi.getState().setSpaceDialog({ mode: 'create', kind: typeKey });
+    if (typeKey === 'project') return useUi.getState().setSpaceDialog({ mode: 'create' });
     const id = await create({}, typeKey);
     if (!id) return;
     if (typeKey === 'document' || typeKey === 'diagram' || typeKey === 'family_tree') openPage(id);
@@ -235,29 +239,12 @@ function Workspace() {
     if (id) openPage(id);
     if (id && inside) await createRelation(db, id, inside.id, 'relation.belongs_to');
   };
-  /** The calendar of where one is: the one there is, or a new one. */
-  const onCalendar = async () => {
-    const known = views.find((v) => v.renderer === 'calendar');
-    openView(currentSpaceId, known?.id ?? (await createView(db, currentSpaceId, { name: space ? 'Calendrier' : 'Calendrier global', renderer: 'calendar', query: {}, config: {} })));
-  };
-  /** The pages of where one is, as a tree: the same way. */
-  const onPages = async () => {
-    const known = views.find((v) => v.renderer === 'pages');
-    openView(currentSpaceId, known?.id ?? (await createView(db, currentSpaceId, { name: 'Pages', renderer: 'pages', query: {}, config: {} })));
-  };
   const onAddFiles = () =>
     pickFiles((files) => {
       if (target) void addFiles(files, { spaceId: target.id, attachTo: inside?.id }).then((ids) => ids.length === 1 && select(ids[0]!));
     });
-  const onAddLibrary =
-    space && !views.some((v) => v.renderer === 'gallery')
-      ? async () => {
-          openView(space.id, await addLibraryViews(db, space.id));
-        }
-      : undefined;
-
-  const viewProps = view && {
-    view,
+  const viewProps = seen && {
+    view: seen.view,
     objects,
     types,
     spaces: spaceMap,
@@ -291,12 +278,21 @@ function Workspace() {
           {pageId ? (
             <PageView key={pageId} id={pageId} types={types} />
           ) : comb ? (
-            <PlaceScreen types={types} objects={objects} onCreate={create} />
+            <PlaceScreen types={types} onCreate={create} onMake={(key) => void make(key)} onFiles={onAddFiles} />
           ) : viewProps ? (
-            <ViewBody key={place} {...viewProps} spaceId={target?.id ?? null} onCreate={create} />
-          ) : (
-            <p className="p-6 text-ink-faint">Cette alvéole n'a pas encore de vue.</p>
-          )}
+            <div className="flex h-full flex-col">
+              <Kinds
+                kinds={seen.kinds}
+                chosen={seen.kind?.key ?? null}
+                all={view?.renderer !== 'kanban'}
+                onChoose={(kind) => useUi.getState().setKind(place, kind)}
+                className={spatial ? 'absolute top-[80px] right-[132px] left-[132px] z-10 max-md:right-0 max-md:left-4' : 'mb-3 shrink-0 px-1'}
+              />
+              <div className="min-h-0 flex-1">
+                <ViewBody key={place} {...viewProps} spaceId={target?.id ?? null} onCreate={create} />
+              </div>
+            </div>
+          ) : null}
         </Suspense>
         </Crash>
       </main>
@@ -305,34 +301,20 @@ function Workspace() {
 
       {/* Lens bar: one floating capsule for views, count and the main action. */}
       <header className="liquid fixed top-4 left-1/2 z-20 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full p-1.5 max-sm:gap-1">
-        <AppMenu space={space} name={here.name} onAddLibrary={onAddLibrary} />
+        <AppMenu space={space} name={here.name} />
         <span className="mr-1 h-5 w-px shrink-0 bg-ink/15 max-sm:hidden" aria-hidden />
-        {overview ? (
-          <>
-            <button type="button" onClick={() => setOverview(false)} title="Revenir aux alvéoles" className="flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 font-medium text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
-              <HexIcon size={16} /> <span className="max-lg:sr-only">Alvéoles</span>
-            </button>
-            <ViewSwitcher views={views} activeId={view?.id} onOpen={(id) => openView(currentSpaceId, id)} />
-            {view && (
-              <button
-                type="button"
-                data-view-settings-toggle
-                onClick={() => setSettingsOpen((o) => !o)}
-                aria-label="Régler la vue"
-                aria-expanded={settingsOpen}
-                title="Régler la vue : filtres, tri, affichage"
-                className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors ${settingsOpen ? 'ui-active' : 'text-ink-muted hover:bg-ink/[0.07] hover:text-ink'}`}
-              >
-                <SlidersHorizontal size={17} />
-              </button>
-            )}
-            <span className="shrink-0 px-2 text-[12.5px] text-ink-faint tabular-nums max-2xl:hidden">
-              {objects.length} objet{objects.length > 1 ? 's' : ''}
-            </span>
-          </>
-        ) : (
-          <button type="button" onClick={() => setOverview(true)} title={`Tout ce qu’il y a dans ${here.name}, d’un coup`} className="flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 font-medium text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
-            <LayoutGrid size={16} /> Vue d’ensemble
+        <ViewBar views={views} openId={overview ? (view?.id ?? null) : null} onCells={() => setOverview(false)} onOpen={(id) => openView(currentSpaceId, id)} />
+        {overview && view && (
+          <button
+            type="button"
+            data-view-settings-toggle
+            onClick={() => setSettingsOpen((o) => !o)}
+            aria-label="Régler la vue"
+            aria-expanded={settingsOpen}
+            title="Régler la vue : filtres, tri, affichage"
+            className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors ${settingsOpen ? 'ui-active' : 'text-ink-muted hover:bg-ink/[0.07] hover:text-ink'}`}
+          >
+            <SlidersHorizontal size={17} />
           </button>
         )}
         <SyncBadge />
@@ -347,10 +329,9 @@ function Workspace() {
           onCreate={(key) => void make(key)}
           onFiles={onAddFiles}
           onGddTemplate={() => void onGddTemplate()}
-          onCalendar={() => void onCalendar()}
-          onPages={() => void onPages()}
+          comb={comb}
           onView={async () => {
-            openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: {} }));
+            openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: inside ? { place: inside.id } : {} }));
             setSettingsOpen(true);
           }}
         />
@@ -362,15 +343,14 @@ function Workspace() {
         types={types}
         onCreate={(key) => void make(key)}
         onCreateGddTemplate={() => void onGddTemplate()}
-        onCalendar={() => void onCalendar()}
-        onPages={() => void onPages()}
-        onAddLibrary={onAddLibrary}
+        views={views}
+        onView={(id) => openView(currentSpaceId, id)}
         onAddFiles={onAddFiles}
       />
       {/* A view just created is opened before it is read back: wait for it, so settings never edit the previous one. */}
       {settingsOpen && overview && view && !viewPending && (
         <Suspense fallback={null}>
-          <ViewSettings key={view.id} view={view} views={views} types={types} onClose={() => setSettingsOpen(false)} />
+          <ViewSettings key={view.id} view={view} about={seen?.view} views={views} types={types} onClose={() => setSettingsOpen(false)} />
         </Suspense>
       )}
       <AccountDialog />
@@ -408,61 +388,5 @@ function Ambient() {
       <div className="ambient__lattice" />
       <div className="ambient__grain" />
     </div>
-  );
-}
-
-/** Segmented control; the amber lens slides to the view you pick. */
-function ViewSwitcher({ views, activeId, onOpen }: { views: ViewDef[]; activeId: string | undefined; onOpen: (id: string) => void }) {
-  const refs = useRef(new Map<string, HTMLButtonElement>());
-  const [lens, setLens] = useState<{ left: number; right: number; forward: boolean } | null>(null);
-
-  useLayoutEffect(() => {
-    const el = activeId ? refs.current.get(activeId) : undefined;
-    const nav = el?.parentElement;
-    if (el && nav && (el.offsetLeft < nav.scrollLeft || el.offsetLeft + el.offsetWidth > nav.scrollLeft + nav.clientWidth)) {
-      nav.scrollTo({ left: el.offsetLeft - 16 });
-    }
-    setLens((prev) => {
-      if (!el || !nav) return null;
-      const left = el.offsetLeft;
-      // `right` of an absolute child in a scroller counts from the visible box, not the content.
-      const right = nav.clientWidth - left - el.offsetWidth;
-      return { left, right, forward: prev ? left > prev.left : true };
-    });
-  }, [activeId, views]);
-
-  return (
-    <nav className="relative flex min-w-0 items-center overflow-x-auto rounded-full [scrollbar-width:none]" aria-label="Vues">
-      {lens && (
-        // How the lens moves is up to the theme (it can stretch: see `.view-lens`).
-        <span
-          aria-hidden
-          data-forward={lens.forward}
-          className="view-lens absolute top-0 bottom-0 rounded-full"
-          style={{ left: lens.left, right: lens.right }}
-        />
-      )}
-      {views.map((v) => {
-        const Icon = RENDERER_ICONS[v.renderer] ?? LayoutGrid;
-        const active = v.id === activeId;
-        return (
-          <button
-            key={v.id}
-            ref={(el) => {
-              if (el) refs.current.set(v.id, el);
-              else refs.current.delete(v.id);
-            }}
-            type="button"
-            onClick={() => onOpen(v.id)}
-            aria-current={active ? 'page' : undefined}
-            className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-2 font-medium whitespace-nowrap transition-colors ${
-              active ? 'text-wax' : 'text-ink-faint hover:text-ink-muted'
-            }`}
-          >
-            <Icon size={14} /> {v.name}
-          </button>
-        );
-      })}
-    </nav>
   );
 }

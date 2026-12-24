@@ -153,9 +153,9 @@ object Widgets {
 
         val rows = if (signedIn) rows(context, id) else emptyList()
         val message = when {
-            !alvea.signedIn -> "Connecte ton compte Alvéa pour voir tes listes." to "Se connecter"
+            !alvea.signedIn -> "Connecte ton compte Alvéa pour voir tes jeux, films et livres." to "Se connecter"
             alvea.expired -> "Ta session est finie. Ce que tu as changé attend sur ce téléphone." to "Se reconnecter"
-            !alvea.read -> "Tes listes arrivent." to null
+            !alvea.read -> "Tes jeux, films et livres arrivent." to null
             rows.isEmpty() -> nothing(choice) to "Ajouter"
             else -> null
         }

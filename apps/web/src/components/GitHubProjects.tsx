@@ -192,8 +192,8 @@ function Picker({ spaceId, onDone }: { spaceId?: Id; onDone(): void }) {
               {s.name}
             </option>
           ))}
-          <option value={NEW.group}>un nouveau groupe, au nom du dépôt</option>
-          <option value={NEW.personal}>une nouvelle alvéole perso, au nom du dépôt</option>
+          <option value={NEW.group}>une nouvelle alvéole partagée, au nom du dépôt</option>
+          <option value={NEW.personal}>une nouvelle alvéole personnelle, au nom du dépôt</option>
         </select>
       </label>
 

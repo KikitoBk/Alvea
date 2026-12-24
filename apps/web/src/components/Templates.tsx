@@ -1,4 +1,4 @@
-import { blockText, followTemplate, followingPage, gddBlocks, restoreRemoved, settleBlock, templateState, type AlvObject, type Id } from '@alvea/model';
+import { PLACE_TYPE, blockText, followTemplate, followingPage, gddBlocks, restoreRemoved, settleBlock, templateState, type AlvObject, type Id } from '@alvea/model';
 import { ArrowUpRight, Check, FileText, LayoutTemplate, Unlink, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useDb, useObject, useObjectIndex, useSpaces, type TypeIndex } from '../data/hooks';
@@ -22,12 +22,12 @@ export function useNewGddTemplate(types: TypeIndex) {
 
 const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
-/** The way to a new document from a project's panel. */
-export function NewFromTemplate({ projectId }: { projectId: Id }) {
+/** The way to a new document from an alvéole's panel. */
+export function NewFromTemplate({ placeId }: { placeId: Id }) {
   const open = useUi((s) => s.setTemplateDialog);
   return (
     <p className="-mt-2 px-5 pb-4">
-      <button type="button" onClick={() => open({ projectId })} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-amber-strong">
+      <button type="button" onClick={() => open({ placeId })} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-amber-strong">
         <LayoutTemplate size={13} /> Document depuis un modèle
       </button>
     </p>
@@ -57,13 +57,13 @@ export function TemplateDialog({ types, defaultSpaceId }: { types: TypeIndex; de
             <X size={18} />
           </button>
         </header>
-        <NewDocument key={`${request.templateId ?? ''}/${request.projectId ?? ''}`} types={types} templateId={request.templateId} projectId={request.projectId} defaultSpaceId={defaultSpaceId} onDone={close} />
+        <NewDocument key={`${request.templateId ?? ''}/${request.placeId ?? ''}`} types={types} templateId={request.templateId} placeId={request.placeId} defaultSpaceId={defaultSpaceId} onDone={close} />
       </section>
     </div>
   );
 }
 
-function NewDocument({ types, templateId, projectId, defaultSpaceId, onDone }: { types: TypeIndex; templateId?: Id; projectId?: Id; defaultSpaceId: Id | null; onDone(): void }) {
+function NewDocument({ types, templateId, placeId, defaultSpaceId, onDone }: { types: TypeIndex; templateId?: Id; placeId?: Id; defaultSpaceId: Id | null; onDone(): void }) {
   const db = useDb();
   const templates = useTemplates();
   const index = useObjectIndex();
@@ -72,19 +72,19 @@ function NewDocument({ types, templateId, projectId, defaultSpaceId, onDone }: {
   const openPage = useUi((s) => s.openPage);
   const goToSpace = useUi((s) => s.goToSpace);
   const newGdd = useNewGddTemplate(types);
-  const projects = useMemo(() => [...index.values()].filter((o) => types.of(o)?.key === 'project').sort((a, b) => a.title.localeCompare(b.title, 'fr')), [index, types]);
+  const inner = useMemo(() => [...index.values()].filter((o) => o.typeId === PLACE_TYPE).sort((a, b) => a.title.localeCompare(b.title, 'fr')), [index]);
   const nameOf = useMemo(() => new Map(spaces.map((s) => [s.id, s.name])), [spaces]);
 
   const [picked, setPicked] = useState(templateId);
-  const [place, setPlace] = useState<string | null>(projectId ? `project:${projectId}` : inside?.typeId === 'type.project' ? `project:${inside.id}` : null);
+  const [place, setPlace] = useState<string | null>(placeId ? `place:${placeId}` : inside?.typeId === PLACE_TYPE ? `place:${inside.id}` : null);
   const [title, setTitle] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const template = templates.find((t) => t.object.id === picked) ?? templates[0];
   const where = place ?? (defaultSpaceId ? `space:${defaultSpaceId}` : `space:${spaces[0]?.id ?? ''}`);
   const [kind, id] = where.split(/:(.*)/s) as [string, Id];
-  const project = kind === 'project' ? index.get(id) : undefined;
-  const suggested = [template?.object.title, project?.title ?? nameOf.get(id)].filter(Boolean).join(' ');
+  const within = kind === 'place' ? index.get(id) : undefined;
+  const suggested = [template?.object.title, within?.title ?? nameOf.get(id)].filter(Boolean).join(' ');
 
   // Not everything read yet: "no template" would flash, and the title change under one's fingers.
   if (index.size === 0 || spaces.length === 0) return null;
@@ -106,10 +106,10 @@ function NewDocument({ types, templateId, projectId, defaultSpaceId, onDone }: {
   const create = async (e: FormEvent) => {
     e.preventDefault();
     const type = types.byKey.get('document');
-    const spaceId = project?.spaceId ?? id;
+    const spaceId = within?.spaceId ?? id;
     if (!type) return;
     try {
-      const made = await createFromTemplate(db, { templateId: template.object.id, type, title: (title ?? suggested).trim() || suggested, spaceId, projectId: project?.id });
+      const made = await createFromTemplate(db, { templateId: template.object.id, type, title: (title ?? suggested).trim() || suggested, spaceId, placeId: within?.id });
       onDone();
       goToSpace(spaceId);
       openPage(made);
@@ -133,22 +133,18 @@ function NewDocument({ types, templateId, projectId, defaultSpaceId, onDone }: {
       <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink-muted">
         Pour
         <select value={where} onChange={(e) => setPlace(e.target.value)} className={`${FIELD} text-[15px] text-ink`}>
-          {projects.length > 0 && (
-            <optgroup label="Projets">
-              {projects.map((p) => (
-                <option key={p.id} value={`project:${p.id}`}>
-                  {p.title || 'Sans titre'}
-                </option>
-              ))}
+          {spaces.map((s) => (
+            <optgroup key={s.id} label={s.name}>
+              <option value={`space:${s.id}`}>{s.name}</option>
+              {inner
+                .filter((p) => p.spaceId === s.id)
+                .map((p) => (
+                  <option key={p.id} value={`place:${p.id}`}>
+                    {p.title || 'Sans titre'}
+                  </option>
+                ))}
             </optgroup>
-          )}
-          <optgroup label="Alvéoles, sans projet">
-            {spaces.map((s) => (
-              <option key={s.id} value={`space:${s.id}`}>
-                {s.name}
-              </option>
-            ))}
-          </optgroup>
+          ))}
         </select>
       </label>
       <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink-muted">

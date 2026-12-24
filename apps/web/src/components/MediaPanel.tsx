@@ -1,17 +1,15 @@
 import { fileOf, followedKind, formatMinutes, formatWhen, MEDIA_KINDS, oneMore, youtubeId, type AlvObject, type ObjectType, type WatchOffer } from '@alvea/model';
-import { Bell, BellOff, BookOpen, ExternalLink, Gamepad2, ListVideo, Play, Plus, Search, Tv } from 'lucide-react';
+import { Bell, BellOff, BookOpen, ExternalLink, Gamepad2, Play, Plus, Search, Tv } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { whereToWatch, type Watch } from '../data/catalog';
-import { useDb, useObjectIndex, useObjectTypes, useRelationsOf } from '../data/hooks';
-import { createRelation, deleteRelation, patchObject } from '../data/repo';
+import { useDb, useObjectIndex, useRelationsOf } from '../data/hooks';
+import { patchObject } from '../data/repo';
 import { useUi } from '../state/ui';
-import { PosterGrid } from '../views/GalleryView';
 import { Cover } from './Cover';
 import { CHIP } from './githubShared';
-import { ListChips } from './Lists';
 import { SectionTitle } from './ui';
 
-/** What the library adds to an object's panel: its cover, where to see it, and its lists. */
+/** What films, games, videos and links add to an object's panel: the cover, where one is, where to see it. */
 export default function MediaPanel({ object, type }: { object: AlvObject; type: ObjectType }) {
   return (
     <>
@@ -19,7 +17,6 @@ export default function MediaPanel({ object, type }: { object: AlvObject; type: 
       {type.key === 'media_item' && WATCHED.has(String(object.properties.media_kind)) && <WhereToWatch key={object.id} object={object} />}
       {type.key === 'video' && <Video object={object} type={type} />}
       {type.key === 'link' && <LinkButton object={object} />}
-      {type.key === 'collection' ? <ListItems object={object} /> : <InLists object={object} />}
     </>
   );
 }
@@ -259,45 +256,6 @@ function LinkButton({ object }: { object: AlvObject }) {
       <a href={url} target="_blank" rel="noreferrer" className="btn-amber inline-flex h-10 items-center gap-2 rounded-2xl px-4 font-semibold">
         <ExternalLink size={16} /> Ouvrir le lien
       </a>
-    </section>
-  );
-}
-
-function InLists({ object }: { object: AlvObject }) {
-  const db = useDb();
-  const index = useObjectIndex();
-  const mine = useRelationsOf(object.id).filter((r) => r.fromId === object.id && r.typeId === 'relation.belongs_to' && index.get(r.toId)?.typeId === 'type.collection');
-  return (
-    <section className="px-5 pt-1 pb-4" data-testid="in-lists">
-      <SectionTitle icon={<ListVideo size={13} />}>Listes</SectionTitle>
-      <ListChips
-        spaceId={object.spaceId}
-        chosen={new Set(mine.map((r) => r.toId))}
-        onToggle={(id, on) => {
-          const relation = mine.find((r) => r.toId === id);
-          if (on) void createRelation(db, object.id, id, 'relation.belongs_to');
-          else if (relation) void deleteRelation(db, relation.id);
-        }}
-      />
-    </section>
-  );
-}
-
-/** What a list holds, in its panel and on its page. */
-export function ListItems({ object, large = false }: { object: AlvObject; large?: boolean }) {
-  const index = useObjectIndex();
-  const types = useObjectTypes();
-  const setAddDialog = useUi((s) => s.setAddDialog);
-  const items = useRelationsOf(object.id)
-    .filter((r) => r.toId === object.id && r.typeId === 'relation.belongs_to')
-    .flatMap((r) => index.get(r.fromId) ?? []);
-  return (
-    <section className={large ? 'px-[54px] pb-8 max-md:px-0' : 'px-5 pt-1 pb-4'} data-testid="list-items">
-      {!large && <SectionTitle icon={<ListVideo size={13} />}>Dans cette liste</SectionTitle>}
-      {items.length > 0 ? <PosterGrid objects={items} types={types} /> : <p className="text-ink-faint">Cette liste est vide.</p>}
-      <button type="button" onClick={() => setAddDialog({ spaceId: object.spaceId, listId: object.id })} className={`${CHIP} mt-3`}>
-        <Plus size={13} /> Ajouter à cette liste
-      </button>
     </section>
   );
 }

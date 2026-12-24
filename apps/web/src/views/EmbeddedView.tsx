@@ -1,9 +1,10 @@
-import { PAGE_RENDERERS, RENDERER_LABELS, pageViewOf, readPageView, type AlvObject, type Id, type ViewDef } from '@alvea/model';
+import { PAGE_RENDERERS, RENDERER_LABELS, insideOf, kindsIn, pageViewOf, readPageView, seeThrough, type AlvObject, type Id, type ViewDef } from '@alvea/model';
 import { ArrowUpRight, SlidersHorizontal, Trash } from 'lucide-react';
 import { Suspense, lazy, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDraft } from '../components/useDraft';
-import { useDb, useObjectTypes, useObjects, useSpaces, useViews } from '../data/hooks';
+import { useAllViews, useDb, useObjectTypes, useObjects, useSpaces } from '../data/hooks';
+import { useHere } from '../data/places';
 import { updateView } from '../data/repo';
 import { useUi } from '../state/ui';
 import { RENDERER_ICONS } from './rendererIcons';
@@ -31,9 +32,9 @@ export function EmbeddedView({ page, blockId, def: json, viewId, onDef, onRemove
   const spaces = useSpaces();
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
   const objects = useObjects(page.spaceId);
-  const views = useViews(page.spaceId);
-  const select = useUi((s) => s.select);
-  const openView = useUi((s) => s.openView);
+  const views = useAllViews();
+  const { places } = useHere();
+  const { select, openView, openViewAt } = useUi.getState();
   const host = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState(() => {
     const mine = fresh === blockId;
@@ -45,7 +46,16 @@ export function EmbeddedView({ page, blockId, def: json, viewId, onDef, onRemove
   const def = useMemo(() => readPageView(json), [json]);
   const linked = viewId ? views.find((v) => v.id === viewId) : undefined;
   const { id: pageId, spaceId } = page;
-  const view = useMemo(() => linked ?? (def ? pageViewOf(def, blockId, { id: pageId, spaceId }) : undefined), [linked, def, blockId, pageId, spaceId]);
+  const stored = useMemo(() => linked ?? (def ? pageViewOf(def, blockId, { id: pageId, spaceId }) : undefined), [linked, def, blockId, pageId, spaceId]);
+  const view = useMemo(() => {
+    if (!stored?.config.way && !stored?.config.place) return stored;
+    // A view of an alvéole shows what is in it, from here too.
+    const { place } = stored.config;
+    const held = place ? insideOf(places, place) : null;
+    const there = kindsIn(held ? objects.filter((o) => held.has(o.id)) : objects, (o) => types.of(o));
+    const { view: seen } = seeThrough(stored, there, null);
+    return place && !seen.query.within ? { ...seen, query: { ...seen.query, within: place } } : seen;
+  }, [stored, places, objects, types]);
 
   const create = useCreate({
     view,
@@ -67,7 +77,7 @@ export function EmbeddedView({ page, blockId, def: json, viewId, onDef, onRemove
     },
   });
 
-  if (!view)
+  if (!view || !stored)
     return (
       <Frame>
         <p className="flex items-center gap-3 px-4 py-3 text-ink-faint">
@@ -83,7 +93,7 @@ export function EmbeddedView({ page, blockId, def: json, viewId, onDef, onRemove
   const fits = PAGE_RENDERERS.includes(view.renderer);
   const save = (next: Pick<ViewDef, 'name' | 'renderer' | 'query' | 'config'>) => {
     const { name, renderer, query, config } = next;
-    if (linked) void updateView(db, linked.id, { name, renderer, query, config });
+    if (linked) void updateView(db, linked, { name, renderer, query, config });
     else onDef(JSON.stringify({ name, renderer, query, config }));
   };
   return (
@@ -91,7 +101,7 @@ export function EmbeddedView({ page, blockId, def: json, viewId, onDef, onRemove
       <header className="flex min-h-11 items-center gap-1 pr-1.5 pl-3.5">
         <Icon size={16} className="shrink-0 text-ink-faint" aria-hidden />
         {linked ? (
-          <button type="button" title="Ouvrir la vue en grand" onClick={() => openView(spaceId, linked.id)} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left font-semibold hover:bg-ink/[0.05]">
+          <button type="button" title="Ouvrir la vue en grand" onClick={() => (linked.config.place ? openViewAt({ spaceId, door: null, insideId: linked.config.place }, linked.id) : openView(spaceId, linked.id))} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 text-left font-semibold hover:bg-ink/[0.05]">
             <span className="truncate">{linked.name}</span>
             <ArrowUpRight size={14} className="shrink-0 text-ink-faint" />
           </button>
@@ -114,7 +124,7 @@ export function EmbeddedView({ page, blockId, def: json, viewId, onDef, onRemove
       {settings &&
         createPortal(
           <Suspense fallback={null}>
-            <ViewSettings view={linked ?? { ...view, query: def!.query }} views={views} types={types} onClose={close} inPage={{ onSave: save, onRemove, shared: Boolean(linked) }} />
+            <ViewSettings view={linked ?? { ...stored, query: def!.query }} about={view} views={[]} types={types} onClose={close} inPage={{ onSave: save, onRemove, shared: Boolean(linked) }} />
           </Suspense>,
           document.body,
         )}
