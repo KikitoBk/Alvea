@@ -20,6 +20,7 @@ if [ -n "${CI:-}" ]; then
     echo "::endgroup::"
   done
 fi
+adb logcat -d | grep -E "SHEET|chromium|cr_|AwContents|HWUI|OpenGL|EGL" | tail -80
 if ! grep -q "^OK (" result.txt; then
   adb logcat -d -t 400 AndroidRuntime:E alvea:V chromium:I AppWidgetServiceImpl:W ActivityTaskManager:W "*:E"
   exit 1

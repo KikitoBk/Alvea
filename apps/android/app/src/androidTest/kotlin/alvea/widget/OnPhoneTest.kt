@@ -128,6 +128,33 @@ class OnPhoneTest {
         main { out.finish() }
     }
 
+    @Test
+    fun lookIntoTheSheet() {
+        val sheet = open("item", "one")
+        until("the title") { sheet.js("document.querySelector('h1')?.textContent ?? ''") == "One Piece" }
+        val said = "(()=>{const b=e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [e.className.slice(0,20),r.x|0,r.y|0,r.width|0,r.height|0,c.opacity,c.visibility,c.backgroundColor,c.transform,c.display].join(' ')};return [navigator.userAgent.split('Chrome/')[1],innerWidth,innerHeight,devicePixelRatio,document.visibilityState,matchMedia('(prefers-reduced-motion: reduce)').matches,document.getAnimations().length,b(document.documentElement),b(document.body),b(root),b(root.firstElementChild),b(document.querySelector('.sheet'))].join(' | ')})()"
+        println("SHEET " + sheet.js(said))
+        main { find(sheet.window.decorView)!!.let { println("SHEET view ${it.width}x${it.height} hw=${it.isHardwareAccelerated} layer=${it.layerType} shown=${it.isShown} alpha=${it.alpha}") } }
+        for (at in 1..4) {
+            Thread.sleep(1500)
+            picture("look$at")
+        }
+        main {
+            val web = find(sheet.window.decorView)!!
+            val shot = Bitmap.createBitmap(web.width, web.height, Bitmap.Config.ARGB_8888)
+            web.draw(android.graphics.Canvas(shot).apply { drawColor(0xFF335577.toInt()) })
+            picture("lookdrawn", shot)
+            web.setBackgroundColor(0xFF00AA44.toInt())
+        }
+        Thread.sleep(1500)
+        picture("lookgreen")
+        main { find(sheet.window.decorView)!!.apply { setBackgroundColor(0); setLayerType(View.LAYER_TYPE_SOFTWARE, null) } }
+        Thread.sleep(1500)
+        picture("looksoft")
+        println("SHEET " + sheet.js(said))
+        main { sheet.finish() }
+    }
+
     // --- The widget
 
     private fun all(view: View): Sequence<View> = sequenceOf(view) + if (view is ViewGroup) (0 until view.childCount).asSequence().flatMap { all(view.getChildAt(it)) } else emptySequence()
