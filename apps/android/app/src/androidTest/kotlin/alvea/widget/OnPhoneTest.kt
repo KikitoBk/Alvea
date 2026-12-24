@@ -10,6 +10,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
@@ -70,10 +71,24 @@ class OnPhoneTest {
     }
 
     /** Small enough to go in a log. */
-    private fun picture(name: String, shot: Bitmap? = phone.uiAutomation.takeScreenshot()) {
-        val plain = shot?.copy(Bitmap.Config.ARGB_8888, false) ?: return
-        val small = Bitmap.createScaledBitmap(plain, 420, 420 * plain.height / plain.width, true)
+    private fun small(shot: Bitmap): Bitmap = shot.copy(Bitmap.Config.ARGB_8888, false).let { Bitmap.createScaledBitmap(it, 420, 420 * it.height / it.width, true) }
+
+    private fun picture(name: String, small: Bitmap) =
         File(context.getExternalFilesDir(null), "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 75, it) }
+
+    /** Waits for the sheet to be there for the eyes: what is behind it is darkened, so what is bright is its own. */
+    private fun seen(name: String) {
+        var last: Bitmap? = null
+        try {
+            until("$name on the screen") {
+                val shot = phone.uiAutomation.takeScreenshot()?.let(::small)?.also { last = it } ?: return@until false
+                (shot.height / 2 until shot.height * 95 / 100).sumOf { y -> (0 until shot.width).count { x -> Color.red(shot.getPixel(x, y)) > 200 } } > 300
+            }
+            Thread.sleep(400)
+            phone.uiAutomation.takeScreenshot()?.let { last = small(it) }
+        } finally {
+            last?.let { picture(name, it) }
+        }
     }
 
     // --- The sheet
@@ -99,8 +114,7 @@ class OnPhoneTest {
     fun theSheetReadsAndWrites() {
         val sheet = open("item", "one")
         until("the title") { sheet.js("document.querySelector('h1')?.textContent ?? ''") == "One Piece" }
-        Thread.sleep(500)
-        picture("sheet")
+        seen("sheet")
         assertEquals("1", sheet.press("Un chapitre de plus"))
         until("the chapter written") { context.alvea.library().item("one")!!.progress == 1130.0 }
         until("the chapter shown") { sheet.js("document.querySelector('input').value") == "1130" }
@@ -117,8 +131,7 @@ class OnPhoneTest {
         for ((screen, title) in listOf("add" to "Ajouter", "home" to "Alvéa, sur l’écran d’accueil", "choose" to "Ce que montre le widget")) {
             val sheet = open(screen, widget = if (screen == "home") 0 else 77)
             until(title) { sheet.js("document.querySelector('h1')?.textContent ?? ''") == title }
-            Thread.sleep(500)
-            picture(screen)
+            seen(screen)
             main { sheet.finish() }
         }
         val out = open("home")
@@ -126,33 +139,6 @@ class OnPhoneTest {
         until("signed out") { !context.alvea.signedIn }
         until("the form") { out.js("document.querySelectorAll('input').length") == "2" }
         main { out.finish() }
-    }
-
-    @Test
-    fun lookIntoTheSheet() {
-        val sheet = open("item", "one")
-        until("the title") { sheet.js("document.querySelector('h1')?.textContent ?? ''") == "One Piece" }
-        val said = "(()=>{const b=e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [e.className.slice(0,20),r.x|0,r.y|0,r.width|0,r.height|0,c.opacity,c.visibility,c.backgroundColor,c.transform,c.display].join(' ')};return [navigator.userAgent.split('Chrome/')[1],innerWidth,innerHeight,devicePixelRatio,document.visibilityState,matchMedia('(prefers-reduced-motion: reduce)').matches,document.getAnimations().length,b(document.documentElement),b(document.body),b(root),b(root.firstElementChild),b(document.querySelector('.sheet'))].join(' | ')})()"
-        println("SHEET " + sheet.js(said))
-        main { find(sheet.window.decorView)!!.let { println("SHEET view ${it.width}x${it.height} hw=${it.isHardwareAccelerated} layer=${it.layerType} shown=${it.isShown} alpha=${it.alpha}") } }
-        for (at in 1..4) {
-            Thread.sleep(1500)
-            picture("look$at")
-        }
-        main {
-            val web = find(sheet.window.decorView)!!
-            val shot = Bitmap.createBitmap(web.width, web.height, Bitmap.Config.ARGB_8888)
-            web.draw(android.graphics.Canvas(shot).apply { drawColor(0xFF335577.toInt()) })
-            picture("lookdrawn", shot)
-            web.setBackgroundColor(0xFF00AA44.toInt())
-        }
-        Thread.sleep(1500)
-        picture("lookgreen")
-        main { find(sheet.window.decorView)!!.apply { setBackgroundColor(0); setLayerType(View.LAYER_TYPE_SOFTWARE, null) } }
-        Thread.sleep(1500)
-        picture("looksoft")
-        println("SHEET " + sheet.js(said))
-        main { sheet.finish() }
     }
 
     // --- The widget
@@ -187,7 +173,7 @@ class OnPhoneTest {
             main {
                 val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(shot))
-                picture("widget", shot)
+                picture("widget", small(shot))
             }
             // One tap on +1, as a finger does it.
             main { line("One Piece")!!.findViewById<View>(R.id.next).performClick() }

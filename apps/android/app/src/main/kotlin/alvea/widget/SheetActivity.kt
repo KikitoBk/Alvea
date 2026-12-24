@@ -14,6 +14,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -103,7 +104,7 @@ class SheetActivity : Activity(), Phone {
         web.loadUrl("$ORIGIN/widget.html")
     }
 
-    private fun room() = web.evaluateJavascript("document.documentElement.style.setProperty('--below','${below}px')", null)
+    private fun room() = web.evaluateJavascript("document.documentElement?.style.setProperty('--below','${below}px')", null)
 
     /** GitHub said yes, or no. Asked before the page: it opens on the answer. */
     private fun back(sheet: Sheet, answer: Uri) {
@@ -140,7 +141,10 @@ class SheetActivity : Activity(), Phone {
     }
 
     override fun onDestroy() {
-        if (::web.isInitialized) web.destroy()
+        if (::web.isInitialized) {
+            (web.parent as? ViewGroup)?.removeView(web)
+            web.destroy()
+        }
         work.shutdown()
         super.onDestroy()
     }
