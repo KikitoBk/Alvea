@@ -10,6 +10,7 @@ adb shell appwidget grantbind --package $app --user 0
 adb logcat -c
 adb shell am instrument -w -r "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee result.txt
 mkdir -p build/phone
+if grep -q "^OK (" result.txt; then for _ in 1 2 3 4 5 6 7 8; do adb shell am instrument -w -e class alvea.widget.OnPhoneTest#theWidgetLivesOnAHomeScreen "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee again.txt; grep -q "^OK (" again.txt || { cp again.txt result.txt; break; }; done; fi
 adb pull "/sdcard/Android/data/$app/files/." build/phone || true
 if [ -n "${CI:-}" ]; then
   for picture in build/phone/*.jpg; do

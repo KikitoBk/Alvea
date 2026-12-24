@@ -255,7 +255,7 @@ function Add({ open, onOpen }: { open: Opening; onOpen(id: Id): void }) {
         <input autoFocus type="search" enterKeyHint="search" aria-label="Titre" placeholder="Un titre" value={text} onChange={(e) => setText(e.target.value)} className={`${FIELD} pl-11`} />
       </label>
       <Chips label="Quoi" of={MEDIA_KINDS.map((k) => ({ value: k.kind, label: k.label }))} value={kind} onPick={pick} />
-      <div className="mt-3 flex items-center gap-2">
+      <div hidden={spaces.length < 2 && here.length === 0} className="mt-3 flex items-center gap-2">
         <span className="shrink-0 text-[14px] text-ink-muted">Dans</span>
         {spaces.length > 1 && (
           <select

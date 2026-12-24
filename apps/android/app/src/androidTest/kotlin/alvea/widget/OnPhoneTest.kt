@@ -9,13 +9,18 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Gravity
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -154,36 +159,47 @@ class OnPhoneTest {
             // phone.sh allows it.
             assertTrue(manager.bindAppWidgetIdIfAllowed(id, ComponentName(context, MediaWidget::class.java)))
             Widgets.choose(context, id, Choice())
+            val home = phone.startActivitySync(Intent(context, Activity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             lateinit var view: AppWidgetHostView
-            main {
-                view = host.createView(context, id, manager.getAppWidgetInfo(id))
-                host.startListening()
-            }
             val density = context.resources.displayMetrics.density
-            fun lay() = main {
-                view.measure(View.MeasureSpec.makeMeasureSpec((340 * density).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((420 * density).toInt(), View.MeasureSpec.EXACTLY))
-                view.layout(0, 0, view.measuredWidth, view.measuredHeight)
-            }
-            fun line(name: String): View? = main { all(view).filterIsInstance<ListView>().firstOrNull()?.let { list -> (0 until list.childCount).map(list::getChildAt).find { row -> all(row).any { it is TextView && it.text.toString() == name } } } }
-            fun reads(text: String) = main { all(view).any { it is TextView && it.text.toString() == text } }
-
-            Widgets.draw(context)
-            until("the lines") { lay(); line("Dune") != null && line("One Piece") != null }
-            assertEquals(14, main { all(view).filterIsInstance<ListView>().first().adapter.count })
             main {
-                val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-                view.draw(android.graphics.Canvas(shot))
-                picture("widget", small(shot))
+                host.startListening()
+                view = host.createView(home, id, manager.getAppWidgetInfo(id))
+                home.setContentView(FrameLayout(home).apply { addView(view, FrameLayout.LayoutParams((340 * density).toInt(), (420 * density).toInt(), Gravity.CENTER)) })
             }
-            // One tap on +1, as a finger does it.
-            main { line("One Piece")!!.findViewById<View>(R.id.next).performClick() }
+            fun shown(id: Int, text: String? = null): View? = main { all(view).firstOrNull { it.id == id && it.isShown && (text == null || (it as TextView).text.toString() == text) } }
+            fun line(name: String): View? = main { all(view).filterIsInstance<ListView>().firstOrNull()?.let { list -> (0 until list.childCount).map(list::getChildAt).find { row -> all(row).any { it is TextView && it.text.toString() == name } } } }
+            fun tap(what: View) {
+                val at = IntArray(2)
+                main { what.getLocationOnScreen(at) }
+                val now = SystemClock.uptimeMillis()
+                for ((action, late) in listOf(MotionEvent.ACTION_DOWN to 0, MotionEvent.ACTION_UP to 60)) {
+                    phone.uiAutomation.injectInputEvent(MotionEvent.obtain(now, now + late, action, at[0] + what.width / 2f, at[1] + what.height / 2f, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }, true)
+                }
+            }
+
+            until("the lines") { line("Dune") != null && line("One Piece") != null }
+            assertEquals(14, main { all(view).filterIsInstance<ListView>().first().adapter.count })
+            Thread.sleep(400)
+            phone.uiAutomation.takeScreenshot()?.let { picture("widget", small(it)) }
+            // One tap on +1.
+            tap(line("One Piece")!!.findViewById(R.id.next))
             until("one more chapter") { context.alvea.library().item("one")!!.progress == 1130.0 }
-            until("the widget drawn again") { lay(); reads("Chapitre 1130, 1 à lire : One Piece") }
+            until("the widget drawn again") { shown(R.id.said, "Chapitre 1130, 1 à lire : One Piece") != null }
+            until("the line drawn again") { main { all(line("One Piece") ?: view).any { it is TextView && it.text.toString() == "Chapitre 1130, 1 à lire" } } }
+            Thread.sleep(400)
+            phone.uiAutomation.takeScreenshot()?.let { picture("widget-tapped", small(it)) }
             // Android sends it by itself, a moment later.
             until("sent", 90) { server.properties("one")["progress"].toString() == "1130" }
-            // Another state: other lines.
-            main { all(view).first { it.id == R.id.state3 }.performClick() }
-            until("nothing done yet") { lay(); reads("Rien de terminé ici.") }
+            // Another state: other lines, and back.
+            tap(shown(R.id.state3)!!)
+            until("nothing done yet") { shown(R.id.message, "Rien de terminé ici.") != null }
+            tap(shown(R.id.state1)!!)
+            until("the lines again") { line("Dune") != null && shown(R.id.message) == null }
+            main { home.finish() }
+        } catch (e: Throwable) {
+            phone.uiAutomation.takeScreenshot()?.let { picture("widget-failed", small(it)) }
+            throw e
         } finally {
             main { host.stopListening() }
             host.deleteHost()
