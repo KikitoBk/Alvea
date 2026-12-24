@@ -3,7 +3,6 @@ package alvea.widget
 import alvea.Choice
 import alvea.FakeServer
 import alvea.json
-import android.Manifest
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
@@ -11,6 +10,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -55,6 +55,7 @@ class OnPhoneTest {
     }
 
     private fun <T> main(act: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) return act()
         var out: Result<T>? = null
         phone.runOnMainSync { out = runCatching(act) }
         return out!!.getOrThrow()
@@ -68,9 +69,11 @@ class OnPhoneTest {
         }
     }
 
-    private fun picture(name: String) {
-        val file = File(context.getExternalFilesDir(null), "$name.png")
-        phone.uiAutomation.takeScreenshot()?.let { shot -> file.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    /** Small enough to go in a log. */
+    private fun picture(name: String, shot: Bitmap? = phone.uiAutomation.takeScreenshot()) {
+        val plain = shot?.copy(Bitmap.Config.ARGB_8888, false) ?: return
+        val small = Bitmap.createScaledBitmap(plain, 420, 420 * plain.height / plain.width, true)
+        File(context.getExternalFilesDir(null), "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 75, it) }
     }
 
     // --- The sheet
@@ -132,10 +135,10 @@ class OnPhoneTest {
     @Test
     fun theWidgetLivesOnAHomeScreen() {
         val manager = AppWidgetManager.getInstance(context)
-        phone.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.BIND_APPWIDGET)
         val host = AppWidgetHost(context, 7)
         val id = host.allocateAppWidgetId()
         try {
+            // phone.sh allows it.
             assertTrue(manager.bindAppWidgetIdIfAllowed(id, ComponentName(context, MediaWidget::class.java)))
             Widgets.choose(context, id, Choice())
             lateinit var view: AppWidgetHostView
@@ -149,7 +152,7 @@ class OnPhoneTest {
                 view.layout(0, 0, view.measuredWidth, view.measuredHeight)
             }
             fun line(name: String): View? = main { all(view).filterIsInstance<ListView>().firstOrNull()?.let { list -> (0 until list.childCount).map(list::getChildAt).find { row -> all(row).any { it is TextView && it.text.toString() == name } } } }
-            fun reads(text: String) = main { all(view).any { it is TextView && it.isShown.or(true) && it.text.toString() == text } }
+            fun reads(text: String) = main { all(view).any { it is TextView && it.text.toString() == text } }
 
             Widgets.draw(context)
             until("the lines") { lay(); line("Dune") != null && line("One Piece") != null }
@@ -157,7 +160,7 @@ class OnPhoneTest {
             main {
                 val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 view.draw(android.graphics.Canvas(shot))
-                File(context.getExternalFilesDir(null), "widget.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                picture("widget", shot)
             }
             // One tap on +1, as a finger does it.
             main { line("One Piece")!!.findViewById<View>(R.id.next).performClick() }
@@ -171,7 +174,6 @@ class OnPhoneTest {
         } finally {
             main { host.stopListening() }
             host.deleteHost()
-            phone.uiAutomation.dropShellPermissionIdentity()
         }
     }
 
