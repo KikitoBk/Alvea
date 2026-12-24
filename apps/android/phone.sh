@@ -7,6 +7,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 # The tests hold the widget as a home screen does.
 adb shell appwidget grantbind --package $app --user 0
+# A slow emulator says so in a window, over the widget, where the finger goes.
+if [ -n "${CI:-}" ]; then
+  adb shell settings put global hide_error_dialogs 1
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+fi
 adb logcat -c
 adb shell am instrument -w -r "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee result.txt
 mkdir -p build/phone
