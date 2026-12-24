@@ -113,6 +113,8 @@ const editor = (page: Page) => page.getByTestId('page-editor');
 const said = (page: Page) => editor(page).locator('.bn-inline-content').evaluateAll((els) => els.map((el) => { const c = el.cloneNode(true) as HTMLElement; c.querySelectorAll('.bn-collaboration-cursor__base, .collaboration-cursor__base, .ProseMirror-widget').forEach((x) => x.remove()); return (c.textContent ?? '').replace(/[\u2060\u200b\ufeff]/g, ''); }).filter(Boolean).join('|'));
 async function type(page: Page, at: 'Home' | 'End', text: string) {
   await editor(page).getByText('monde').first().click();
+  // For a moment after a click, the editor puts the caret back where it was clicked: no hand is that quick.
+  await page.waitForTimeout(250);
   await page.keyboard.press(at);
   await page.keyboard.type(text, { delay: 25 });
 }
