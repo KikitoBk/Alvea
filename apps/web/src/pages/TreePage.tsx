@@ -23,6 +23,7 @@ const SAVED: Record<ReturnType<typeof useSyncState>['kind'], HestiaStatus> = {
 export default function TreePage({ object, type }: { object: AlvObject; type: ObjectType }) {
   const db = useDb();
   const leavePage = useUi((s) => s.leavePage);
+  const openPage = useUi((s) => s.openPage);
   const frame = useRef<HTMLIFrameElement>(null);
   const tree = useRef<TreeHost | null>(null);
   const [state, setState] = useState<'opening' | 'here' | 'absent'>('opening');
@@ -33,7 +34,7 @@ export default function TreePage({ object, type }: { object: AlvObject; type: Ob
   useEffect(() => {
     let alive = true;
     const { object, type } = first.current;
-    const made = hostTree(db, object, type, { onLeave: leavePage, onStatus: () => useAccount.getState().setDialogOpen(true) });
+    const made = hostTree(db, object, type, { onLeave: leavePage, onStatus: () => useAccount.getState().setDialogOpen(true), onOpen: openPage });
     tree.current = made;
     window.hestiaHost = made.host;
     void hestiaIsHere().then((here) => alive && setState(here ? 'here' : 'absent'));
@@ -44,7 +45,7 @@ export default function TreePage({ object, type }: { object: AlvObject; type: Ob
       made.close();
       if (window.hestiaHost === made.host) delete window.hestiaHost;
     };
-  }, [db, leavePage]);
+  }, [db, leavePage, openPage]);
   useEffect(() => tree.current?.setStatus(SAVED[kind]), [kind, state]);
 
   return createPortal(

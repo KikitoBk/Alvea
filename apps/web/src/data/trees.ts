@@ -1,11 +1,11 @@
-import { thumbKey, treeChanges, type AlvObject, type Id, type ObjectType, type Space, type TreeChange } from '@alvea/model';
+import { thumbKey, TREE_TYPE, treeChanges, type AlvObject, type Id, type ObjectType, type Space, type TreeChange } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect } from 'react';
 import { useUi } from '../state/ui';
 import { putBlob } from './blobs';
 import { hashOf, loadBlob, sendFiles } from './files';
 import type { TypeIndex } from './hooks';
-import { createObject, patchObject, saveTree } from './repo';
+import { createObject, patchObject, saveTree, setParent } from './repo';
 import { toObject } from './rows';
 import type { ObjectRow } from './schema';
 
@@ -22,7 +22,7 @@ export interface HestiaStatus {
   text: string;
 }
 interface HestiaHost {
-  version: 1;
+  version: 2;
   tree: { id: Id; title: string; createdAt: string };
   locked: boolean;
   take: Id | null;
@@ -35,6 +35,11 @@ interface HestiaHost {
   watchStatus(onStatus: (status: HestiaStatus) => void): void;
   openStatus(): void;
   leave(): void;
+  trees(): Promise<Array<{ id: Id; title: string; createdAt: string; joined: boolean }>>;
+  loadTree(id: Id): Promise<unknown[]>;
+  follow(trees: readonly Id[], onChange: (tree: Id) => void): void;
+  create(title: string, changes: ReadonlyArray<{ id: Id; after: unknown }>, now: { people: number; files: string[] }): Promise<Id>;
+  open(id: Id): void;
 }
 declare global {
   interface Window {
@@ -57,7 +62,7 @@ export interface TreeHost {
 }
 
 /** What Hestia is given for one tree, for as long as it is open. */
-export function hostTree(db: PowerSyncDatabase, object: AlvObject, type: ObjectType, { onLeave, onStatus }: { onLeave(): void; onStatus(): void }): TreeHost {
+export function hostTree(db: PowerSyncDatabase, object: AlvObject, type: ObjectType, { onLeave, onStatus, onOpen }: { onLeave(): void; onStatus(): void; onOpen(id: Id, spaceId: Id): void }): TreeHost {
   const { id } = object;
   /** Record → its text, as this page and the database last agreed. */
   const known = new Map<Id, string>();
@@ -68,9 +73,20 @@ export function hostTree(db: PowerSyncDatabase, object: AlvObject, type: ObjectT
   let missed = false;
   let open = true;
 
-  const read = async () => {
-    const rows = await db.getAll<{ id: string; layout: string | null }>('SELECT id, layout FROM view_items WHERE view_id = ?', [id]);
-    return new Map(rows.flatMap((r) => (r.layout ? [[r.id.slice(id.length + 1), r.layout] as const] : [])));
+  const read = async (tree = id) => {
+    const rows = await db.getAll<{ id: string; layout: string | null }>('SELECT id, layout FROM view_items WHERE view_id = ?', [tree]);
+    return new Map(rows.flatMap((r) => (r.layout ? [[r.id.slice(tree.length + 1), r.layout] as const] : [])));
+  };
+  /** The other trees read here (a joined one shows several): their records, as Hestia last had them. */
+  const others = new Map<Id, Map<Id, string>>();
+  let followed: readonly Id[] = [];
+  let tellOther: (tree: Id) => void = () => undefined;
+  const lookAtOthers = async () => {
+    for (const tree of followed) {
+      const before = others.get(tree) ?? new Map<Id, string>();
+      const changed = treeChanges(new Map(before), await read(tree)).length > 0;
+      if (open && changed && followed.includes(tree)) tellOther(tree);
+    }
   };
   /** Tells Hestia what came from elsewhere. Never while it writes: its own change would look undone. */
   const look = async () => {
@@ -82,12 +98,25 @@ export function hostTree(db: PowerSyncDatabase, object: AlvObject, type: ObjectT
     if (open && changes.length > 0) tell(changes);
   };
   let loaded = false;
-  const stop = db.onChangeWithCallback({ onChange: () => (loaded ? look() : undefined) }, { tables: ['view_items'], throttleMs: 400 });
+  const stop = db.onChangeWithCallback({ onChange: async () => void (loaded && (await look(), await lookAtOthers())) }, { tables: ['view_items'], throttleMs: 400 });
 
   const spaceNow = async () => (await db.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [id]))?.space_id ?? object.spaceId;
+  /** Its own alvéole first, then those of the trees shown with it. */
+  const file = async (key: string) => {
+    const spaces = new Set([await spaceNow()]);
+    for (const tree of others.keys()) {
+      const at = await db.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [tree]);
+      if (at) spaces.add(at.space_id);
+    }
+    for (const space of spaces) {
+      const blob = await loadBlob(space, key).catch(() => null);
+      if (blob) return blob;
+    }
+    return null;
+  };
 
   const host: HestiaHost = {
-    version: 1,
+    version: 2,
     tree: { id, title: object.title, createdAt: object.createdAt },
     locked: false,
     take: typeof object.properties.origin === 'string' ? object.properties.origin : null,
@@ -117,7 +146,7 @@ export function hostTree(db: PowerSyncDatabase, object: AlvObject, type: ObjectT
       }
     },
     watch: (onChange) => (tell = onChange),
-    getFile: async (key) => loadBlob(await spaceNow(), key).catch(() => null),
+    getFile: file,
     async putFile(file, of) {
       // The frame's own Blob is of another page: made again as one of ours, it outlives it.
       const blob = new Blob([file], { type: file.type });
@@ -132,6 +161,34 @@ export function hostTree(db: PowerSyncDatabase, object: AlvObject, type: ObjectT
     },
     openStatus: onStatus,
     leave: onLeave,
+
+    async trees() {
+      const rows = await db.getAll<{ id: string; title: string | null; created_at: string }>('SELECT id, title, created_at FROM objects WHERE type_id = ? AND deleted_at IS NULL ORDER BY created_at', [TREE_TYPE]);
+      const joined = new Set((await db.getAll<{ tree: string }>('SELECT DISTINCT view_id AS tree FROM view_items WHERE view_id = object_id AND substr(id, length(view_id) + 1, 8) = ?', ['.source.'])).map((r) => r.tree));
+      return rows.map((r) => ({ id: r.id, title: r.title ?? '', createdAt: r.created_at, joined: joined.has(r.id) }));
+    },
+    async loadTree(tree) {
+      const rows = await read(tree);
+      others.set(tree, rows);
+      return [...rows.values()].map((text) => JSON.parse(text) as unknown);
+    },
+    follow(trees, onChange) {
+      followed = [...trees];
+      tellOther = onChange;
+    },
+    async create(title, changes, now) {
+      const spaceId = await spaceNow();
+      // What is only online in another alvéole is brought here first, to be kept in this one too.
+      const apart = others.size > 0 && (await db.getAll<{ id: string }>('SELECT id FROM objects WHERE space_id <> ? AND id IN (SELECT value FROM json_each(?))', [spaceId, JSON.stringify([...others.keys()])])).length > 0;
+      if (apart) for (const key of now.files) await Promise.all([file(key), file(thumbKey(key))]);
+      const made = await createObject(db, { spaceId, type, title });
+      // Beside this one: in the same alvéole in the alvéole.
+      for (const { to_id } of await db.getAll<{ to_id: string }>("SELECT to_id FROM relations WHERE from_id = ? AND type_id = 'relation.belongs_to'", [id])) await setParent(db, made, null, to_id);
+      const { files } = await saveTree(db, made, changes.map((c) => ({ id: c.id, text: c.after ? JSON.stringify(c.after) : null })), now);
+      if (files) void sendFiles(db);
+      return made;
+    },
+    open: (tree) => void db.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [tree]).then((o) => o && onOpen(tree, o.space_id)),
   };
   return {
     host,

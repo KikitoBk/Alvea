@@ -279,3 +279,67 @@ test('the map of a tree, and a journey on it, are kept with the tree', async ({ 
   await expect(hestia(page).locator('.stop')).toHaveCount(2);
   await expect(hestia(page).getByTestId('day')).toHaveText('22 août 1914');
 });
+
+test('two trees are seen as one, each staying where it is', async ({ page }) => {
+  await start(page);
+  // One made here, in its own alvéole.
+  let tree = await newTree(page);
+  await tree.getByRole('button', { name: 'Première personne' }).click();
+  await person(tree, 'Paul', 'Roy');
+  await tree.getByRole('button', { name: 'Menu de l’arbre' }).click();
+  await tree.getByRole('menuitem', { name: 'Renommer' }).click();
+  await tree.getByRole('textbox', { name: 'Nom de l’arbre' }).fill('Côté papa');
+  await page.keyboard.press('Enter');
+  await expect(tree.getByRole('button', { name: 'Menu de l’arbre' })).toContainText('Côté papa');
+
+  // The other comes from elsewhere, as a file.
+  await tree.getByRole('button', { name: 'Menu de l’arbre' }).click();
+  await tree.getByRole('menuitem', { name: 'Réunir des arbres' }).click();
+  const chosen = page.waitForEvent('filechooser');
+  await tree.getByRole('button', { name: 'Importer un autre arbre' }).click();
+  const ged = '0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Paul /Roy/\n1 SEX M\n0 @I2@ INDI\n1 NAME Marie /Lebrun/\n1 SEX F\n0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n0 TRLR\n';
+  await (await chosen).setFiles({ name: 'Côté maman.ged', mimeType: 'text/plain', buffer: Buffer.from(ged) });
+  await expect(tree.getByRole('checkbox', { name: /Côté maman/ })).toBeChecked();
+  await tree.getByRole('button', { name: 'Réunir', exact: true }).click();
+
+  // A third tree of Alvéa opens, showing both; the same person is said to be so.
+  const same = tree.getByRole('dialog', { name: 'Qui est dans plusieurs arbres ?' });
+  await same.getByPlaceholder('Une personne').fill('Paul');
+  await same.getByRole('button', { name: /Paul Roy/ }).first().click();
+  await same.getByPlaceholder('La même, dans un autre arbre').fill('Paul');
+  await same.getByRole('button', { name: /Paul Roy/ }).last().click();
+  await same.getByRole('button', { name: 'Relier' }).click();
+  await expect(same.getByRole('button', { name: 'Séparer' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tree.locator('[data-person]')).toHaveCount(2);
+
+  // Changed in its own tree, seen in the joined one: Alvéa's Back leads there.
+  await card(tree, 'Marie').click();
+  await tree.getByRole('button', { name: 'Modifier dans « Côté maman »' }).click();
+  await expect(tree.getByRole('button', { name: 'Menu de l’arbre' })).toContainText(/^Côté maman$/);
+  await tree.getByLabel('Métier').fill('Luthière');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await tree.getByRole('button', { name: 'Retour à Alvéa' }).click();
+  await expect(tree.getByRole('group', { name: 'Arbres réunis' })).toBeVisible();
+  await expect(card(tree, 'Marie')).toContainText('Luthière');
+
+  // What another device writes in one of them arrives in the joined one.
+  await page.evaluate(async () => {
+    const db = (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<Array<{ id: string; layout: string }>>; execute(sql: string, params: unknown[]): Promise<unknown> } }).alveaTestDb;
+    const row = (await db.getAll('SELECT id, layout FROM view_items WHERE view_id = object_id')).find((r) => r.layout.includes('Luthière'))!;
+    await db.execute('UPDATE view_items SET layout = ? WHERE id = ?', [row.layout.replace('Luthière', 'Potière'), row.id]);
+  });
+  await expect(card(tree, 'Marie')).toContainText('Potière');
+
+  // The joined one holds none of them: Paul is written twice, in the two others.
+  const trees = await page.evaluate(() => (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<Array<{ title: string; people: number }>> } }).alveaTestDb.getAll("SELECT o.title, (SELECT count(*) FROM view_items i WHERE i.view_id = o.id AND i.layout LIKE '%\"kind\":\"person\"%') AS people FROM objects o WHERE o.type_id = 'type.family_tree' ORDER BY o.title"));
+  expect(trees).toEqual([{ title: 'Côté maman', people: 2 }, { title: 'Côté papa', people: 1 }, { title: 'Côté papa et Côté maman', people: 0 }]);
+
+  // Without one of them, the rest still shows.
+  await page.evaluate(() => (window as unknown as { alveaTestDb: { execute(sql: string): Promise<unknown> } }).alveaTestDb.execute("UPDATE objects SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE title = 'Côté maman'"));
+  await page.reload();
+  tree = hestia(page);
+  await expect(tree.getByText('« Côté maman » est introuvable')).toBeVisible();
+  await expect(tree.locator('[data-person]')).toHaveCount(1);
+});
