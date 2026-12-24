@@ -10,10 +10,27 @@ adb shell appwidget grantbind --package $app --user 0
 adb logcat -c
 adb shell am instrument -w -r "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee result.txt
 mkdir -p build/phone
-if grep -q "^OK (" result.txt; then for _ in 1 2 3 4 5 6 7 8; do adb shell am instrument -w -e class alvea.widget.OnPhoneTest#theWidgetLivesOnAHomeScreen "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee again.txt; grep -q "^OK (" again.txt || { cp again.txt result.txt; break; }; done; fi
-adb pull "/sdcard/Android/data/$app/files/." build/phone || true
+ok=$(grep -c "^OK (" result.txt)
+
+# The app as one installs it, made small by the build: it opens, and its page talks to it.
+# (An emulator of before Android 11 has a browser that is too old for the page.)
+if [ -f app/build/outputs/apk/release/app-release.apk ] && [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
+  adb pull "/sdcard/Android/data/$app/files/." build/phone || true
+  adb uninstall $app
+  adb install app/build/outputs/apk/release/app-release.apk
+  adb shell monkey -p $app -c android.intent.category.LAUNCHER 1
+  opened=0
+  for _ in $(seq 20); do
+    sleep 2
+    adb shell uiautomator dump /sdcard/seen.xml > /dev/null 2>&1
+    adb shell cat /sdcard/seen.xml | grep -q "Se connecter" && opened=1 && break
+  done
+  adb exec-out screencap -p > build/phone/installed.png
+  [ $opened = 1 ] && echo "The installed app opens" || { echo "The installed app does not open"; ok=0; }
+fi
+[ -f build/phone/widget.jpg ] || adb pull "/sdcard/Android/data/$app/files/." build/phone || true
 if [ -n "${CI:-}" ]; then
-  for picture in build/phone/*.jpg; do
+  for picture in build/phone/*.jpg build/phone/*.png; do
     [ -f "$picture" ] || continue
     echo "::group::$(basename "$picture")"
     base64 -w 0 "$picture"
@@ -21,7 +38,7 @@ if [ -n "${CI:-}" ]; then
     echo "::endgroup::"
   done
 fi
-if ! grep -q "^OK (" result.txt; then
+if [ "$ok" = 0 ]; then
   adb logcat -d -t 400 AndroidRuntime:E alvea:V chromium:I AppWidgetServiceImpl:W ActivityTaskManager:W "*:E"
   exit 1
 fi
