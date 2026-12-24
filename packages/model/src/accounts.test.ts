@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_OBJECT_TYPES, achievementsToRead, malEntry, malUpdate, parseSteamProfile, planAccountSync, planSteam, runQuery, TMDB_WORDS, writeAgreed, type AccountEntry, type AlvObject, type PropertyValues, type TrackState } from './index';
+import { BASE_OBJECT_TYPES, achievementsToRead, malEntry, malUpdate, parseSteamProfile, planAccountSync, planSteam, runQuery, steamSignedIn, steamSignIn, TMDB_WORDS, writeAgreed, type AccountEntry, type AlvObject, type PropertyValues, type TrackState } from './index';
 
 const object = (id: string, properties: PropertyValues): AlvObject => ({ id, spaceId: 's', typeId: 'type.media_item', title: id, properties, content: null, createdAt: '2026-01-01', updatedAt: '2026-01-01', deletedAt: null });
 const state = (status: string | null, progress: number | null = null, rating: number | null = null): TrackState => ({ status, progress, rating });
@@ -53,6 +53,18 @@ describe('steam', () => {
     expect(parseSteamProfile('https://steamcommunity.com/id/kiki_to')).toEqual({ vanity: 'kiki_to' });
     expect(parseSteamProfile('kikito')).toEqual({ vanity: 'kikito' });
     expect(parseSteamProfile('https://exemple.fr/kikito')).toBeNull();
+  });
+
+  it('signs in on Steam’s own page, and only takes the answer to its request', () => {
+    const asked = new URL(steamSignIn('https://exemple.fr/Alvea/', 'secret'));
+    expect(asked.origin + asked.pathname).toBe('https://steamcommunity.com/openid/login');
+    expect(asked.searchParams.get('openid.return_to')).toBe('https://exemple.fr/Alvea/?state=secret');
+    expect(asked.searchParams.get('openid.realm')).toBe('https://exemple.fr');
+    const back = (values: Record<string, string>) => new URLSearchParams({ state: 'secret', 'openid.mode': 'id_res', 'openid.claimed_id': 'https://steamcommunity.com/openid/id/76561197960435530', ...values });
+    expect(steamSignedIn(back({}), 'secret')).toBe('76561197960435530');
+    expect(steamSignedIn(back({}), 'another')).toBeNull();
+    expect(steamSignedIn(back({ 'openid.mode': 'cancel' }), 'secret')).toBeNull();
+    expect(steamSignedIn(back({ 'openid.claimed_id': 'https://steamcommunity.com.exemple.fr/openid/id/76561197960435530' }), 'secret')).toBeNull();
   });
   it('updates hours and achievements, and leaves the status alone', () => {
     const games = [{ appid: 1, name: 'Hades', playtime_forever: 90 }, { appid: 2, name: 'Celeste', playtime_forever: 30, playtime_2weeks: 30 }, { appid: 3, name: 'Tunic', playtime_forever: 0 }];

@@ -1,10 +1,10 @@
 import type { Id } from '@alvea/model';
-import { LoaderCircle, RefreshCw, X } from 'lucide-react';
+import { ArrowUpRight, Copy, LoaderCircle, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import { useDb, useSpaces } from '../data/hooks';
-import { connectMal, connectSteam, connectTmdb, disconnect, syncAccount, useMediaAccounts, type AccountName } from '../data/mediaAccounts';
-import { services, useServices } from '../data/relay';
+import { connectMal, connectSteam, connectTmdb, disconnect, signInSteam, STEAM_HIDDEN, syncAccount, useMediaAccounts, type AccountName } from '../data/mediaAccounts';
+import { secretsPage, services, useServices } from '../data/relay';
 import { useUi } from '../state/ui';
 import { ago, CHIP, FIELD } from './githubShared';
 
@@ -18,8 +18,10 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
   const openAccount = useAccount((s) => s.setDialogOpen);
   const on = useServices();
   const spaces = useSpaces();
+  // The one chosen before leaving for a service, or where another account already goes.
+  const before = useMediaAccounts((s) => s.chosen ?? s.steam?.spaceId ?? s.mal?.spaceId ?? s.tmdb?.spaceId ?? null);
   const [picked, setSpaceId] = useState<Id | null>(null);
-  const spaceId = picked ?? defaultSpaceId;
+  const spaceId = picked ?? spaces.find((s) => s.id === before)?.id ?? defaultSpaceId;
   useEffect(() => {
     if (signedIn) void services();
   }, [signedIn]);
@@ -79,8 +81,8 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
                 </select>
               </label>
             )}
-            <Service name="steam" title="Steam" on={on.steam} gives="Tes jeux, heures jouées et succès.">
-              {spaceId && <SteamForm spaceId={spaceId} />}
+            <Service name="steam" title="Steam" on={on.steam} gives="Tes jeux, heures jouées et succès." missing={<SteamKey />}>
+              {spaceId && <SteamSignIn spaceId={spaceId} />}
             </Service>
             <Service name="mal" title="MyAnimeList" on={on.mal !== null} gives="Tes animes et mangas, dans les deux sens : statut, avancement et note.">
               {spaceId && (
@@ -100,7 +102,7 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
   );
 }
 
-function Service({ name, title, gives, on, children }: { name: AccountName; title: string; gives: string; on: boolean; children: ReactNode }) {
+function Service({ name, title, gives, on, missing, children }: { name: AccountName; title: string; gives: string; on: boolean; missing?: ReactNode; children: ReactNode }) {
   const db = useDb();
   const linked = useMediaAccounts((s) => s[name]);
   const busy = useMediaAccounts((s) => s.busy[name]);
@@ -131,50 +133,122 @@ function Service({ name, title, gives, on, children }: { name: AccountName; titl
       ) : on ? (
         <div className="mt-2.5">{children}</div>
       ) : (
-        <p className="mt-1.5 text-[13px] text-ink-faint">Pas encore activé : il manque sa clé dans le relais.</p>
+        (missing ?? <p className="mt-1.5 text-[13px] text-ink-faint">Pas encore activé : il manque sa clé dans le relais.</p>)
       )}
       {error && (
         <p className="mt-2 text-[13px] text-danger" role="alert">
           {error}
         </p>
       )}
+      {error === STEAM_HIDDEN && (
+        <a href="https://steamcommunity.com/my/edit/settings" target="_blank" rel="noreferrer" className={`${CHIP} mt-2`}>
+          Ouvrir « Confidentialité » sur Steam <ArrowUpRight size={13} />
+        </a>
+      )}
     </section>
   );
 }
 
-function SteamForm({ spaceId }: { spaceId: Id }) {
+/** On Steam's own page, as with GitHub. The address of a profile still works, for who would rather not sign in. */
+function SteamSignIn({ spaceId }: { spaceId: Id }) {
   const db = useDb();
+  const [byHand, setByHand] = useState(false);
   const [value, setValue] = useState('');
   const [unplayed, setUnplayed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError(null);
-        connectSteam(db, value, spaceId, unplayed)
-          .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
-          .finally(() => setBusy(false));
-      }}
-    >
-      <div className="flex gap-2">
-        <input required aria-label="Profil Steam" placeholder="Adresse de ton profil Steam" value={value} onChange={(e) => setValue(e.target.value)} className={FIELD} />
-        <button type="submit" disabled={busy} className="btn-amber h-10 shrink-0 rounded-xl px-3.5 font-semibold disabled:opacity-60">
-          Relier
-        </button>
-      </div>
+    <div className="flex flex-col items-start gap-2.5">
       <label className="flex items-center gap-2 text-[13.5px] text-ink-muted">
         <input type="checkbox" className="size-4 accent-amber" checked={unplayed} onChange={(e) => setUnplayed(e.target.checked)} /> Aussi les jeux jamais lancés
       </label>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button type="button" onClick={() => signInSteam(spaceId, unplayed)} className={CHIP}>
+          Se connecter avec Steam
+        </button>
+        {!byHand && (
+          <button type="button" onClick={() => setByHand(true)} className="px-1 py-1 text-[13px] text-ink-muted hover:text-ink hover:underline">
+            ou avec l’adresse de ton profil
+          </button>
+        )}
+      </div>
+      {byHand && (
+        <form
+          className="flex w-full gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError(null);
+            connectSteam(db, value, spaceId, unplayed)
+              .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          <input required autoFocus aria-label="Profil Steam" placeholder="Adresse de ton profil Steam" value={value} onChange={(e) => setValue(e.target.value)} className={FIELD} />
+          <button type="submit" disabled={busy} className="btn-amber h-10 shrink-0 rounded-xl px-3.5 font-semibold disabled:opacity-60">
+            Relier
+          </button>
+        </form>
+      )}
       {error && (
         <p className="text-[13px] text-danger" role="alert">
           {error}
         </p>
       )}
-    </form>
+    </div>
+  );
+}
+
+/** Steam only says what a profile holds to who has a key: free, made once, by whoever put Alvéa online. */
+function SteamKey() {
+  const [state, setState] = useState<'idle' | 'busy' | 'absent'>('idle');
+  const step = 'font-medium text-amber-strong hover:underline';
+  return (
+    <div className="mt-2.5 rounded-2xl bg-well p-4 text-[13.5px]" data-testid="steam-key">
+      <p className="text-ink-muted">Il manque la clé Steam d’Alvéa : gratuite, à créer une seule fois, par la personne qui a mis Alvéa en ligne.</p>
+      <ol className="mt-2.5 flex list-decimal flex-col gap-1.5 pl-5 marker:text-ink-faint">
+        <li>
+          Sur Steam,{' '}
+          <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer" className={step}>
+            crée la clé
+          </a>{' '}
+          avec le domaine <Copied text={window.location.hostname} />.
+        </li>
+        <li>
+          Dans Supabase,{' '}
+          <a href={secretsPage()} target="_blank" rel="noreferrer" className={step}>
+            ajoute un secret
+          </a>{' '}
+          nommé <Copied text="STEAM_KEY" />, avec la clé pour valeur.
+        </li>
+      </ol>
+      <button
+        type="button"
+        disabled={state === 'busy'}
+        className={`${CHIP} mt-3`}
+        onClick={() => {
+          setState('busy');
+          void services(true).then((s) => setState(s.steam ? 'idle' : 'absent'));
+        }}
+      >
+        <RefreshCw size={13} className={state === 'busy' ? 'animate-spin' : ''} /> C’est fait
+      </button>
+      {state === 'absent' && (
+        <p className="mt-2 text-[13px] text-ink-muted" role="status">
+          Pas encore de clé dans Supabase. Vérifie le nom du secret, puis réessaie dans une minute.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Copied({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" aria-label={`Copier ${text}`} onClick={() => void navigator.clipboard.writeText(text).then(() => setDone(true), () => undefined)} className="inline-flex items-center gap-1 rounded-md bg-field px-1.5 py-0.5 font-medium ring-1 ring-line ring-inset">
+      {text} <Copy size={11} className="text-ink-faint" />
+      {done && <span className="text-[12px] text-ink-faint">copié</span>}
+    </button>
   );
 }
 

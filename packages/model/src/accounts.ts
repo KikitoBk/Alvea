@@ -169,6 +169,25 @@ export function parseSteamProfile(input: string): { id: string } | { vanity: str
   return vanity ? { vanity: vanity[1]! } : null;
 }
 
+/**
+ * Steam's own sign-in page (OpenID 2.0, decision 0043): the person says yes
+ * there, and comes back to `back` with their id. `state` proves that the
+ * answer is to this very request.
+ */
+export function steamSignIn(back: string, state: string): string {
+  const any = 'http://specs.openid.net/auth/2.0/identifier_select';
+  const to = new URL(back);
+  to.searchParams.set('state', state);
+  const ask = { ns: 'http://specs.openid.net/auth/2.0', mode: 'checkid_setup', return_to: to.href, realm: to.origin, identity: any, claimed_id: any };
+  return `https://steamcommunity.com/openid/login?${new URLSearchParams(Object.entries(ask).map(([k, v]) => [`openid.${k}`, v]))}`;
+}
+
+/** The account that came back from there; null when the person said no, or for an answer to something else. */
+export function steamSignedIn(answer: URLSearchParams, state: string): string | null {
+  if (answer.get('openid.mode') !== 'id_res' || answer.get('state') !== state) return null;
+  return answer.get('openid.claimed_id')?.match(/^https?:\/\/steamcommunity\.com\/openid\/id\/(7656\d{13})$/)?.[1] ?? null;
+}
+
 export interface SteamGame {
   appid: number;
   name: string;

@@ -129,14 +129,17 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   await fakeBackend(page);
   const asked: Array<Record<string, unknown>> = [];
   let watched = 3;
+  let key = false;
+  let open = false;
   await page.route('https://supabase.test/functions/v1/alvea', (route) => {
     const ask = route.request().postDataJSON() as { service: string; path?: string; method?: string; body?: Record<string, string> };
     asked.push(ask);
     const reply = (json: unknown) => route.fulfill({ json });
-    if (ask.service === 'status') return reply({ tmdb: false, steam: true, steam_search: true, igdb: false, mal: 'client-public' });
+    if (ask.service === 'status') return reply({ tmdb: false, steam: key, steam_search: true, igdb: false, mal: 'client-public' });
     if (ask.service === 'steam') {
       if (ask.path === 'resolve') return reply({ response: { steamid: '76561197960435530', success: 1 } });
       if (ask.path === 'player') return reply({ response: { players: [{ personaname: 'Kikito' }] } });
+      if (ask.path === 'games' && !open) return reply({ response: {} });
       if (ask.path === 'games') return reply({ response: { games: [{ appid: 1145360, name: 'Hades', playtime_forever: 2910, playtime_2weeks: 60 }, { appid: 504230, name: 'Celeste', playtime_forever: 0 }] } });
       return reply({ achievements: [{ appid: 1145360, done: 31, total: 49 }] });
     }
@@ -148,6 +151,14 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
       return reply({});
     }
     return reply({ data: [], paging: {} });
+  });
+  // Steam's own page: refused once, then accepted.
+  let accepts = false;
+  await page.route('https://steamcommunity.com/openid/login**', (route) => {
+    const back = new URL(new URL(route.request().url()).searchParams.get('openid.return_to')!);
+    back.searchParams.set('openid.mode', accepts ? 'id_res' : 'cancel');
+    if (accepts) back.searchParams.set('openid.claimed_id', 'https://steamcommunity.com/openid/id/76561197960435530');
+    return route.fulfill({ status: 302, headers: { location: back.href } });
   });
   await page.route('https://myanimelist.net/v1/oauth2/authorize**', (route) => {
     const q = new URL(route.request().url()).searchParams;
@@ -161,11 +172,35 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   await page.getByPlaceholder(/Chercher/).fill('relier steam');
   await page.getByRole('option', { name: /Relier Steam/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Comptes de jeux, films et animes' });
+  const steam = dialog.getByTestId('account-steam');
+  // Without its key, the app says how to give it one.
+  await expect(steam.getByRole('link', { name: 'ajoute un secret' })).toHaveAttribute('href', /supabase\.com\/dashboard\/project\/_\/functions\/secrets/);
+  await steam.getByRole('button', { name: 'C’est fait' }).click();
+  await expect(steam.getByRole('status')).toContainText('Pas encore de clé');
+  key = true;
+  await steam.getByRole('button', { name: 'C’est fait' }).click();
+
   await dialog.getByLabel('Alvéole des comptes').selectOption({ label: 'Personnel' });
-  await dialog.getByLabel('Profil Steam').fill('https://steamcommunity.com/id/kikito');
-  await dialog.getByRole('button', { name: 'Relier' }).click();
-  await expect(dialog.getByTestId('account-steam')).toContainText('Kikito');
-  await expect(dialog.getByTestId('account-steam')).toContainText('à jour');
+  await steam.getByRole('button', { name: 'Se connecter avec Steam' }).click();
+  await expect(steam.getByRole('alert')).toContainText('n’a pas confirmé');
+  accepts = true;
+  await steam.getByRole('button', { name: 'Se connecter avec Steam' }).click();
+  await expect(steam).toContainText('Kikito dans Personnel');
+  expect(new URL(page.url()).search).toBe('');
+  // One came back where one was.
+  await expect(page.getByRole('button', { name: 'Alvéoles', exact: true })).toBeVisible();
+  // A profile that keeps its games to itself: where to change that, then again.
+  await expect(steam.getByRole('link', { name: /Confidentialité/ })).toHaveAttribute('href', 'https://steamcommunity.com/my/edit/settings');
+  open = true;
+  await steam.getByRole('button', { name: 'Mettre à jour' }).click();
+  await expect(steam).toContainText('à jour');
+  await expect(steam.getByRole('alert')).toHaveCount(0);
+  // The address of a profile does as well.
+  await steam.getByRole('button', { name: 'Déconnecter' }).click();
+  await steam.getByRole('button', { name: 'ou avec l’adresse de ton profil' }).click();
+  await steam.getByLabel('Profil Steam').fill('https://steamcommunity.com/id/kikito');
+  await steam.getByRole('button', { name: 'Relier' }).click();
+  await expect(steam).toContainText('à jour');
   await expect(dialog.getByTestId('account-tmdb')).toContainText('Pas encore activé');
 
   await dialog.getByRole('button', { name: 'Se connecter avec MyAnimeList' }).click();

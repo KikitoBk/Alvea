@@ -60,10 +60,17 @@ export async function relay<T>(call: RelayCall): Promise<T> {
   return body;
 }
 
+/** Where whoever installed the relay gives it a key: Supabase's own page. */
+export function secretsPage(): string {
+  const project = caller && new URL(caller.url).hostname.match(/^([a-z0-9]+)\.supabase\.co$/)?.[1];
+  return `https://supabase.com/dashboard/project/${project ?? '_'}/functions/secrets`;
+}
+
 let asking: Promise<Services> | null = null;
-/** Which services the relay offers. Asked once; again after a failure of the network. */
-export function services(): Promise<Services> {
+/** Which services the relay offers. Asked once; again after a failure of the network, or for a key just given. */
+export function services(again = false): Promise<Services> {
   if (!caller?.signedIn()) return Promise.resolve(NONE);
+  if (again) asking = null;
   asking ??= relay<Services>({ service: 'status' }).then(
     (s) => {
       const known = { ...NONE, ...s };

@@ -225,7 +225,7 @@ try {
   const kept = sessionStorage.getItem(AWAY_KEY);
   sessionStorage.removeItem(AWAY_KEY);
   // The answer is still in the address: left there for who asked.
-  if (kept && !window.history.state && /access_token=|error=|error_description=/.test(window.location.hash + window.location.search)) {
+  if (kept && !window.history.state && /[?#&](access_token|error|error_description|code|request_token|denied|openid\.mode)=/.test(window.location.hash + window.location.search)) {
     Object.assign(start, navOf({ alvea: JSON.parse(kept) as Partial<Nav> }));
     window.history.replaceState({ alvea: start }, '');
   }

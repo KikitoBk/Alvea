@@ -6,6 +6,8 @@ import {
   parseSteamProfile,
   planAccountSync,
   planSteam,
+  steamSignedIn,
+  steamSignIn,
   TMDB_WORDS,
   type AccountEntry,
   type AccountPush,
@@ -15,6 +17,7 @@ import {
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { keepPlace } from '../state/ui';
 import { useAccount } from './account';
 import { useDb, useObjects } from './hooks';
 import { relay, RelayError } from './relay';
@@ -46,6 +49,8 @@ interface State extends Saved {
   error: Partial<Record<AccountName, string>>;
   /** Back from a consent page: the dialog opens on it. */
   returned: boolean;
+  /** The alvéole chosen before leaving. */
+  chosen: Id | null;
 }
 
 const KEY = 'alvea.accounts';
@@ -59,7 +64,7 @@ function load(): Saved {
   }
 }
 
-export const useMediaAccounts = create<State>(() => ({ ...load(), busy: {}, error: {}, returned: false }));
+export const useMediaAccounts = create<State>(() => ({ ...load(), busy: {}, error: {}, returned: false, chosen: null }));
 
 function save(patch: Partial<Saved>) {
   useMediaAccounts.setState(patch);
@@ -91,7 +96,14 @@ export async function connectSteam(db: PowerSyncDatabase, input: string, spaceId
     if (!response?.steamid) throw new Error(`Steam ne connaît pas « ${profile.vanity} ». Colle plutôt l’adresse complète de ton profil.`);
     steamid = response.steamid;
   }
-  const { response } = await relay<{ response?: { players?: Array<{ personaname?: string }> } }>({ service: 'steam', path: 'player', query: { steamid } });
+  await linkSteam(db, steamid, spaceId, withUnplayed);
+}
+
+async function linkSteam(db: PowerSyncDatabase, steamid: string, spaceId: Id, withUnplayed: boolean): Promise<void> {
+  const { response } = await relay<{ response?: { players?: Array<{ personaname?: string }> } }>({ service: 'steam', path: 'player', query: { steamid } }).catch((e: unknown) => {
+    // A key Steam does not know is answered with a page, not with data.
+    throw e instanceof RelayError && e.status === 502 ? new Error('Steam n’a pas répondu comme prévu. Si ça dure, il refuse sans doute la clé STEAM_KEY.') : e;
+  });
   const player = response?.players?.[0];
   if (!player) throw new Error('Steam ne trouve pas ce profil.');
   save({ steam: { steamid, spaceId, withUnplayed, name: player.personaname ?? steamid } });
@@ -101,25 +113,35 @@ export async function connectSteam(db: PowerSyncDatabase, input: string, spaceId
 const LEAVING = 'alvea.accounts.leaving';
 const here = () => new URL(import.meta.env.BASE_URL, window.location.origin).href;
 interface Leaving {
-  account: 'mal' | 'tmdb';
+  account: AccountName;
   spaceId: Id;
   state: string;
   verifier?: string;
+  withUnplayed?: boolean;
+}
+/** Goes to the service's own page, in this tab. One comes back where one was. */
+function leave(leaving: Leaving, page: string) {
+  sessionStorage.setItem(LEAVING, JSON.stringify(leaving));
+  keepPlace();
+  window.location.assign(page);
 }
 const secret = () => [...crypto.getRandomValues(new Uint8Array(48))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
+export function signInSteam(spaceId: Id, withUnplayed: boolean) {
+  const leaving: Leaving = { account: 'steam', spaceId, state: secret(), withUnplayed };
+  leave(leaving, steamSignIn(here(), leaving.state));
+}
+
 export function connectMal(clientId: string, spaceId: Id) {
   const leaving: Leaving = { account: 'mal', spaceId, state: secret(), verifier: secret() };
-  sessionStorage.setItem(LEAVING, JSON.stringify(leaving));
   // MyAnimeList only knows the "plain" challenge: the verifier itself.
-  window.location.assign(`https://myanimelist.net/v1/oauth2/authorize?${new URLSearchParams({ response_type: 'code', client_id: clientId, state: leaving.state, code_challenge: leaving.verifier!, redirect_uri: here() })}`);
+  leave(leaving, `https://myanimelist.net/v1/oauth2/authorize?${new URLSearchParams({ response_type: 'code', client_id: clientId, state: leaving.state, code_challenge: leaving.verifier!, redirect_uri: here() })}`);
 }
 
 export async function connectTmdb(spaceId: Id): Promise<void> {
   const { request_token: token } = await relay<{ request_token?: string }>({ service: 'tmdb', path: 'authentication/token/new' });
   if (!token) throw new Error('TMDB n’a pas répondu.');
-  sessionStorage.setItem(LEAVING, JSON.stringify({ account: 'tmdb', spaceId, state: token } satisfies Leaving));
-  window.location.assign(`https://www.themoviedb.org/authenticate/${encodeURIComponent(token)}?redirect_to=${encodeURIComponent(here())}`);
+  leave({ account: 'tmdb', spaceId, state: token }, `https://www.themoviedb.org/authenticate/${encodeURIComponent(token)}?redirect_to=${encodeURIComponent(here())}`);
 }
 
 /** Read before anything else can: the answer in the address bar is used once. */
@@ -127,7 +149,7 @@ const answer = (() => {
   try {
     const raw = sessionStorage.getItem(LEAVING);
     const q = new URLSearchParams(window.location.search);
-    if (!raw || !(q.has('code') || q.has('error') || q.has('request_token') || q.has('denied'))) return null;
+    if (!raw || !(q.has('code') || q.has('error') || q.has('request_token') || q.has('denied') || q.has('openid.mode'))) return null;
     sessionStorage.removeItem(LEAVING);
     window.history.replaceState(window.history.state, '', window.location.pathname);
     return { leaving: JSON.parse(raw) as Leaving, q };
@@ -142,9 +164,15 @@ async function arrive(db: PowerSyncDatabase): Promise<void> {
   arrived = true;
   const { leaving, q } = answer;
   const name = leaving.account;
-  useMediaAccounts.setState((s) => ({ returned: true, busy: { ...s.busy, [name]: true } }));
+  useMediaAccounts.setState((s) => ({ returned: true, chosen: leaving.spaceId, busy: { ...s.busy, [name]: true } }));
   try {
     if (q.has('error') || q.get('denied') === 'true') throw new Error('La connexion a été refusée ou annulée.');
+    if (name === 'steam') {
+      // Not checked with Steam a second time: it opens nothing here, it only says whose public profile to read.
+      const steamid = steamSignedIn(q, leaving.state);
+      if (!steamid) throw new Error('Steam n’a pas confirmé la connexion : recommence.');
+      return await linkSteam(db, steamid, leaving.spaceId, leaving.withUnplayed ?? false);
+    }
     if (name === 'mal') {
       if (q.get('state') !== leaving.state) throw new Error('Cette réponse ne correspond pas à ta demande : recommence.');
       const t = await relay<MalToken>({ service: 'mal', path: 'token', body: { code: q.get('code'), code_verifier: leaving.verifier, redirect_uri: here() } });
@@ -192,11 +220,14 @@ export function syncAccount(db: PowerSyncDatabase, name: AccountName): Promise<v
 const read = async (db: PowerSyncDatabase, spaceId: Id) =>
   (await db.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND type_id = 'type.media_item' AND deleted_at IS NULL", [spaceId])).map(toObject);
 
+/** The one thing Steam's sign-in does not give: what the profile keeps to itself. */
+export const STEAM_HIDDEN = 'Steam garde tes jeux pour toi. Dans « Confidentialité », mets « Détails des jeux » sur Public, puis reviens mettre à jour.';
+
 async function syncSteam(db: PowerSyncDatabase): Promise<void> {
   const { steam } = useMediaAccounts.getState();
   if (!steam) return;
   const { response } = await relay<{ response?: { games?: SteamGame[] } }>({ service: 'steam', path: 'games', query: { steamid: steam.steamid } });
-  if (!response?.games) throw new Error('Steam ne montre pas tes jeux. Dans ton profil Steam : Modifier le profil, Confidentialité, puis « Détails des jeux » sur Public.');
+  if (!response?.games) throw new Error(STEAM_HIDDEN);
   const found = new Map<number, { done: number; total: number }>();
   const ask = achievementsToRead(response.games, await read(db, steam.spaceId), steam.spaceId);
   // The games first: achievements take a moment on a large library.
