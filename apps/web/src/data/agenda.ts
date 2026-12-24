@@ -332,7 +332,11 @@ export async function syncAgendas(db: PowerSyncDatabase, asked = false): Promise
   try {
     // New ones are made at Google: the list is read again when one asks.
     await inTurn(() => (asked ? readAgendas(db) : settle(db)));
-    for (const { key } of useAgenda.getState().linked?.followed ?? []) await inTurn(() => readOne(db, key)).catch((e: unknown) => (failed ??= e));
+    for (const { key } of useAgenda.getState().linked?.followed ?? []) {
+      // Just ticked or moved: it is being read already.
+      if (useAgenda.getState().working[key]) continue;
+      await inTurn(() => readOne(db, key)).catch((e: unknown) => (failed ??= e));
+    }
   } catch (e) {
     failed = e;
   }
