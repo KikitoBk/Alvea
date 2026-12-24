@@ -204,7 +204,16 @@ test('a board in a page: cards drag from one column to the other', async ({ page
     await db.execute("INSERT INTO views (id, space_id, name, renderer, query, config, position) SELECT 'a-moi', space_id, 'Mes tâches', 'table', ?, '{}', 50 FROM objects WHERE title = 'Suivi'", [JSON.stringify({ typeKeys: ['task'] })]);
   });
   await page.locator('.alv-editor .bn-block-content').last().click();
-  await slash(page, 'vue', /^Vue : Mes tâches/);
+  // Written straight in the base: the page hears of it a moment later, and an open menu keeps what it had.
+  await expect(async () => {
+    await page.keyboard.type('/vue');
+    try {
+      await page.getByRole('option', { name: /^Vue : Mes tâches/ }).first().click({ timeout: 2000 });
+    } catch (e) {
+      for (let i = 0; i < '/vue'.length; i++) await page.keyboard.press('Backspace');
+      throw e;
+    }
+  }).toPass({ timeout: 20_000 });
   const linked = page.getByTestId('embedded-view').nth(1);
   await expect(linked.getByTestId('table-row').filter({ has: page.locator('input[value="Carte"]') })).toHaveCount(1);
   await linked.getByRole('button', { name: 'Mes tâches' }).click();
