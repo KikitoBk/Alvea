@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_OBJECT_TYPES, achievementsToRead, malEntry, malUpdate, parseSteamProfile, planAccountSync, planSteam, runQuery, steamSignedIn, steamSignIn, TMDB_WORDS, writeAgreed, type AccountEntry, type AlvObject, type PropertyValues, type TrackState } from './index';
+import { BASE_OBJECT_TYPES, BROUGHT, achievementsToRead, isBrought, malEntry, malUpdate, parseSteamProfile, planAccountSync, planSteam, runQuery, steamSignedIn, steamSignIn, takesKind, TMDB_WORDS, writeAgreed, type AccountEntry, type AlvObject, type PropertyValues, type TrackState } from './index';
 
 const object = (id: string, properties: PropertyValues): AlvObject => ({ id, spaceId: 's', typeId: 'type.media_item', title: id, properties, content: null, createdAt: '2026-01-01', updatedAt: '2026-01-01', deletedAt: null });
 const state = (status: string | null, progress: number | null = null, rating: number | null = null): TrackState => ({ status, progress, rating });
@@ -75,6 +75,20 @@ describe('steam', () => {
     expect(create.map((c) => [c.title, c.properties.status])).toEqual([['Celeste', 'in_progress']]);
     expect(planSteam(games, new Map(), [hades], 's', true).create).toHaveLength(2);
   });
+});
+
+it('a list takes what the accounts brought, not what was only added by hand', () => {
+  const [game] = planSteam([{ appid: 1, name: 'Hades', playtime_forever: 0 }], new Map(), [], 's', true).create;
+  const [anime] = plan(state('in_progress', 4)).create;
+  expect([game, anime].map((c) => isBrought(c!.properties))).toEqual([true, true]);
+  const byHand: PropertyValues[] = [{ media_kind: 'game', steam_id: 1 }, { media_kind: 'game', playtime: 5 }, { media_kind: 'anime', mal_id: 1 }, {}];
+  expect(byHand.some(isBrought)).toBe(false);
+  expect(takesKind({ takes: ['game'] }, 'game')).toBe(true);
+  const others: PropertyValues[] = [{ takes: ['anime'] }, {}, { takes: 'game' }];
+  expect(others.some((p) => takesKind(p, 'game'))).toBe(false);
+  // Every kind an account brings can be written on a list.
+  const takes = BASE_OBJECT_TYPES.find((t) => t.key === 'collection')!.properties.find((d) => d.key === 'takes')!;
+  for (const kind of Object.values(BROUGHT).flat()) expect(takes.options!.map((o) => o.value)).toContain(kind);
 });
 
 it('a view can show only what belongs to a list', () => {

@@ -36,6 +36,15 @@ export interface AccountPlan {
 
 const FIELDS = ['status', 'progress', 'rating'] as const;
 
+/** The kinds each account brings. */
+export const BROUGHT: Record<keyof typeof ACCOUNT_KEYS, readonly MediaKind[]> = { steam: ['game'], mal: ['anime', 'manga'], tmdb: ['movie', 'series'] };
+
+/** Whether an account brought this, or has it too: Steam said its hours, the others agreed on where one is. */
+export const isBrought = (p: PropertyValues): boolean => (p.media_kind === 'game' ? p.steam_id != null && p.playtime != null : p.agreed != null);
+
+/** A list says itself which kinds it takes from the accounts (decision 0044): the same on every device, whoever connected them. */
+export const takesKind = (list: PropertyValues, kind: unknown): boolean => Array.isArray(list.takes) && (list.takes as unknown[]).includes(kind);
+
 /** What an account can say: which fields it keeps, and when two statuses are the same to it. */
 export interface AccountWords {
   fields: ReadonlyArray<keyof TrackState>;
@@ -73,7 +82,7 @@ export function planAccountSync(
 ): AccountPlan {
   const plan: AccountPlan = { create: [], update: [], push: [] };
   const same = (f: keyof TrackState, a: TrackState, b: TrackState) => (f === 'status' ? sameStatus(a.status, b.status) : a[f] === b[f]);
-  const kinds: readonly MediaKind[] = account === 'mal' ? ['anime', 'manga'] : ['movie', 'series'];
+  const kinds = BROUGHT[account];
   const key = (kind: unknown, id: unknown) => `${String(kind)}:${String(id)}`;
   const here = new Map<string, AlvObject>();
   for (const o of objects)

@@ -29,6 +29,16 @@ const priority: PropertyDef = {
   ],
 };
 
+const mediaKinds: SelectOption[] = [
+  { value: 'game', label: 'Jeu vidéo' },
+  { value: 'movie', label: 'Film' },
+  { value: 'series', label: 'Série' },
+  { value: 'anime', label: 'Anime' },
+  { value: 'manga', label: 'Manga' },
+  { value: 'book', label: 'Livre' },
+  { value: 'music', label: 'Musique' },
+];
+
 const status = (options: SelectOption[] = workStatus): PropertyDef => ({
   key: 'status',
   label: 'Statut',
@@ -315,7 +325,18 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
   define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [...fileProperties, { key: 'anchor', label: 'Exporté de', kind: 'text', source: 'file', hidden: true }, tags] }),
   define({ key: 'asset', name: 'Asset', pluralName: 'Assets', icon: 'image', properties: [tags] }),
   // A list one makes: things belong to as many lists as wanted (decision 0018).
-  define({ key: 'collection', name: 'Liste', pluralName: 'Listes', icon: 'library', properties: [{ key: 'description', label: 'Description', kind: 'text', multiline: true }, tags] }),
+  define({
+    key: 'collection',
+    name: 'Liste',
+    pluralName: 'Listes',
+    icon: 'library',
+    properties: [
+      { key: 'description', label: 'Description', kind: 'text', multiline: true },
+      tags,
+      // What it takes of what outside accounts bring (decision 0044).
+      { key: 'takes', label: 'Reçoit des comptes reliés', kind: 'multiSelect', options: mediaKinds, hidden: true },
+    ],
+  }),
   define({
     key: 'media_item',
     name: 'Média',
@@ -326,15 +347,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
         key: 'media_kind',
         label: 'Catégorie',
         kind: 'select',
-        options: [
-          { value: 'game', label: 'Jeu vidéo' },
-          { value: 'movie', label: 'Film' },
-          { value: 'series', label: 'Série' },
-          { value: 'anime', label: 'Anime' },
-          { value: 'manga', label: 'Manga' },
-          { value: 'book', label: 'Livre' },
-          { value: 'music', label: 'Musique' },
-        ],
+        options: mediaKinds,
       },
       status([
         { value: 'wishlist', label: 'À découvrir', tone: 'neutral' },

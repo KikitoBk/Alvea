@@ -1,12 +1,17 @@
-import type { Id } from '@alvea/model';
+import { BROUGHT, MEDIA_KINDS, takesKind, type Id, type MediaKind } from '@alvea/model';
 import { ArrowUpRight, Copy, LoaderCircle, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAccount } from '../data/account';
-import { useDb, useSpaces } from '../data/hooks';
+import { say } from '../data/acts';
+import { useDb, useObjects, useSpaces } from '../data/hooks';
 import { connectMal, connectSteam, connectTmdb, disconnect, signInSteam, STEAM_HIDDEN, syncAccount, useMediaAccounts, type AccountName } from '../data/mediaAccounts';
 import { secretsPage, services, useServices } from '../data/relay';
+import { setListTakes } from '../data/repo';
 import { useUi } from '../state/ui';
 import { ago, CHIP, FIELD } from './githubShared';
+import { ListChips } from './Lists';
+
+const ROW = 'flex flex-wrap items-center gap-x-2.5 gap-y-1.5';
 
 /** Steam, MyAnimeList and TMDB: each optional, each in one step. */
 export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id | null }) {
@@ -21,7 +26,8 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
   // The one chosen before leaving for a service, or where another account already goes.
   const before = useMediaAccounts((s) => s.chosen ?? s.steam?.spaceId ?? s.mal?.spaceId ?? s.tmdb?.spaceId ?? null);
   const [picked, setSpaceId] = useState<Id | null>(null);
-  const spaceId = picked ?? spaces.find((s) => s.id === before)?.id ?? defaultSpaceId;
+  // Nothing to press before they are read: it would go to the default one.
+  const spaceId = spaces.length === 0 ? null : (picked ?? spaces.find((s) => s.id === before)?.id ?? defaultSpaceId);
   useEffect(() => {
     if (signedIn) void services();
   }, [signedIn]);
@@ -30,6 +36,20 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Asked where it counts: beside each button, and no more once connected.
+  const where = spaces.length > 1 && (
+    <label className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-muted">
+      dans
+      <select aria-label="Alvéole" value={spaceId ?? ''} onChange={(e) => setSpaceId(e.target.value)} className="h-8 max-w-[180px] min-w-0 rounded-xl bg-field px-2 text-ink ring-1 ring-line ring-inset">
+        {spaces.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   return (
     <div className="scrim fixed inset-0 z-50 grid grid-cols-[minmax(0,500px)] place-items-start justify-center overflow-y-auto px-3 py-[8vh]" onMouseDown={close}>
@@ -69,30 +89,21 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
           </p>
         ) : (
           <>
-            {spaces.length > 1 && (
-              <label className="mb-3 flex items-center gap-2 text-[13.5px] text-ink-muted">
-                Ranger dans
-                <select aria-label="Alvéole des comptes" value={spaceId ?? ''} onChange={(e) => setSpaceId(e.target.value)} className="h-9 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-line ring-inset">
-                  {spaces.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
             <Service name="steam" title="Steam" on={on.steam} gives="Tes jeux, heures jouées et succès." missing={<SteamKey />}>
-              {spaceId && <SteamSignIn spaceId={spaceId} />}
+              {spaceId && <SteamSignIn spaceId={spaceId} where={where} />}
             </Service>
             <Service name="mal" title="MyAnimeList" on={on.mal !== null} gives="Tes animes et mangas, dans les deux sens : statut, avancement et note.">
               {spaceId && (
-                <button type="button" onClick={() => connectMal(on.mal!, spaceId)} className={CHIP}>
-                  Se connecter avec MyAnimeList
-                </button>
+                <div className={ROW}>
+                  <button type="button" onClick={() => connectMal(on.mal!, spaceId)} className={CHIP}>
+                    Se connecter avec MyAnimeList
+                  </button>
+                  {where}
+                </div>
               )}
             </Service>
             <Service name="tmdb" title="TMDB" on={on.tmdb} gives="Ta liste de films et séries à voir et tes notes, dans les deux sens.">
-              {spaceId && <TmdbButton spaceId={spaceId} />}
+              {spaceId && <TmdbButton spaceId={spaceId} where={where} />}
             </Service>
             {on.tmdb && <p className="mt-4 text-[12px] text-ink-faint">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>}
           </>
@@ -113,19 +124,22 @@ function Service({ name, title, gives, on, missing, children }: { name: AccountN
       <h3 className="font-display text-[18px] font-bold">{title}</h3>
       <p className="text-[13.5px] text-ink-muted">{gives}</p>
       {linked ? (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          <span className="mr-auto min-w-0 text-[13.5px]">
-            <strong>{linked.name}</strong>
-            {space && ` dans ${space.name}`}
-            {linked.at && !busy && <span className="text-ink-faint">, à jour {ago(linked.at)}</span>}
-          </span>
-          <button type="button" disabled={busy} onClick={() => void syncAccount(db, name)} className={CHIP}>
-            <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> {busy ? 'Mise à jour…' : 'Mettre à jour'}
-          </button>
-          <button type="button" onClick={() => disconnect(name)} className={CHIP}>
-            Déconnecter
-          </button>
-        </div>
+        <>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span className="min-w-0 basis-full text-[13.5px]">
+              <strong>{linked.name}</strong>
+              {space && ` dans ${space.name}`}
+              {linked.at && !busy && <span className="text-ink-faint">, à jour {ago(linked.at)}</span>}
+            </span>
+            <button type="button" disabled={busy} onClick={() => void syncAccount(db, name)} className={CHIP}>
+              <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> {busy ? 'Mise à jour…' : 'Mettre à jour'}
+            </button>
+            <button type="button" onClick={() => disconnect(name)} className={CHIP}>
+              Déconnecter
+            </button>
+          </div>
+          {space && <InWhichLists spaceId={space.id} kinds={BROUGHT[name]} />}
+        </>
       ) : busy ? (
         <p className="mt-2.5 flex items-center gap-2 text-[13.5px] text-ink-muted">
           <LoaderCircle size={14} className="animate-spin" /> Connexion…
@@ -149,8 +163,33 @@ function Service({ name, title, gives, on, missing, children }: { name: AccountN
   );
 }
 
+/** The lists each kind goes in (decision 0044): what is here already, and what comes next. */
+function InWhichLists({ spaceId, kinds }: { spaceId: Id; kinds: readonly MediaKind[] }) {
+  const db = useDb();
+  const lists = useObjects(spaceId).filter((o) => o.typeId === 'type.collection');
+  return (
+    <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-well p-3.5">
+      {kinds.map((kind) => {
+        const { label, plural } = MEDIA_KINDS.find((k) => k.kind === kind)!;
+        const words = plural.toLocaleLowerCase('fr');
+        return (
+          <div key={kind} role="group" aria-label={`Listes des ${words}`}>
+            <p className="mb-2 text-[13.5px] font-medium">Dans quelle liste ranger tes {words} ?</p>
+            <ListChips
+              spaceId={spaceId}
+              chosen={new Set(lists.filter((l) => takesKind(l.properties, kind)).map((l) => l.id))}
+              onToggle={(id, on) => void setListTakes(db, id, kind, on).then((n) => n > 0 && say(`${n} ${n > 1 ? words : label.toLocaleLowerCase('fr')} de ${on ? 'plus' : 'moins'} dans cette liste.`, 'undo'))}
+            />
+          </div>
+        );
+      })}
+      <p className="text-[12.5px] text-ink-faint">Un clic y range ceux déjà arrivés, et les prochains suivront. Un autre clic les en retire.</p>
+    </div>
+  );
+}
+
 /** On Steam's own page, as with GitHub. The address of a profile still works, for who would rather not sign in. */
-function SteamSignIn({ spaceId }: { spaceId: Id }) {
+function SteamSignIn({ spaceId, where }: { spaceId: Id; where: ReactNode }) {
   const db = useDb();
   const [byHand, setByHand] = useState(false);
   const [value, setValue] = useState('');
@@ -162,10 +201,11 @@ function SteamSignIn({ spaceId }: { spaceId: Id }) {
       <label className="flex items-center gap-2 text-[13.5px] text-ink-muted">
         <input type="checkbox" className="size-4 accent-amber" checked={unplayed} onChange={(e) => setUnplayed(e.target.checked)} /> Aussi les jeux jamais lancés
       </label>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className={ROW}>
         <button type="button" onClick={() => signInSteam(spaceId, unplayed)} className={CHIP}>
           Se connecter avec Steam
         </button>
+        {where}
         {!byHand && (
           <button type="button" onClick={() => setByHand(true)} className="px-1 py-1 text-[13px] text-ink-muted hover:text-ink hover:underline">
             ou avec l’adresse de ton profil
@@ -252,13 +292,16 @@ function Copied({ text }: { text: string }) {
   );
 }
 
-function TmdbButton({ spaceId }: { spaceId: Id }) {
+function TmdbButton({ spaceId, where }: { spaceId: Id; where: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <>
-      <button type="button" onClick={() => void connectTmdb(spaceId).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))} className={CHIP}>
-        Se connecter avec TMDB
-      </button>
+      <div className={ROW}>
+        <button type="button" onClick={() => void connectTmdb(spaceId).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))} className={CHIP}>
+          Se connecter avec TMDB
+        </button>
+        {where}
+      </div>
       {error && (
         <p className="mt-2 text-[13px] text-danger" role="alert">
           {error}

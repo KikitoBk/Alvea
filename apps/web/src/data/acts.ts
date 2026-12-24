@@ -53,18 +53,25 @@ export const noteFinal = (label: string, why: string) => keep({ label, why, chan
 /** Tables an action is made of. History has its own lines; the rest never leaves this device, or is not a person's doing. */
 const TABLES = new Set(['objects', 'relations', 'views', 'view_items', 'object_types', 'spaces']);
 
+/** Some rows of a table, read at once. */
+export async function rowsOf(tx: Transaction, table: string, ids: readonly Id[]): Promise<Map<Id, StoredRow>> {
+  if (ids.length === 0) return new Map();
+  return new Map((await tx.getAll<StoredRow>(`SELECT * FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`, [JSON.stringify(ids)])).map((r) => [String(r.id), r]));
+}
+
 /** The same transaction, noticing which rows it changes. */
 function watched(tx: Transaction, seen: Map<string, { table: string; id: Id; before: StoredRow | null }>): Transaction {
-  const note = async (table: string, id: Id) => {
-    const key = `${table} ${id}`;
-    if (!seen.has(key)) seen.set(key, { table, id, before: await tx.getOptional<StoredRow>(`SELECT * FROM ${table} WHERE id = ?`, [id]) });
+  const note = async (table: string, ids: readonly Id[]) => {
+    const fresh = ids.filter((id) => !seen.has(`${table} ${id}`));
+    const rows = await rowsOf(tx, table, fresh);
+    for (const id of fresh) seen.set(`${table} ${id}`, { table, id, before: rows.get(id) ?? null });
   };
   const execute: Transaction['execute'] = async (sql, params = []) => {
     const [, verb, table = ''] = sql.match(/^\s*(INSERT INTO|UPDATE|DELETE FROM)\s+(\w+)/i) ?? [];
     if (verb && TABLES.has(table)) {
-      if (/^insert/i.test(verb) && /\(\s*id\b/.test(sql)) await note(table, String(params[0]));
-      else if (/^delete/i.test(verb)) for (const { id } of await tx.getAll<{ id: Id }>(sql.replace(/^\s*DELETE/i, 'SELECT id'), params as never[])) await note(table, id);
-      else if (/^update/i.test(verb) && /WHERE id = \?[^?]*$/.test(sql)) await note(table, String(params.at(-1)));
+      if (/^insert/i.test(verb) && /\(\s*id\b/.test(sql)) await note(table, /FROM json_each\(\?\)\s*$/.test(sql) ? (JSON.parse(String(params[0])) as Array<{ id: Id }>).map((r) => r.id) : [String(params[0])]);
+      else if (/^delete/i.test(verb)) await note(table, (await tx.getAll<{ id: Id }>(sql.replace(/^\s*DELETE/i, 'SELECT id'), params as never[])).map((r) => r.id));
+      else if (/^update/i.test(verb) && /WHERE id = \?[^?]*$/.test(sql)) await note(table, [String(params.at(-1))]);
       else throw new Error(`This write cannot be taken back: ${sql}`);
     }
     return tx.execute(sql, params);
@@ -89,8 +96,10 @@ export async function act<T>(db: PowerSyncDatabase, work: (tx: Transaction, name
   const changes: RowChange[] = [];
   const result = await db.writeTransaction(async (tx) => {
     const out = await work(watched(tx, seen), (l) => (label = l));
+    const now = new Map<string, Map<Id, StoredRow>>();
+    for (const table of new Set([...seen.values()].map((s) => s.table))) now.set(table, await rowsOf(tx, table, [...seen.values()].flatMap((s) => (s.table === table ? [s.id] : []))));
     for (const { table, id, before } of seen.values()) {
-      const after = await tx.getOptional<StoredRow>(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+      const after = now.get(table)!.get(id) ?? null;
       if (JSON.stringify(before) !== JSON.stringify(after)) changes.push({ table, id, before, after });
     }
     return out;

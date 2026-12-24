@@ -131,6 +131,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   let watched = 3;
   let key = false;
   let open = false;
+  let bought = false;
   await page.route('https://supabase.test/functions/v1/alvea', (route) => {
     const ask = route.request().postDataJSON() as { service: string; path?: string; method?: string; body?: Record<string, string> };
     asked.push(ask);
@@ -140,7 +141,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
       if (ask.path === 'resolve') return reply({ response: { steamid: '76561197960435530', success: 1 } });
       if (ask.path === 'player') return reply({ response: { players: [{ personaname: 'Kikito' }] } });
       if (ask.path === 'games' && !open) return reply({ response: {} });
-      if (ask.path === 'games') return reply({ response: { games: [{ appid: 1145360, name: 'Hades', playtime_forever: 2910, playtime_2weeks: 60 }, { appid: 504230, name: 'Celeste', playtime_forever: 0 }] } });
+      if (ask.path === 'games') return reply({ response: { games: [{ appid: 1145360, name: 'Hades', playtime_forever: 2910, playtime_2weeks: 60 }, { appid: 504230, name: 'Celeste', playtime_forever: 0 }, ...(bought ? [{ appid: 2379780, name: 'Balatro', playtime_forever: 600 }] : [])] } });
       return reply({ achievements: [{ appid: 1145360, done: 31, total: 49 }] });
     }
     if (ask.path === 'token') return reply({ access_token: 'a', refresh_token: 'r', expires_in: 2_678_400 });
@@ -180,7 +181,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   key = true;
   await steam.getByRole('button', { name: 'C’est fait' }).click();
 
-  await dialog.getByLabel('Alvéole des comptes').selectOption({ label: 'Personnel' });
+  await steam.getByLabel('Alvéole').selectOption({ label: 'Personnel' });
   await steam.getByRole('button', { name: 'Se connecter avec Steam' }).click();
   await expect(steam.getByRole('alert')).toContainText('n’a pas confirmé');
   accepts = true;
@@ -193,8 +194,26 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   await expect(steam.getByRole('link', { name: /Confidentialité/ })).toHaveAttribute('href', 'https://steamcommunity.com/my/edit/settings');
   open = true;
   await steam.getByRole('button', { name: 'Mettre à jour' }).click();
-  await expect(steam).toContainText('à jour');
+  await expect(steam).toContainText(', à jour'); // the games are here, and not only the button
   await expect(steam.getByRole('alert')).toHaveCount(0);
+  // Which list: what is here goes in at once, or back out, and what comes next follows.
+  await expect(steam.getByLabel('Alvéole')).toHaveCount(0);
+  const lists = steam.getByRole('group', { name: 'Listes des jeux' });
+  const readings = lists.getByRole('button', { name: 'Lectures' });
+  await readings.click();
+  await expect(page.getByTestId('act-toast')).toContainText('1 jeu de plus dans cette liste');
+  await expect(readings).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('act-toast').getByRole('button', { name: 'Annuler' }).click();
+  await expect(readings).toHaveAttribute('aria-pressed', 'false');
+  await lists.getByRole('button', { name: 'Jeux vidéo' }).click();
+  await lists.getByRole('button', { name: 'Nouvelle liste' }).click();
+  await lists.getByLabel('Nom de la nouvelle liste').fill('À trier');
+  await page.keyboard.press('Enter');
+  const sort = lists.getByRole('button', { name: 'À trier' });
+  await expect(sort).toHaveAttribute('aria-pressed', 'true');
+  await sort.click();
+  await expect(page.getByTestId('act-toast')).toContainText('1 jeu de moins dans cette liste');
+  bought = true;
   // The address of a profile does as well.
   await steam.getByRole('button', { name: 'Déconnecter' }).click();
   await steam.getByRole('button', { name: 'ou avec l’adresse de ton profil' }).click();
@@ -206,6 +225,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   await dialog.getByRole('button', { name: 'Se connecter avec MyAnimeList' }).click();
   await expect(dialog.getByTestId('account-mal')).toContainText('kiki');
   await expect(dialog.getByTestId('account-mal')).toContainText('à jour');
+  await expect(dialog.getByTestId('account-mal').getByRole('group', { name: 'Listes des mangas' })).toBeVisible();
   expect(new URL(page.url()).search).toBe('');
   await page.keyboard.press('Escape');
 
@@ -213,7 +233,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('vues médiathèque');
   await page.getByRole('option', { name: /Ajouter les vues de médiathèque/ }).click();
-  await expect(page.getByTestId('poster')).toHaveCount(2); // Celeste was never played
+  await expect(page.getByTestId('poster')).toHaveCount(3); // Celeste was never played
   await expect(page.getByTestId('poster').filter({ hasText: 'Hades' })).toContainText('49 h, 31 sur 49 succès');
 
   await page.getByTestId('poster').filter({ hasText: 'Frieren' }).click();
@@ -222,4 +242,12 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   // Only what changed: the 7/10 given there is not rounded to 8.
   expect(asked.find((a) => a.method === 'PATCH')).toMatchObject({ path: 'anime/52991/my_list_status', token: 'a', body: { num_watched_episodes: '4' } });
   expect((asked.find((a) => a.method === 'PATCH')!.body as object)).not.toHaveProperty('score');
+
+  // The game bought since went in the list by itself; the anime did not.
+  await goInto(page, 'Personnel');
+  await alveole(page, 'Jeux vidéo').click();
+  await expect(page.getByRole('heading', { name: 'Jeux vidéo', level: 1 })).toBeAttached();
+  await overview(page);
+  await expect(page.getByTestId('poster')).toHaveCount(2);
+  await expect(page.getByTestId('poster').filter({ hasText: 'Balatro' })).toBeVisible();
 });

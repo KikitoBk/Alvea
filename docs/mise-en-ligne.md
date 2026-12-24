@@ -98,7 +98,7 @@ Et **la médiathèque**, qui marche sans, mais où elle ajoute la recherche dans
 
 Dans Alvéa : Ctrl+K → « Relier Steam, MyAnimeList ou TMDB ».
 
-**Steam** : une fois `STEAM_KEY` ajoutée, « Se connecter avec Steam » suffit, pour toi comme pour les autres personnes. Steam ne donne une clé qu'à un compte qui a déjà acheté quelque chose, et peut demander de confirmer sur son app mobile. Les jeux ne sont visibles que si « Détails des jeux » est sur Public dans [la confidentialité du profil](https://steamcommunity.com/my/edit/settings).
+**Steam** : une fois `STEAM_KEY` ajoutée, « Se connecter avec Steam » suffit, pour toi comme pour les autres personnes. Steam ne donne une clé qu'à un compte qui a déjà acheté quelque chose, et peut demander de confirmer sur son app mobile. Les jeux ne sont visibles que si « Détails des jeux » est sur Public dans [la confidentialité du profil](https://steamcommunity.com/my/edit/settings). Une fois relié, la même fenêtre demande dans quelle liste les ranger.
 
 ### Si la notification d'essai n'arrive pas
 

@@ -9,16 +9,20 @@ import {
   followingPage,
   followsInCircle,
   formatAnchor,
+  isBrought,
+  MEDIA_KINDS,
   mediaObjectId,
   newId,
   pageBlocks,
   pageContent,
   spaceGlyph,
   startFollowing,
+  takesKind,
   sharedState,
   templateLink,
   writeAgreed,
   type AccountPlan,
+  type MediaKind,
   type Anchor,
   type ActivityAction,
   type TrackState,
@@ -64,7 +68,7 @@ import {
   type RowChange,
   type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia } from '@alvea/model';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
-import { act, asOne, noteFinal } from './acts';
+import { act, asOne, noteFinal, rowsOf } from './acts';
 import { currentUserId } from './user';
 import { createSpace as insertSpace, insertLibraryViews } from './seed';
 import { extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation } from './rows';
@@ -321,29 +325,65 @@ export async function revertChanges(db: PowerSyncDatabase, changes: readonly Row
   let changed = false;
   let kept = false;
   await db.writeTransaction(async (tx) => {
-    for (const change of [...changes].reverse()) {
-      const { table, id } = change;
-      const now = await tx.getOptional<StoredRow>(`SELECT * FROM ${table} WHERE id = ?`, [id]);
-      const back = reversal(change, now);
-      if (back.kind === 'none' || back.kind === 'update') kept ||= back.kept;
-      if (back.kind === 'none') continue;
-      changed = true;
-      const link = table === 'relations' ? (now ?? change.before) : null;
-      if (back.kind === 'delete') {
-        await tx.execute(`DELETE FROM ${table} WHERE id = ?`, [id]);
-        if (link) await logActivity(tx, String(link.from_id), 'unrelate', { [`relation.${String(link.type_id)}`]: [link.to_id, null] }, at);
-      } else if (back.kind === 'insert') {
-        await insertRow(tx, table, back.row);
-        if (link) await logActivity(tx, String(link.from_id), 'relate', { [`relation.${String(link.type_id)}`]: [null, link.to_id] }, at);
-      } else if (table === 'objects') await revertObject(tx, now as ObjectRow & { id: string }, back.values, at);
-      else {
-        const values: Record<string, unknown> = table === 'spaces' ? { ...back.values, updated_at: at } : back.values;
-        const columns = Object.keys(values);
-        await tx.execute(`UPDATE ${table} SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...columns.map((c) => values[c]), id]);
+    for (const some of inRuns([...changes].reverse())) {
+      const rows = await rowsOf(tx, some[0]!.table, some.map((c) => c.id));
+      const cut: StoredRow[] = [];
+      const put: StoredRow[] = [];
+      for (const change of some) {
+        const { table, id } = change;
+        const now = rows.get(id) ?? null;
+        const back = reversal(change, now);
+        if (back.kind === 'none' || back.kind === 'update') kept ||= back.kept;
+        if (back.kind === 'none') continue;
+        changed = true;
+        if (back.kind === 'delete') {
+          if (table === 'relations') cut.push(now!);
+          else await tx.execute(`DELETE FROM ${table} WHERE id = ?`, [id]);
+        } else if (back.kind === 'insert') {
+          if (table === 'relations') put.push(back.row);
+          else await insertRow(tx, table, back.row);
+        } else if (table === 'objects') await revertObject(tx, now as ObjectRow & { id: string }, back.values, at);
+        else {
+          const values: Record<string, unknown> = table === 'spaces' ? { ...back.values, updated_at: at } : back.values;
+          const columns = Object.keys(values);
+          await tx.execute(`UPDATE ${table} SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...columns.map((c) => values[c]), id]);
+        }
       }
+      await linkMany(tx, put, true, at);
+      await linkMany(tx, cut, false, at);
     }
   });
   return { changed, kept };
+}
+
+/** Links that follow each other are read and written together: a large library in a list is a thousand of them. */
+function inRuns(changes: readonly RowChange[]): RowChange[][] {
+  const runs: RowChange[][] = [];
+  let ids = new Set<Id>();
+  for (const c of changes) {
+    if (c.table === 'relations' && runs.at(-1)?.[0]!.table === 'relations' && !ids.has(c.id)) runs.at(-1)!.push(c);
+    else {
+      runs.push([c]);
+      ids = new Set();
+    }
+    ids.add(c.id);
+  }
+  return runs;
+}
+
+/** Writes links, or takes them out, all at once and each with its history line. */
+async function linkMany(tx: Transaction, links: readonly StoredRow[], on: boolean, at: string): Promise<void> {
+  if (links.length === 0) return;
+  const columns = ['space_id', 'from_id', 'to_id', 'type_id', 'created_at'];
+  const each = (names: readonly string[]) => names.map((c) => `value ->> '${c}'`).join(', ');
+  if (on) await tx.execute(`INSERT INTO relations (id, ${columns.join(', ')}) SELECT value ->> 'id', ${each(columns)} FROM json_each(?)`, [JSON.stringify(links)]);
+  else await tx.execute('DELETE FROM relations WHERE id IN (SELECT value FROM json_each(?))', [JSON.stringify(links.map((l) => l.id))]);
+  const lines = links.map((l) => ({ id: newId(), object_id: l.from_id, user_id: currentUserId(), action: on ? 'relate' : 'unrelate', diff: JSON.stringify({ [`relation.${String(l.type_id)}`]: on ? [null, l.to_id] : [l.to_id, null] }), at }));
+  await tx.execute(
+    `INSERT INTO activity (id, space_id, object_id, user_id, action, diff, at)
+     SELECT value ->> 'id', (SELECT space_id FROM objects WHERE objects.id = value ->> 'object_id'), ${each(['object_id', 'user_id', 'action', 'diff', 'at'])} FROM json_each(?)`,
+    [JSON.stringify(lines)],
+  );
 }
 
 async function insertRow(tx: Transaction, table: string, row: StoredRow): Promise<void> {
@@ -1386,6 +1426,17 @@ async function relateIn(tx: Transaction, spaceId: Id, fromId: Id, toId: Id, at: 
   await logActivity(tx, fromId, 'relate', { [`relation.${typeId}`]: [null, toId] }, at);
 }
 
+/** Things put in a list, or taken out of it, all at once. Those already so are left. Returns how many moved. */
+async function listMany(tx: Transaction, spaceId: Id, ids: readonly Id[], listId: Id, on: boolean, at: string): Promise<number> {
+  const type_id = 'relation.belongs_to';
+  const held = new Map((await tx.getAll<StoredRow>('SELECT * FROM relations WHERE to_id = ? AND type_id = ?', [listId, type_id])).map((r) => [String(r.from_id), r]));
+  const moved = ids.filter((id) => held.has(id) !== on);
+  // Two devices bring the same account up to date: with this id, a thing is in the list once all the same.
+  const links = on ? moved.map((id) => ({ id: `listed:${id}:${listId}`, space_id: spaceId, from_id: id, to_id: listId, type_id, created_at: at })) : moved.map((id) => held.get(id)!);
+  await linkMany(tx, links, on, at);
+  return moved.length;
+}
+
 async function insertWithId(tx: Transaction, id: Id, spaceId: Id, typeId: Id, title: string, properties: PropertyValues, at: string): Promise<void> {
   await tx.execute(
     `INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at)
@@ -1441,18 +1492,53 @@ export async function addEntry(db: PowerSyncDatabase, { spaceId, typeId, title, 
   return { id, existed };
 }
 
-/** Writes what an outside account brought, each change with its history line. */
+/** Writes what an outside account brought, each change with its history line. What is new goes in the lists that take it (decision 0044). */
 export async function applyAccountPlan(db: PowerSyncDatabase, spaceId: Id, plan: Pick<AccountPlan, 'create' | 'update'>): Promise<void> {
   if (plan.create.length + plan.update.length === 0) return;
   const at = nowIso();
   await db.writeTransaction(async (tx) => {
     const type = await typeOf(tx, 'type.media_item');
+    const lists = (await tx.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND type_id = 'type.collection' AND deleted_at IS NULL", [spaceId])).map(toObject).filter((l) => l.properties.takes);
+    const fresh: Array<{ id: Id; kind: unknown }> = [];
     for (const c of plan.create) {
       const row = await tx.getOptional<{ deleted_at: string | null }>('SELECT deleted_at FROM objects WHERE id = ?', [c.id]);
       // In the trash: the person took it out of Alvéa, the account does not bring it back.
-      if (!row) await insertWithId(tx, c.id, spaceId, 'type.media_item', c.title, c.properties, at);
+      if (row) continue;
+      await insertWithId(tx, c.id, spaceId, 'type.media_item', c.title, c.properties, at);
+      fresh.push({ id: c.id, kind: c.properties.media_kind });
     }
-    for (const u of plan.update) await patchQuietly(tx, u.id, u.properties, type, at);
+    for (const u of plan.update) {
+      const row = lists.length > 0 ? await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [u.id]) : null;
+      const before = JSON.parse(row?.properties ?? '{}') as PropertyValues;
+      await patchQuietly(tx, u.id, u.properties, type, at);
+      // Added by hand, and now in the account too. Later on, where it is put is the person's.
+      if (row && !isBrought(before) && isBrought({ ...before, ...u.properties })) fresh.push({ id: u.id, kind: before.media_kind });
+    }
+    for (const l of lists) await listMany(tx, spaceId, fresh.flatMap((f) => (takesKind(l.properties, f.kind) ? [f.id] : [])), l.id, true, at);
+  });
+}
+
+/**
+ * A list starts or stops taking what the accounts bring of one kind. What is
+ * already here goes in, or out, at once. Returns how many did.
+ */
+export async function setListTakes(db: PowerSyncDatabase, listId: Id, kind: MediaKind, on: boolean): Promise<number> {
+  const at = nowIso();
+  return act(db, async (tx, name) => {
+    const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [listId]);
+    if (!row) return 0;
+    const list = toObject(row);
+    const words = MEDIA_KINDS.find((k) => k.kind === kind)!.plural.toLocaleLowerCase('fr');
+    name(on ? `${words} rangés dans ${quoted(list.title)}` : `${words} retirés de ${quoted(list.title)}`);
+    const kinds = (Array.isArray(list.properties.takes) ? (list.properties.takes as string[]) : []).filter((k) => k !== kind);
+    const { object, diff } = applyPatch(list, { properties: { takes: on ? [...kinds, kind] : kinds } }, await typeOf(tx, 'type.collection'), at);
+    if (Object.keys(diff).length > 0) {
+      await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(object.properties), at, listId]);
+      await logActivity(tx, listId, 'update', diff, at);
+    }
+
+    const items = (await tx.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND type_id = 'type.media_item' AND deleted_at IS NULL", [list.spaceId])).map(toObject);
+    return listMany(tx, list.spaceId, items.flatMap((o) => (o.properties.media_kind === kind && isBrought(o.properties) ? [o.id] : [])), listId, on, at);
   });
 }
 
