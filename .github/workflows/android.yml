@@ -52,11 +52,9 @@ jobs:
           echo "$KEY" | base64 -d > "$RUNNER_TEMP/alvea.jks"
           echo "ALVEA_KEYSTORE=$RUNNER_TEMP/alvea.jks" >> "$GITHUB_ENV"
           echo "ALVEA_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
-      - run: ./gradlew --console=plain :core:test :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      # Numbered above the ones built by hand: Android refuses to go back.
+      - run: ALVEA_VERSION=$((GITHUB_RUN_NUMBER + 100)) ./gradlew --console=plain :core:test :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
         working-directory: apps/android
-        env:
-          # Always above the ones built by hand: Android refuses to go back.
-          ALVEA_VERSION: ${{ github.run_number + 100 }}
       - run: mv apps/android/app/build/outputs/apk/release/app-release.apk alvea-widget.apk
       - if: env.ALVEA_KEYSTORE != ''
         uses: actions/upload-artifact@v6
