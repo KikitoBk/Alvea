@@ -16,8 +16,11 @@ Hestia (arbres généalogiques sur un tableau infini) est née dans son propre d
 - **Annuler** reste l'affaire de Hestia, comme dans Penpot : ses étapes ne sont pas des actions d'Alvéa.
 - **Reprendre un arbre de Hestia seule** : les deux sites ont la même origine, Hestia retrouve donc dans Alvéa ce que cet appareil gardait. Le lien `?arbre=<id>` fait l'arbre et le remplit ; suivi deux fois, il ouvre le même (`origin`).
 
+- **Arbres réunis** (décision 0004 de Hestia, 24/12/2026) : une réunion est un arbre comme un autre, dont les lignes disent seulement quels arbres elle montre, qui est la même personne et où sont les cartes. Le contrat passe en version 2 : `trees`, `loadTree`, `follow`, `create` et `open`. Passer d'un arbre à l'autre est ouvrir une autre page : le « Retour » ramène à la réunion. Un nouvel arbre se range à côté de celui d'où il vient.
+
 ## Limites
 
+- Une réunion partagée ne montre à chacun que les arbres auxquels il a accès, et le dit.
 - La même personne changée en même temps sur deux appareils garde les réglages du dernier.
 - Une photo retirée d'un arbre reste en ligne tant que l'arbre existe, pour que « Annuler » et les autres appareils la retrouvent.
 - Le thème « Miel brut » ne s'applique pas à Hestia.
