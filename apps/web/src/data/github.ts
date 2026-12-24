@@ -8,6 +8,9 @@ import {
   githubObjectId,
   githubRequest,
   heldFields,
+  issueOfBranch,
+  parseDraftIssueId,
+  parseGitHubObjectId,
   parseRepo,
   planCommits,
   planGitHubImport,
@@ -36,8 +39,10 @@ import {
 } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { toObject, toObjectType, toOutboxEntry, type OutboxEntry } from './rows';
-import { applyGitHubImport, completeGitHubChange, createObject, failGitHubChange, setGitHubFields } from './repo';
+import { applyGitHubImport, cancelGitHubChange, completeGitHubChange, createObject, failGitHubChange, noteSent, numberIssue, setGitHubFields } from './repo';
 import type { ObjectRow, ObjectTypeRow, OutboxRow } from './schema';
+import { say } from './acts';
+import { useUi } from '../state/ui';
 
 /**
  * GitHub adapter: reads a repository's issues and pull requests from GitHub's
@@ -118,7 +123,6 @@ async function refusal(res: Response, token: string | null, writing?: GitHubChan
       if (writing.kind === 'create_branch' && /already exists/i.test(detail ?? '')) return new GitHubRefusal(`La branche « ${writing.name} » existe déjà sur GitHub. Mets le dépôt à jour, ou choisis un autre nom.`);
       if (writing.kind === 'create_pull') {
         if (/no commits between/i.test(detail ?? '')) return new GitHubRefusal(`« ${writing.head} » n’a pas encore de commit de plus que « ${writing.base} ». Pousse ton travail, puis réessaie.`);
-        if (/already exists/i.test(detail ?? '')) return new GitHubRefusal('Cette branche a déjà une pull request. Mets le dépôt à jour pour la voir ici.');
       }
       return new GitHubRefusal(`GitHub refuse ce changement${detail ? ` : ${detail}` : '.'}`);
     }
@@ -309,7 +313,8 @@ async function importNow(db: PowerSyncDatabase, repository: AlvObject, types: Re
 
   const prefix = `github:${repository.spaceId}:${repoSlug(info.ref)}#`;
   const rows = await db.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE id >= ? AND id < ? || '~'", [prefix, prefix]);
-  const existing = new Map(rows.map((r) => [r.id, toObject(r)]));
+  // Those written here that have no number yet are not GitHub's to tell.
+  const existing = new Map(rows.filter((r) => parseGitHubObjectId(r.id)).map((r) => [r.id, toObject(r)]));
   // What we changed here and GitHub has not received yet stays as we set it.
   const held = new Map<Id, Set<string>>();
   for (const e of await waitingChanges(db)) {
@@ -374,8 +379,10 @@ async function addCode(
   for (const c of plan.create) if (c.typeKey !== 'commit') add(c.id, c.typeKey, c.properties);
 
   const issues = [...items.values()].filter((i) => i.kind === 'issue' && !held.get(i.id)?.has('branch'));
+  const found = new Set<Id>();
   for (const { id, branch } of planIssueBranches({ branches, complete, issues })) {
     items.get(id)!.branch = branch;
+    found.add(id);
     const target = plan.create.find((c) => c.id === id) ?? plan.update.find((u) => u.id === id);
     if (target) target.properties.branch = branch;
     else plan.update.push({ id, properties: { branch } });
@@ -407,6 +414,10 @@ async function addCode(
     for (const c of list.map(fromGitHubCommit)) for (const number of numbers) commits.push({ ...c, number });
   };
   const issuesOn = (branch: string | undefined) => (branch ? all.filter((i) => i.kind === 'issue' && i.branch === branch).map((i) => i.number) : []);
+  // Opened from an issue's branch, a pull request settles it, whether its text says so or not.
+  for (const pr of all)
+    if (pr.kind === 'pull_request')
+      for (const issue of all) if (issue.kind === 'issue' && issue.branch && issue.branch === headOf(pr) && (changed.has(pr.number) || found.has(issue.id))) plan.links.push({ fromId: pr.id, toId: issue.id, key: 'implements' });
   for (const pr of pulls) take(await getList(`${base}/pulls/${pr.number}/commits?per_page=100`), headOf(pr), [pr.number, ...issuesOn(headOf(pr))]);
   // Then the branches of issues that have no pull request yet.
   const work = [...new Set(all.filter((i) => i.kind === 'issue' && i.branch).map((i) => i.branch!))].filter((b) => !read.has(b) && isNew(b)).slice(0, MAX_BRANCH_READS);
@@ -466,12 +477,28 @@ async function waitingChanges(db: PowerSyncDatabase): Promise<OutboxEntry[]> {
   return rows.map(toOutboxEntry);
 }
 
-/** Thrown when the network fails: the change stays, untouched, for the next try. */
-class Offline extends Error {}
+/** Thrown when the network fails, or when GitHub asks to slow down: the change stays, untouched, for the next try. */
+class Offline extends Error {
+  readonly retryIn: number;
+  constructor(retryIn = 30_000) {
+    super();
+    this.retryIn = retryIn;
+  }
+}
+
+/** A long list goes too fast for GitHub: it says when to go on. That is no refusal. */
+async function tooFast(res: Response): Promise<number | null> {
+  if (res.status !== 403 && res.status !== 429) return null;
+  const after = Number(res.headers.get('retry-after'));
+  if (after > 0) return after * 1000;
+  const { message = '' } = (await res.clone().json().catch(() => ({}))) as { message?: string };
+  return /secondary rate limit|abuse/i.test(message) ? 60_000 : null;
+}
 
 async function send(entry: OutboxEntry, token: string): Promise<Record<string, unknown>> {
   const target = entry.number === null ? null : { kind: entry.itemKind, number: entry.number };
-  const { change } = entry;
+  let { change } = entry;
+  const repo = `/repos/${entry.repo.owner}/${entry.repo.name}`;
   const call = async (path: string, init: RequestInit) => {
     try {
       return await fetch(`${API}${path}`, init);
@@ -479,6 +506,26 @@ async function send(entry: OutboxEntry, token: string): Promise<Record<string, u
       throw new Offline();
     }
   };
+  const read = async (path: string) => {
+    const res = await call(path, { headers: headers(token), cache: 'no-cache' });
+    if (!res.ok) throw await refusal(res, token, change);
+    return (await res.json()) as unknown;
+  };
+  // Sent before, without an answer: it may well be there.
+  if (change.kind === 'create_issue' && change.sent) {
+    const { title, sent } = change;
+    const latest = (await read(`${repo}/issues?state=all&sort=created&direction=desc&per_page=50`)) as Record<string, unknown>[];
+    const mine = latest.find((i) => !i.pull_request && i.title === title && Date.parse(String(i.created_at ?? '')) >= Date.parse(sent) - 60_000);
+    if (mine) return mine;
+  }
+  // Only a branch with nothing on it goes: work is never thrown away from here.
+  if (change.kind === 'delete_branch') {
+    const there = await call(`${repo}/git/ref/heads/${inPath(change.name)}`, { headers: headers(token), cache: 'no-cache' });
+    if (there.status === 404) return {};
+    const { ahead_by: ahead } = (await read(`${repo}/compare/${inPath(change.base)}...${inPath(change.name)}`)) as { ahead_by?: number };
+    if (ahead !== 0) throw new GitHubRefusal(`La branche « ${change.name} » a déjà des commits : Alvéa ne la supprime pas.`);
+  }
+  if (change.kind === 'ready' && !change.nodeId) change = { kind: 'ready', nodeId: String(((await read(`${repo}/pulls/${entry.number}`)) as { node_id?: string }).node_id ?? '') };
   let startSha: string | undefined;
   if (change.kind === 'create_branch') {
     const from = await call(`/repos/${entry.repo.owner}/${entry.repo.name}/git/ref/heads/${inPath(change.base)}`, { headers: headers(token), cache: 'no-cache' });
@@ -490,11 +537,21 @@ async function send(entry: OutboxEntry, token: string): Promise<Record<string, u
   const res = await call(req.path, {
     method: req.method,
     headers: { ...headers(token), 'Content-Type': 'application/json' },
-    body: JSON.stringify(req.body),
+    ...(req.body ? { body: JSON.stringify(req.body) } : {}),
   });
-  const item = `/repos/${entry.repo.owner}/${entry.repo.name}/pulls/${entry.number}`;
+  const item = `${repo}/pulls/${entry.number}`;
   if (!res.ok) {
-    // Merged already (an earlier answer got lost on the way): that is what was asked.
+    const wait = await tooFast(res);
+    if (wait) throw new Offline(wait);
+    // There already (an earlier answer got lost on the way, or it was done on GitHub): that is what was asked.
+    const { message = '', errors = [] } = res.status === 422 ? ((await res.clone().json().catch(() => ({}))) as { message?: string; errors?: Array<{ message?: string }> }) : {};
+    const why = [message, ...errors.map((e) => e.message ?? '')].join(' ');
+    if (change.kind === 'create_branch' && /already exists/i.test(why) && issueOfBranch(change.name) === entry.number) return {};
+    if (change.kind === 'delete_branch' && /does not exist/i.test(why)) return {};
+    if (change.kind === 'create_pull' && /already exists/i.test(why)) {
+      const [open] = (await read(`${repo}/pulls?state=open&head=${encodeURIComponent(`${entry.repo.owner}:${change.head}`)}`)) as Record<string, unknown>[];
+      if (open) return open;
+    }
     const merged = change.kind === 'merge' && (await call(`${item}/merge`, { headers: headers(token), cache: 'no-cache' })).status === 204;
     if (!merged) throw await refusal(res, token, change);
   }
@@ -509,10 +566,16 @@ async function send(entry: OutboxEntry, token: string): Promise<Record<string, u
   return json;
 }
 
+/** Asked by moving a card, or by a list: there may be no panel open to say no. */
+const TOLD = new Set<GitHubChange['kind']>(['create_issue', 'create_branch', 'create_pull', 'ready']);
+
 let running: Promise<void> | null = null;
 /** Asked again while a run was ending: that run may have read the outbox before the new change. */
 let again = false;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Two tabs share what waits: only one sends at a time, and the other finds it gone. */
+const oneTab = (work: () => Promise<void>): Promise<void> => (navigator.locks ? navigator.locks.request('alvea.github', work) : work());
 
 /**
  * Sends what waits. A refusal stays on its change, shown with « Réessayer »
@@ -523,17 +586,20 @@ export function flushGitHubOutbox(db: PowerSyncDatabase, types: ReadonlyMap<stri
     again = true;
     return running;
   }
-  running = oneAtATime(async () => {
+  running = oneAtATime(() => oneTab(async () => {
     try {
       const token = githubToken();
-      if (!token) return;
+      // Back online, it is asked again.
+      if (!token || !navigator.onLine) return;
       // Read again after each send: what was queued meanwhile goes out in the same run.
       const tried = new Set<string>();
       for (;;) {
-        const entry = (await waitingChanges(db)).find((e) => !e.error && !tried.has(e.id));
+        // What is asked of an issue without a number waits for it.
+        const entry = (await waitingChanges(db)).find((e) => !e.error && !tried.has(e.id) && (e.number !== null || e.change.kind === 'create_issue'));
         if (!entry) return;
         tried.add(entry.id);
         try {
+          if (entry.change.kind === 'create_issue' && !entry.change.sent) await noteSent(db, entry.id);
           const json = await send(entry, token);
           if (entry.change.kind === 'create_issue') await completeIssue(db, entry, json, types);
           else if (entry.change.kind === 'create_pull') await completePull(db, entry, json, types);
@@ -543,10 +609,15 @@ export function flushGitHubOutbox(db: PowerSyncDatabase, types: ReadonlyMap<stri
         } catch (e) {
           if (e instanceof Offline) {
             clearTimeout(retryTimer);
-            retryTimer = setTimeout(() => void flushGitHubOutbox(db, types), 30_000);
+            retryTimer = setTimeout(() => void flushGitHubOutbox(db, types), e.retryIn);
             return;
           }
-          await failGitHubChange(db, entry.id, e instanceof Error ? e.message : String(e));
+          const why = e instanceof Error ? e.message : String(e);
+          // Nothing to try again: the branch is there, and stays.
+          if (entry.change.kind === 'delete_branch') await cancelGitHubChange(db, entry.id);
+          else await failGitHubChange(db, entry.id, why);
+          // The card went back where it was: said where one is looking, unless its panel says it.
+          if (entry.change.kind === 'delete_branch' || (TOLD.has(entry.change.kind) && useUi.getState().selectedId !== entry.objectId)) say(why);
         }
       }
     } finally {
@@ -556,7 +627,7 @@ export function flushGitHubOutbox(db: PowerSyncDatabase, types: ReadonlyMap<stri
         void flushGitHubOutbox(db, types);
       }
     }
-  });
+  }));
   return running;
 }
 
@@ -569,9 +640,13 @@ async function refreshAfterMerge(db: PowerSyncDatabase, entry: OutboxEntry, type
   }
 }
 
-/** The new issue joins the alvéole at once, linked to the object it came from. */
+/** The new issue joins the alvéole at once, linked to the object it came from; one written here takes its number. */
 async function completeIssue(db: PowerSyncDatabase, entry: OutboxEntry, json: Record<string, unknown>, types: ReadonlyMap<string, ObjectType>) {
   const item = fromGitHubApi(json);
+  if (parseDraftIssueId(entry.objectId)) {
+    useUi.getState().follow(entry.objectId, await numberIssue(db, entry, item));
+    return;
+  }
   const plan = planGitHubImport({ spaceId: entry.spaceId, repo: entry.repo, repositoryId: entry.repositoryId ?? '', items: [item], existing: new Map() });
   if (!entry.repositoryId) plan.links = plan.links.filter((l) => l.key !== 'belongs_to');
   plan.links.push({ fromId: entry.objectId, toId: githubObjectId(entry.spaceId, entry.repo, item.number), key: 'tracked_in' });

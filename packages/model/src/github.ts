@@ -100,7 +100,7 @@ export function branchOf(json: Record<string, unknown>): string | undefined {
 }
 
 /** GitHub's fields, as the properties they are copied into. */
-function githubProperties(item: GitHubItem): PropertyValues {
+export function githubProperties(item: GitHubItem): PropertyValues {
   const props: PropertyValues = {
     state: item.state,
     number: item.number,
@@ -144,7 +144,8 @@ export function planGitHubImport(input: {
     const props = githubProperties(item);
     const current = input.existing.get(id);
     if (!current) {
-      plan.create.push({ id, typeKey: item.kind, title: item.title, properties: props });
+      // Its branch and its pull request, read next, can put it further.
+      plan.create.push({ id, typeKey: item.kind, title: item.title, properties: item.kind === 'issue' ? { status: item.state === 'closed' ? 'done' : 'todo', ...props } : props });
       known.add(id);
     } else {
       const held = input.held?.get(id);
@@ -183,16 +184,19 @@ export type GitHubChange =
   | { kind: 'labels'; labels: string[] }
   | { kind: 'assignees'; assignees: string[] }
   | { kind: 'comment'; body: string }
-  | { kind: 'create_issue'; title: string; body: string }
+  /** `sent`: when it was first sent. Without an answer it may be there already: looked for before it is sent again. */
+  | { kind: 'create_issue'; title: string; body: string; sent?: string }
   /** A branch for an issue, started from `base`. */
   | { kind: 'create_branch'; name: string; base: string }
+  /** Takes back the branch of an issue, only while it has nothing `base` has not. */
+  | { kind: 'delete_branch'; name: string; base: string }
   /** A pull request that closes the issue it is asked from. */
   | { kind: 'create_pull'; title: string; body: string; head: string; base: string; draft: boolean }
   | { kind: 'body'; body: string }
   /** Merges the pull request as it was read (`sha`), then deletes its branch when one is named. */
   | { kind: 'merge'; method: MergeMethod; sha: string; deleteBranch: string | null }
-  /** Out of draft. GitHub only offers it through GraphQL, which has its own ids. */
-  | { kind: 'ready'; nodeId: string }
+  /** Out of draft. GitHub only offers it through GraphQL, which has its own ids (null: to be asked first). */
+  | { kind: 'ready'; nodeId: string | null }
   /** Brings the target branch's new commits into the pull request. */
   | { kind: 'update_branch'; sha: string }
   | { kind: 'review'; event: 'APPROVE' | 'REQUEST_CHANGES'; body: string };
@@ -222,7 +226,10 @@ export function changedField(change: GitHubChange): { field: string; value: stri
     case 'assignees':
       return { field: 'assignees', value: joinList(change.assignees) };
     case 'create_branch':
-      return { field: 'branch', value: change.name };
+      // Not named yet: its issue has no number.
+      return change.name ? { field: 'branch', value: change.name } : null;
+    case 'delete_branch':
+      return { field: 'branch', value: null };
     case 'merge':
       return { field: 'state', value: 'merged' };
     case 'ready':
@@ -239,9 +246,9 @@ export function heldFields(change: GitHubChange): string[] {
 }
 
 export interface GitHubRequest {
-  method: 'PATCH' | 'POST' | 'PUT';
+  method: 'PATCH' | 'POST' | 'PUT' | 'DELETE';
   path: string;
-  body: Record<string, unknown>;
+  body?: Record<string, unknown>;
 }
 
 /**
@@ -260,6 +267,7 @@ export function githubRequest(
     if (!startSha) throw new Error('A new branch needs the commit it starts from.');
     return { method: 'POST', path: `${base}/git/refs`, body: { ref: `refs/heads/${change.name}`, sha: startSha } };
   }
+  if (change.kind === 'delete_branch') return { method: 'DELETE', path: `${base}/git/refs/heads/${change.name.split('/').map(encodeURIComponent).join('/')}` };
   if (change.kind === 'create_pull')
     return { method: 'POST', path: `${base}/pulls`, body: { title: change.title, body: change.body, head: change.head, base: change.base, draft: change.draft } };
   if (!target) throw new Error('This change needs an existing issue or pull request.');

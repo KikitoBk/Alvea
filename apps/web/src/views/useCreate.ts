@@ -29,6 +29,12 @@ export function useCreate({ view, types, allTypes, spaceId, insideId, made }: { 
     }
     const type = typeKey ? allTypes.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
     if (!spaceId || !type) return undefined;
+    // Written as a list, and made on GitHub: never an empty one to fill in.
+    if (type.key === 'issue') {
+      const { status: _, ...own } = properties;
+      useUi.getState().setIssuesDialog({ spaceId, placeId: (typeKey ? placeId : within) ?? insideId, properties: own });
+      return undefined;
+    }
     // A type of one's own lives in its alvéole, wherever it is used from.
     const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title: '', properties });
     // Made from a view of what is in something: it goes in it, or it would vanish.

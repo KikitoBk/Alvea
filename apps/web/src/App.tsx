@@ -1,6 +1,6 @@
 import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { insideOf, kindsIn, seeThrough, type AlvObject, type Id, type ViewDef } from '@alvea/model';
+import { insideOf, kindsIn, seeThrough, withIssues, type AlvObject, type Id, type ViewDef } from '@alvea/model';
 import { SlidersHorizontal } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
@@ -8,7 +8,8 @@ import { AppMenu } from './components/AppMenu';
 import { CreateMenu } from './components/CreateMenu';
 import { CommandPalette } from './components/CommandPalette';
 import { SpaceDialog, useInviteFromLink } from './components/Spaces';
-import { useGitHubAutoRefresh, useGitHubSender } from './components/GitHub';
+import { useGitHubAutoRefresh, useGitHubSender, useIssueColumns } from './components/GitHub';
+import { IssuesDialog } from './components/Issues';
 import { useShareMyGitHub } from './components/GitHubAccess';
 import { FileDrop, pickFiles, useAddFiles } from './components/Files';
 import { useGitHubReturn } from './components/GitHubProjects';
@@ -148,6 +149,7 @@ function Workspace() {
 
   useGitHubAutoRefresh(currentSpaceId);
   useGitHubSender();
+  useIssueColumns();
   useGitHubReturn();
   useShareMyGitHub();
   useFileSender(db);
@@ -167,6 +169,7 @@ function Workspace() {
   useSharedAddress();
   useTreeFromHestia(db, spaces, allTypes);
   const addDialog = useUi((s) => s.addDialog);
+  const issuesDialog = useUi((s) => s.issuesDialog);
   const typeDialog = useUi((s) => s.typeDialog);
   const accountsOpen = useUi((s) => s.accountsOpen);
   const accountsReturned = useMediaAccounts((s) => s.returned);
@@ -195,7 +198,7 @@ function Workspace() {
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
   // The same view everywhere, about what there is here (decision 0045).
   const chosenKind = useUi((s) => s.kindByPlace[place] ?? null);
-  const there = useMemo(() => kindsIn(objects, (o) => types.of(o)), [objects, types]);
+  const there = useMemo(() => withIssues(kindsIn(objects, (o) => types.of(o)), inside ? [...objects, inside] : objects, types.byKey.get('issue')), [objects, types, inside]);
   const seen = useMemo(() => view && seeThrough(view, there, chosenKind), [view, there, chosenKind]);
   /** Going through the alvéoles, rather than in a view or on a page. */
   const comb = !pageId && !overview;
@@ -369,6 +372,7 @@ function Workspace() {
       <TemplateDialog types={types} defaultSpaceId={target?.id ?? null} />
       <Suspense fallback={null}>
         {typeDialog && <TypesDialog types={allTypes} defaultSpaceId={target?.id ?? null} />}
+        {issuesDialog && <IssuesDialog request={issuesDialog} />}
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
         {(accountsOpen || accountsReturned || agendaReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
         <Designs types={types} />

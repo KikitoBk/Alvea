@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { Badge, TypeIcon, typeColor } from '../components/ui';
 import type { TypeIndex } from '../data/hooks';
 import { useUi } from '../state/ui';
-import { propertyColumns, useViewObjects, viewTypes } from './viewModel';
+import { canAdd, propertyColumns, useViewObjects, viewTypes } from './viewModel';
 
 /**
  * The quiet view: one line per object, its chosen properties as chips,
@@ -48,13 +48,13 @@ export function ListView({
               <Row key={o.id} object={o} columns={columns} types={types} space={showSpace ? spaces.get(o.spaceId) : undefined} groupKey={groupDef?.key} />
             ))}
           </ul>
-          <button
+          {canAdd(view, types, groupDef && { def: groupDef, value: g.value }) && <button
             type="button"
-            onClick={() => onCreate(groupDef && g.value ? { [groupDef.key]: g.value } : {})}
+            onClick={() => onCreate(groupDef && groupDef.source !== 'github' && g.value ? { [groupDef.key]: g.value } : {})}
             className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted"
           >
             <Plus size={15} /> Nouvel élément
-          </button>
+          </button>}
         </section>
       ))}
       {rows.length === 0 && <p className="px-3 py-6 text-ink-faint">Rien ne correspond aux filtres de cette vue.</p>}

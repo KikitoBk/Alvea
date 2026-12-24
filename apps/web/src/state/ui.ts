@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Destination, Id, MediaKind, SpaceKind } from '@alvea/model';
+import type { Destination, Id, MediaKind, PropertyValues, SpaceKind } from '@alvea/model';
 
 /**
  * Navigation state only: which space, which view, which object is open.
@@ -36,6 +36,8 @@ interface UiState {
   spaceDialog: SpaceDialog | null;
   /** Adding to the library: a game, a film, a video, a link… */
   addDialog: AddRequest | null;
+  /** Writing a list of GitHub issues (decision 0047). */
+  issuesDialog: IssuesRequest | null;
   /** Steam, MyAnimeList and TMDB. */
   accountsOpen: boolean;
   /** Making a document from a template. */
@@ -74,6 +76,9 @@ interface UiState {
   setPaletteOpen(open: boolean): void;
   setSpaceDialog(dialog: SpaceDialog | null): void;
   setAddDialog(request: AddRequest | null): void;
+  setIssuesDialog(request: IssuesRequest | null): void;
+  /** An object goes by another id from now on: one stays on it. */
+  follow(from: Id, to: Id): void;
   setAccountsOpen(open: boolean): void;
   setTemplateDialog(request: TemplateRequest | null): void;
   setTypeDialog(request: TypeRequest | null): void;
@@ -115,6 +120,14 @@ export interface AddRequest {
   spaceId?: Id;
   /** The alvéole in the alvéole it goes in. */
   placeId?: Id;
+}
+
+export interface IssuesRequest {
+  spaceId?: Id;
+  /** The alvéole in the alvéole they go in. */
+  placeId?: Id;
+  /** What they all start with: the priority of the column one adds to. */
+  properties?: PropertyValues;
 }
 
 export type SpaceDialog = { mode: 'create'; kind?: SpaceKind } | { mode: 'settings'; /** Any alvéole, by itself or in another. */ id: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
@@ -272,6 +285,7 @@ export const useUi = create<UiState>((set, get) => ({
   found: null,
   spaceDialog: null,
   addDialog: null,
+  issuesDialog: null,
   accountsOpen: false,
   templateDialog: null,
   typeDialog: null,
@@ -310,6 +324,14 @@ export const useUi = create<UiState>((set, get) => ({
     const { spaceId, insideId } = get();
     const here = insideId && (request?.spaceId ?? spaceId) === spaceId ? insideId : undefined;
     set({ addDialog: request && { ...request, placeId: request.placeId ?? here } });
+  },
+  setIssuesDialog: (issuesDialog) => set({ issuesDialog }),
+  follow: (from, to) => {
+    const { selectedId, pageId } = get();
+    if (selectedId === from) set({ selectedId: to });
+    if (pageId !== from) return;
+    window.history.replaceState({ alvea: { ...pick(get()), pageId: to } }, '');
+    set({ pageId: to });
   },
   setAccountsOpen: (accountsOpen) => set({ accountsOpen }),
   setTemplateDialog: (templateDialog) => set({ templateDialog }),

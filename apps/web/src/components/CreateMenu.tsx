@@ -105,7 +105,12 @@ export function CreateMenu({
                   Nouveau type…
                 </MenuItem>
               </MenuGroup>
-              <MenuGroup title="Travail">{MAKE.work.map((k) => type(types.byKey.get(k)))}</MenuGroup>
+              <MenuGroup title="Travail">
+                {MAKE.work.map((k) => type(types.byKey.get(k)))}
+                <MenuItem icon={<TypeIcon name="circle-dot" size={16} />} color={typeColor({ key: 'issue' })} onClick={run(() => onCreate('issue'))}>
+                  Issues GitHub…
+                </MenuItem>
+              </MenuGroup>
               <MenuGroup title="Écrire et dessiner">
                 {MAKE.write.map((k) => type(types.byKey.get(k)))}
                 <MenuItem icon={<LayoutTemplate size={16} />} onClick={run(() => ui.setTemplateDialog({}))}>

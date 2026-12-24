@@ -16,11 +16,14 @@ import { CalendarDays, Plus } from 'lucide-react';
 import { githubToken } from '../data/github';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { IssueMarks, useIssueMarks } from '../components/Issues';
 import { Badge, TypeIcon, typeColor } from '../components/ui';
+import { say } from '../data/acts';
 import { useDb, type TypeIndex } from '../data/hooks';
-import { patchObject, requestGitHubChange } from '../data/repo';
+import { moveIssue } from '../data/issues';
+import { nowId, patchObject, requestGitHubChange } from '../data/repo';
 import { useUi } from '../state/ui';
-import { defaultTypeFor, useViewObjects, viewTypes } from './viewModel';
+import { canAdd, defaultTypeFor, useViewObjects, viewTypes } from './viewModel';
 
 const NONE = '__none__';
 
@@ -55,6 +58,7 @@ export function KanbanView({
   const main = defaultTypeFor(view, types);
   const groupDef = [main, ...viewTypes(view, types)].flatMap((t) => t?.properties ?? []).find((p) => p.key === groupKey && p.kind === 'select');
   const [dragged, setDragged] = useState<AlvObject | null>(null);
+  const marks = useIssueMarks(rows);
 
   const sensors = useSensors(
     // A small distance keeps plain clicks (open the card) from starting a drag.
@@ -81,15 +85,26 @@ export function KanbanView({
   }
 
   const groups = groupBySelect(rows, groupDef);
+  const cards = { types, spaces, showSpace, groupKey, marks };
 
   const onDragStart = (e: DragStartEvent) => setDragged(rows.find((o) => o.id === e.active.id) ?? null);
   const onDragEnd = (e: DragEndEvent) => {
     setDragged(null);
-    const object = rows.find((o) => o.id === e.active.id);
+    // It can have got its number while it was carried.
+    const id = nowId(String(e.active.id));
+    const object = rows.find((o) => o.id === id);
     if (!object || !e.over) return;
     const target = e.over.id === NONE ? null : String(e.over.id);
     if ((object.properties[groupKey] ?? null) === target) return;
-    if (groupDef.source === 'github') {
+    const own = types.of(object)?.properties.find((d) => d.key === groupKey) ?? groupDef;
+    if (own.source === 'github') {
+      // Its column says what GitHub holds: its branch, its pull request (decision 0047).
+      if (groupKey === 'status' && object.typeId === 'type.issue') {
+        // Beside tasks, there are columns GitHub has nothing for; to be reviewed is what a pull request asks, when there is code.
+        const to = target === 'review' && object.properties.branch ? 'done' : target;
+        if (to === 'todo' || to === 'in_progress' || to === 'done') return void moveIssue(db, object.id, to);
+        return say('Une issue GitHub va de « À faire » à « En cours », puis à « Fait ».');
+      }
       // GitHub's own field: only opening and closing can be asked of it.
       if (groupKey === 'state' && githubToken() && (target === 'open' || target === 'closed') && nextState(object.properties.state) === target)
         void requestGitHubChange(db, object.id, { kind: 'state', state: target });
@@ -106,10 +121,8 @@ export function KanbanView({
             key={g.value ?? NONE}
             group={g}
             def={groupDef}
-            types={types}
-            spaces={spaces}
-            showSpace={showSpace}
-            onCreate={() => onCreate(g.value ? { [groupKey]: g.value } : {})}
+            cards={cards}
+            onCreate={canAdd(view, types, { def: groupDef, value: g.value }) ? () => onCreate(g.value && groupDef.source !== 'github' ? { [groupKey]: g.value } : {}) : undefined}
           />
         ))}
       </div>
@@ -117,7 +130,7 @@ export function KanbanView({
           otherwise become the containing block of this fixed overlay and offset it. */}
       {createPortal(
         <DragOverlay dropAnimation={{ duration: 140 }}>
-          {dragged && <Card object={dragged} types={types} spaces={spaces} showSpace={showSpace} groupKey={groupKey} overlay />}
+          {dragged && <Card object={dragged} {...cards} overlay />}
         </DragOverlay>,
         document.body,
       )}
@@ -125,21 +138,17 @@ export function KanbanView({
   );
 }
 
-function Column({
-  group,
-  def,
-  types,
-  spaces,
-  showSpace,
-  onCreate,
-}: {
-  group: Group;
-  def: PropertyDef;
+/** What every card of the board needs. */
+interface Cards {
   types: TypeIndex;
   spaces: Map<string, Space>;
   showSpace: boolean;
-  onCreate: () => void;
-}) {
+  /** The column already says it. */
+  groupKey: string;
+  marks: ReturnType<typeof useIssueMarks>;
+}
+
+function Column({ group, def, cards, onCreate }: { group: Group; def: PropertyDef; cards: Cards; /** Absent where nothing starts. */ onCreate?: () => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: group.value ?? NONE });
   return (
     <section
@@ -161,21 +170,21 @@ function Column({
       <span className={`kanban-stroke mx-3 -mt-2 mb-4 h-[5px] w-14 rounded-full ${dotFor(group.option?.tone)}`} aria-hidden />
       <div className="flex min-h-12 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pb-2.5">
         {group.objects.map((o) => (
-          <DraggableCard key={o.id} object={o} types={types} spaces={spaces} showSpace={showSpace} groupKey={def.key} />
+          <DraggableCard key={o.id} object={o} {...cards} />
         ))}
-        <button
+        {onCreate && <button
           type="button"
           onClick={onCreate}
           className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-left text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted"
         >
           <Plus size={13} /> Ajouter
-        </button>
+        </button>}
       </div>
     </section>
   );
 }
 
-function DraggableCard(props: { object: AlvObject; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean; groupKey: string }) {
+function DraggableCard(props: Cards & { object: AlvObject }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: props.object.id });
   return (
     <div ref={setNodeRef} {...attributes} {...listeners} className={`touch-manipulation select-none [-webkit-touch-callout:none] ${isDragging ? 'opacity-30' : ''}`}>
@@ -184,22 +193,7 @@ function DraggableCard(props: { object: AlvObject; types: TypeIndex; spaces: Map
   );
 }
 
-function Card({
-  object,
-  types,
-  spaces,
-  showSpace,
-  groupKey,
-  overlay = false,
-}: {
-  object: AlvObject;
-  types: TypeIndex;
-  spaces: Map<string, Space>;
-  showSpace: boolean;
-  /** The column already says it. */
-  groupKey: string;
-  overlay?: boolean;
-}) {
+function Card({ object, types, spaces, showSpace, groupKey, marks, overlay = false }: Cards & { object: AlvObject; overlay?: boolean }) {
   const select = useUi((s) => s.select);
   const selected = useUi((s) => s.selectedId === object.id);
   const type = types.of(object);
@@ -225,8 +219,9 @@ function Card({
         </span>
         <p className="leading-snug font-medium">{object.title || <span className="text-ink-faint">Sans titre</span>}</p>
       </div>
-      {(priority || due || showSpace || choices.length > 0) && (
+      {(priority || due || showSpace || choices.length > 0 || type?.key === 'issue') && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-5.5 text-[12px] text-ink-muted">
+          {type?.key === 'issue' && <IssueMarks issue={object} marks={marks.get(object.id)} />}
           {priority && <Badge tone={priority.tone}>{priority.label}</Badge>}
           {choices.map((o) => (
             <Badge key={o.label} tone={o.tone}>

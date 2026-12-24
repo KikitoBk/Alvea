@@ -50,6 +50,13 @@ function keep(act: Act) {
 /** Something one cannot take back from here: better said than another action undone in its place. */
 export const noteFinal = (label: string, why: string) => keep({ label, why, changes: [], at: Date.now() });
 
+/** What was done to something that is no longer the same line: it cannot be taken back either, and says why. */
+export const settleActs = (id: Id, why: string) =>
+  useActs.setState(({ done, undone }) => {
+    const settled = (a: Act): Act => (a.changes.some((c) => c.id === id) ? { ...a, changes: [], why } : a);
+    return { done: done.map(settled), undone: undone.filter((a) => !a.changes.some((c) => c.id === id)) };
+  });
+
 /** Tables an action is made of. History has its own lines; the rest never leaves this device, or is not a person's doing. */
 const TABLES = new Set(['objects', 'relations', 'views', 'view_items', 'object_types', 'spaces']);
 

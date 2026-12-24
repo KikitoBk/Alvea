@@ -1,5 +1,5 @@
 import type { Id, ViewDef, ViewRenderer } from '@alvea/model';
-import { Archive, CalendarSync, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenTool, Plus, RotateCcw, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
+import { Archive, CalendarSync, CircleDot, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenTool, Plus, RotateCcw, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import type { TypeIndex } from '../data/hooks';
@@ -46,6 +46,7 @@ export function usePaletteActions(types: TypeIndex, { onCreate, onAddFiles, onCr
     ...types.list
       .filter((t) => t.spaceId !== null || OTHERS.includes(t.key))
       .map((t) => ({ words: `action nouveau nouvelle créer ajouter ${t.name}`, icon: <TypeIcon name={t.icon} />, color: typeColor(t), label: `Créer : ${t.name}`, run: () => onCreate(t.key) })),
+    { words: 'action nouvelle issue créer ajouter github liste bug ticket à faire', Icon: CircleDot, label: 'Nouvelles issues GitHub…', run: () => onCreate('issue') },
     { words: 'action nouveau document page créer écrire', Icon: FileText, label: 'Nouveau document', run: () => onCreate('document') },
     { words: 'action nouveau document depuis un modèle template gdd game design document', Icon: LayoutTemplate, label: 'Nouveau document depuis un modèle…', run: () => setTemplateDialog({}) },
     { words: 'action créer un modèle de gdd template game design document', Icon: LayoutTemplate, label: 'Créer un modèle de GDD', run: onCreateGddTemplate },

@@ -162,8 +162,15 @@ const choiceOf = (type: ObjectType, wanted: string | undefined) => {
 /** Ways that say what they show in columns, lines or shelves: these are about what is there. The others show everything as it is. */
 const ABOUT = new Set<ViewRenderer>(['list', 'gallery', 'table', 'kanban']);
 const PLACE_KEY = 'project';
-/** What one adds from a view of everything: not what comes from elsewhere. */
-const NOT_ADDED = new Set(['repository', 'issue', 'pull_request', 'file', 'model3d']);
+/** What one adds from a view of everything: what is made here, else issues, and last what only comes from elsewhere. */
+const NOT_ADDED = new Set(['repository', 'pull_request', 'file', 'model3d']);
+const addedLast = (key: string) => (NOT_ADDED.has(key) ? 2 : key === 'issue' ? 1 : 0);
+
+/** Where there is a repository there are issues, even before the first one: its columns are there to fill. */
+export function withIssues(there: readonly Kind[], objects: readonly AlvObject[], issue: ObjectType | undefined): Kind[] {
+  if (!issue || there.some((k) => k.key === issue.key) || !objects.some((o) => o.typeId === 'type.repository' && !o.deletedAt && o.properties.repo)) return [...there];
+  return [...there, { key: issue.key, label: issue.pluralName || issue.name, one: issue.name, type: issue, count: 0 }];
+}
 
 export interface Seen {
   /** The view, about what is there. */
@@ -188,7 +195,7 @@ export function seeThrough(view: ViewDef, there: readonly Kind[], chosen: string
   // Everything there is, but the alvéoles themselves: their own chip shows them.
   const told = kinds.filter((k) => k.type.key !== PLACE_KEY);
   const things = told.some((k) => !k.quiet) ? told.filter((k) => !k.quiet) : told;
-  const about = kind ? [kind] : !ABOUT.has(renderer) ? [] : things.length === 0 ? kinds : [...things.filter((k) => !NOT_ADDED.has(k.type.key)), ...things.filter((k) => NOT_ADDED.has(k.type.key))];
+  const about = kind ? [kind] : !ABOUT.has(renderer) ? [] : things.length === 0 ? kinds : [...things].sort((a, b) => addedLast(a.type.key) - addedLast(b.type.key));
   if (about.length === 0) return { view, kinds: kinds.length > 1 ? kinds : [], kind };
   const typeKeys = [...new Set(about.map((k) => k.type.key))];
   const media = about.length === 1 ? about[0]!.media : undefined;

@@ -1,10 +1,13 @@
-import { baseRelationTypeId, branchNameFor, isBranchName, nextState, pageMarkdown, parseGitHubObjectId, parseRepo, repoSlug, splitList, type AlvObject, type Id, type ObjectType, type RepoRef } from '@alvea/model';
+import { baseRelationTypeId, branchNameFor, isBranchName, nextState, pageMarkdown, parseDraftIssueId, parseGitHubObjectId, parseRepo, repoSlug, splitList, type AlvObject, type Id, type ObjectType, type RepoRef } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { Check, CircleDot, Copy, ExternalLink, GitBranch, GitCommitHorizontal, GitPullRequest, LoaderCircle, RefreshCw, RotateCcw, Tag, UserRound, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { cachedCatalog, fetchCatalog, flushGitHubOutbox, importRepository, linkRepository, type ImportResult, type RepoCatalog } from '../data/github';
+import { useQuery, useStatus } from '@powersync/react';
+import { useAccount } from '../data/account';
+import { cachedCatalog, fetchCatalog, flushGitHubOutbox, githubToken, importRepository, linkRepository, type ImportResult, type RepoCatalog } from '../data/github';
 import { useDb, useGitHubOutbox, useObjectIndex, useObjects, useObjectTypes, useRelationsOf, type TypeIndex } from '../data/hooks';
-import { cancelGitHubChange, requestGitHubChange, retryGitHubChange } from '../data/repo';
+import { moveIssue } from '../data/issues';
+import { cancelGitHubChange, requestGitHubChange, retryGitHubChange, sendDraftIssue, tellMissingStatus } from '../data/repo';
 import type { OutboxEntry } from '../data/rows';
 import { useUi } from '../state/ui';
 import { RepositoryAccess } from './GitHubAccess';
@@ -14,6 +17,7 @@ import { AREA, AddTokenLink, CHIP, FIELD, FormButtons, TokenHint, TokenSetting, 
 import { SectionTitle } from './ui';
 
 const REFRESH_AFTER_MS = 15 * 60 * 1000;
+const BACK_AFTER_MS = 60 * 1000;
 
 /** What an import brought, in words. `empty` is said when it brought nothing. */
 function summary(r: ImportResult, empty: string): string {
@@ -63,6 +67,36 @@ export function useGitHubAutoRefresh(spaceId: Id | null) {
     // Keyed on the repositories and their last import, not on every object change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // Back from the editor or from GitHub, where one pushed or merged: the board follows. Without a token GitHub counts each question.
+  const latest = useRef(repos);
+  latest.current = repos;
+  const typesRef = useRef(types);
+  typesRef.current = types;
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine || !githubToken()) return;
+      for (const repo of latest.current) if (typeof repo.properties.synced_at === 'string' && Date.now() - Date.parse(repo.properties.synced_at) > BACK_AFTER_MS) void refresh(db, repo, typesRef.current, true);
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('focus', back);
+    };
+  }, [db]);
+}
+
+/** Issues that came before they had columns are told theirs, once all there is has arrived. */
+export function useIssueColumns() {
+  const db = useDb();
+  const local = useAccount((s) => s.mode !== 'account');
+  const synced = useStatus().hasSynced;
+  const { data } = useQuery<{ id: string }>("SELECT id FROM objects WHERE type_id = 'type.issue' AND deleted_at IS NULL AND json_extract(properties, '$.status') IS NULL LIMIT 500");
+  const key = data.length > 0 && (local || synced) ? data.map((r) => r.id).join(' ') : '';
+  useEffect(() => {
+    if (key) void tellMissingStatus(db, key.split(' '));
+  }, [db, key]);
 }
 
 
@@ -209,7 +243,9 @@ function describeChange(entry: OutboxEntry): string {
     case 'create_issue':
       return `Nouvelle issue sur ${entry.repo.owner}/${entry.repo.name}`;
     case 'create_branch':
-      return `Nouvelle branche « ${c.name} »`;
+      return c.name ? `Nouvelle branche « ${c.name} »` : 'Nouvelle branche';
+    case 'delete_branch':
+      return `Suppression de la branche « ${c.name} »`;
     case 'create_pull':
       return `Nouvelle pull request « ${clip(c.title)} »`;
     case 'body':
@@ -281,14 +317,24 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
   const token = useGitHub((s) => s.token);
   const waiting = useGitHubOutbox(object.id);
   const [picking, setPicking] = useState<'labels' | 'assignees' | null>(null);
+  const draft = parseDraftIssueId(object.id);
   const repo = parseGitHubObjectId(object.id)?.repo ?? null;
-  const next = nextState(object.properties.state);
+  const next = draft ? null : nextState(object.properties.state);
   const url = typeof object.properties.url === 'string' ? object.properties.url : null;
   const noun = kind === 'issue' ? 'l’issue' : 'la pull request';
 
   return (
     <section className="px-5 pt-1 pb-4" data-testid="github-actions">
       <SectionTitle icon={<CircleDot size={13} />}>Sur GitHub</SectionTitle>
+      {kind === 'issue' && (repo ?? draft) && <IssueWork object={object} repo={(repo ?? draft?.repo)!} waiting={waiting} />}
+      {draft && !waiting.some((e) => e.change.kind === 'create_issue') && (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-[13px] text-ink-muted">Pas encore sur GitHub : elle attend peut-être sur l’appareil où tu l’as écrite.</p>
+          <button type="button" className={CHIP} onClick={() => void sendDraftIssue(db, object.id)}>
+            L’envoyer d’ici
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {token && next && (
           <button type="button" className={CHIP} onClick={() => void requestGitHubChange(db, object.id, { kind: 'state', state: next })}>
@@ -323,7 +369,6 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
           }}
         />
       )}
-      {kind === 'issue' && repo && <IssueWork object={object} repo={repo} waiting={waiting} />}
       {!token && (
         <div className="mt-2">
           <TokenHint spaceId={object.spaceId} />
@@ -420,13 +465,15 @@ function ListPicker({
 }
 
 /**
- * From an issue to its code: create its branch, then open the pull request
- * that closes it. Each step shows once the one before is done.
+ * From an issue to its code, one step at a time: its branch, then the pull
+ * request that closes it. One click does as moving its card does; what it
+ * would write can be chosen first.
  */
 function IssueWork({ object, repo, waiting }: { object: AlvObject; repo: RepoRef; waiting: OutboxEntry[] }) {
   const db = useDb();
   const types = useObjectTypes().byKey;
   const token = useGitHub((s) => s.token);
+  const select = useUi((s) => s.select);
   const objects = useObjects(object.spaceId);
   const relations = useRelationsOf(object.id);
   const [open, setOpen] = useState<'branch' | 'pull' | null>(null);
@@ -434,20 +481,20 @@ function IssueWork({ object, repo, waiting }: { object: AlvObject; repo: RepoRef
 
   const repository = objects.find((o) => isLinked(o, types) && repoSlug(parseRepo(String(o.properties.repo))!) === repoSlug(repo));
   const mainBranch = typeof repository?.properties.default_branch === 'string' ? repository.properties.default_branch : 'main';
+  const number = typeof object.properties.number === 'number' ? object.properties.number : null;
   const branch = typeof object.properties.branch === 'string' ? object.properties.branch : null;
-  const branchWaiting = waiting.some((e) => e.change.kind === 'create_branch');
-  const pullWaiting = waiting.some((e) => e.change.kind === 'create_pull');
+  const asked = (kind: OutboxEntry['change']['kind']) => waiting.some((e) => e.change.kind === kind);
+  const branchWaiting = asked('create_branch') || asked('delete_branch');
   const pullType = types.get('pull_request')?.id;
   const implementsType = baseRelationTypeId('implements');
-  const hasPull = relations.some((r) => {
-    if (r.toId !== object.id || r.typeId !== implementsType) return false;
-    const pr = objects.find((o) => o.id === r.fromId);
-    return pr?.typeId === pullType && (pr?.properties.state === 'open' || pr?.properties.state === 'draft');
-  });
+  const pull = relations.flatMap((r) => {
+    const pr = r.toId === object.id && r.typeId === implementsType ? objects.find((o) => o.id === r.fromId) : undefined;
+    return pr?.typeId === pullType && (pr?.properties.state === 'open' || pr?.properties.state === 'draft') ? [pr!] : [];
+  })[0];
   const isOpen = object.properties.state === 'open';
-  const canBranch = token && isOpen && !branch && !hasPull;
-  const canPull = token && isOpen && branch && !branchWaiting && !pullWaiting && !hasPull;
-  if (!canBranch && !canPull && !(branch && !branchWaiting)) return null;
+  const canBranch = token && isOpen && !branch && !branchWaiting && !pull;
+  const canPull = token && isOpen && branch && !branchWaiting && !asked('create_pull') && !pull;
+  if (!canBranch && !canPull && !pull && !(branch && !branchWaiting)) return null;
 
   const copy = async () => {
     try {
@@ -458,44 +505,64 @@ function IssueWork({ object, repo, waiting }: { object: AlvObject; repo: RepoRef
       // Clipboard refused by the browser: the branch name is still there to read.
     }
   };
+  const choose = (what: 'branch' | 'pull', label: string) => (
+    <button type="button" aria-expanded={open === what} onClick={() => setOpen(open === what ? null : what)} className="h-9 rounded-xl px-2 text-[13px] font-medium text-ink-muted hover:text-ink hover:underline">
+      {label}
+    </button>
+  );
 
   return (
-    <div className="mt-2" data-testid="github-work">
-      <div className="flex flex-wrap gap-2">
-        {canBranch && (
-          <button type="button" className={CHIP} aria-expanded={open === 'branch'} onClick={() => setOpen(open === 'branch' ? null : 'branch')}>
-            <GitBranch size={13} /> Créer une branche
+    <div className="mb-3" data-testid="github-work">
+      {branch && !branchWaiting && (
+        <p className="mb-2 flex items-center gap-1.5 text-[13px]">
+          <GitBranch size={13} className="shrink-0 text-ink-faint" />
+          <code className="min-w-0 truncate" title={branch}>{branch}</code>
+          <button type="button" title={`git fetch && git switch ${branch}`} onClick={() => void copy()} className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 font-medium text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
+            {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copié' : 'Copier la commande git'}
           </button>
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-1">
+        {canBranch && (
+          <>
+            <button type="button" className={STEP} onClick={() => void moveIssue(db, object.id, 'in_progress')}>
+              <GitBranch size={14} /> Créer la branche
+            </button>
+            {number !== null && choose('branch', 'Choisir son nom')}
+          </>
         )}
         {canPull && (
-          <button type="button" className={CHIP} aria-expanded={open === 'pull'} onClick={() => setOpen(open === 'pull' ? null : 'pull')}>
-            <GitPullRequest size={13} /> Ouvrir une pull request
-          </button>
+          <>
+            <button type="button" className={STEP} onClick={() => void moveIssue(db, object.id, 'done')}>
+              <GitPullRequest size={14} /> Ouvrir la pull request
+            </button>
+            {choose('pull', 'Relire d’abord')}
+          </>
         )}
-        {branch && !branchWaiting && (
-          <button type="button" className={CHIP} title={`git fetch && git switch ${branch}`} onClick={() => void copy()}>
-            {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copié' : 'Copier la commande git'}
+        {pull && (
+          <button type="button" className={STEP} onClick={() => select(pull.id)}>
+            <GitPullRequest size={14} /> Voir la pull request #{String(pull.properties.number)}
           </button>
         )}
       </div>
-      {open === 'branch' && canBranch && (
+      {open === 'branch' && canBranch && number !== null && (
         <BranchForm
           repo={repo}
           mainBranch={mainBranch}
-          suggested={branchNameFor(Number(object.properties.number), object.title)}
+          suggested={branchNameFor(number, object.title)}
           onDone={(change) => {
             setOpen(null);
             if (change) void requestGitHubChange(db, object.id, { kind: 'create_branch', ...change });
           }}
         />
       )}
-      {open === 'pull' && canPull && (
+      {open === 'pull' && canPull && number !== null && (
         <PullForm
           repo={repo}
           mainBranch={mainBranch}
           head={branch}
           title={object.title}
-          number={Number(object.properties.number)}
+          number={number}
           onDone={(change) => {
             setOpen(null);
             if (change) void requestGitHubChange(db, object.id, { kind: 'create_pull', head: branch, ...change }, repository?.id);
@@ -505,6 +572,9 @@ function IssueWork({ object, repo, waiting }: { object: AlvObject; repo: RepoRef
     </div>
   );
 }
+
+/** The next step of the work: the one that stands out. */
+const STEP = 'btn-amber inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 font-semibold';
 
 /** Picks the branch to start from, or to merge into: the main one unless told otherwise. */
 function BaseSelect({ label, repo, mainBranch, not, value, onChange }: { label: string; repo: RepoRef; mainBranch: string; not?: string; value: string; onChange: (branch: string) => void }) {

@@ -11,7 +11,8 @@ export function ActToast() {
   const close = () => useActs.setState({ said: null });
   useEffect(() => {
     if (!said) return;
-    const t = window.setTimeout(close, said.offer ? 8000 : 3500);
+    // Time to read it.
+    const t = window.setTimeout(close, said.offer ? 8000 : Math.max(3500, said.text.length * 70));
     return () => window.clearTimeout(t);
   }, [said]);
   if (!said) return null;

@@ -9,6 +9,7 @@ export * from './document';
 export * from './views';
 export * from './ways';
 export * from './github';
+export * from './issues';
 
 export * from './ids';
 export * from './github-details';

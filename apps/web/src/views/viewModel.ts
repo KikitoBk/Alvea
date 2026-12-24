@@ -20,6 +20,16 @@ export function defaultTypeFor(view: ViewDef, types: TypeIndex): ObjectType | un
 }
 
 /**
+ * Whether one can add there. An issue starts at the first column, the others
+ * are what becomes of it; a pull request is opened from its issue.
+ */
+export function canAdd(view: ViewDef, types: TypeIndex, group?: { def: PropertyDef; value: string | null }): boolean {
+  const key = defaultTypeFor(view, types)?.key;
+  if (key === 'pull_request') return false;
+  return key !== 'issue' || group?.def.source !== 'github' || group.value === group.def.options?.[0]?.value;
+}
+
+/**
  * Property columns of a table: the view's explicit list, or every property of
  * the view's types, first definition wins when two types share a key. With
  * several types, only those most of them share: a wall of empty cells says

@@ -5,7 +5,7 @@ import { TypeIcon, typeColor } from '../components/ui';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { addChoice, patchObject } from '../data/repo';
 import { useUi } from '../state/ui';
-import { propertyColumns, useViewObjects, viewTypes } from './viewModel';
+import { canAdd, propertyColumns, useViewObjects, viewTypes } from './viewModel';
 
 export function TableView({
   view,
@@ -109,13 +109,13 @@ export function TableView({
           })}
         </tbody>
       </table>
-      <button
+      {canAdd(view, types) && <button
         type="button"
         onClick={onCreate}
         className="flex w-full items-center gap-2 px-5 py-3 text-left text-ink-faint transition-colors hover:bg-ink/[0.035] hover:text-ink-muted"
       >
         <Plus size={14} /> Nouvelle ligne
-      </button>
+      </button>}
       {rows.length === 0 && <p className="px-5 py-6 text-ink-faint">Rien ici pour l'instant. Crée une ligne pour commencer.</p>}
     </div>
   );

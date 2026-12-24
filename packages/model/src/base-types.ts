@@ -270,6 +270,15 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     pluralName: 'Issues',
     icon: 'circle-dot',
     properties: [
+      // Told by its branch and its pull request (decision 0047): moving it asks GitHub for them.
+      {
+        ...status([
+          { value: 'todo', label: 'À faire', tone: 'neutral' },
+          { value: 'in_progress', label: 'En cours', tone: 'accent' },
+          { value: 'done', label: 'Fait', tone: 'success' },
+        ]),
+        source: 'github',
+      },
       {
         key: 'state',
         label: 'État',
