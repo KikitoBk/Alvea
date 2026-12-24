@@ -1,4 +1,5 @@
 import { kindKey, type Id, type PropertyValues, type ViewDef } from '@alvea/model';
+import { useRef } from 'react';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { createObject, createRelation } from '../data/repo';
 import { useUi, type AddKind } from '../state/ui';
@@ -17,9 +18,14 @@ export function libraryKind(view: ViewDef | undefined, types: TypeIndex): AddKin
 }
 
 /** Making something from a view: of its type, in what it shows. `made` says what to do with it once there. */
-export function useCreate({ view, types, allTypes, spaceId, insideId, made }: { view: ViewDef | undefined; types: TypeIndex; allTypes: TypeIndex; spaceId: Id | undefined; /** The alvéole one is in, in that one. */ insideId?: Id; made(id: Id, typeKey: string): void }) {
+export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; allTypes: TypeIndex; spaceId: Id | undefined; /** The alvéole one is in, in that one. */ insideId?: Id; made(id: Id, typeKey: string): void }) {
   const db = useDb();
+  const latest = useRef(given);
+  latest.current = given;
   return async (properties: PropertyValues = {}, typeKey?: string, placeId?: Id): Promise<Id | undefined> => {
+    // Just opened, the app may not have read its alvéoles yet: what one asks for waits, or it would be lost without a word.
+    for (const until = Date.now() + 10_000; !(latest.current.spaceId && latest.current.allTypes.byKey.size > 0) && Date.now() < until; ) await new Promise((r) => setTimeout(r, 50));
+    const { view, types, allTypes, spaceId, insideId, made } = latest.current;
     const within = view?.query.within;
     const adds = libraryKind(view, types);
     // Looked for in a catalogue, or pasted, rather than typed.

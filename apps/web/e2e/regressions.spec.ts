@@ -241,3 +241,14 @@ test.describe('on a phone', () => {
     await expect.poll(status).not.toBe(before);
   });
 });
+
+test('what one asks for as the app opens, before it has read its alvéoles, is made', async ({ page }) => {
+  await start(page);
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Créer', exact: true })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Chercher/).fill('nouveau document');
+  await page.getByRole('option', { name: 'Nouveau document' }).first().click();
+  await expect(page.getByTestId('page-editor')).toBeVisible({ timeout: 20_000 });
+});

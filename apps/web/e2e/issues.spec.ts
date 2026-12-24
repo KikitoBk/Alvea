@@ -44,6 +44,8 @@ async function write(page: Page, ...titles: string[]) {
 
 async function drag(page: Page, title: string, to: string) {
   await said(page).getByRole('button', { name: 'Fermer' }).click({ timeout: 300 }).catch(() => undefined);
+  // The one carried just before has landed.
+  await expect(card(page, title)).toHaveCount(1);
   const from = (await card(page, title).boundingBox())!;
   const there = (await column(page, to).boundingBox())!;
   await page.mouse.move(from.x + 20, from.y + 10);
