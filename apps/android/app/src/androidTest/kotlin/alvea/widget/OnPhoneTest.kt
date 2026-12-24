@@ -81,13 +81,13 @@ class OnPhoneTest {
     private fun picture(name: String, small: Bitmap) =
         File(context.getExternalFilesDir(null), "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 75, it) }
 
-    /** Waits for the sheet to be there for the eyes: what is behind it is darkened, so what is bright is its own. */
-    private fun seen(name: String) {
+    /** Waits for it to be there for the eyes, which comes late on a slow machine. What is behind it is dark: what is bright is its own. */
+    private fun seen(name: String, from: Int = 50, to: Int = 95) {
         var last: Bitmap? = null
         try {
             until("$name on the screen") {
                 val shot = phone.uiAutomation.takeScreenshot()?.let(::small)?.also { last = it } ?: return@until false
-                (shot.height / 2 until shot.height * 95 / 100).sumOf { y -> (0 until shot.width).count { x -> Color.red(shot.getPixel(x, y)) > 200 } } > 300
+                (shot.height * from / 100 until shot.height * to / 100).sumOf { y -> (0 until shot.width).count { x -> Color.red(shot.getPixel(x, y)) > 200 } } > 300
             }
             Thread.sleep(400)
             phone.uiAutomation.takeScreenshot()?.let { last = small(it) }
@@ -180,15 +180,13 @@ class OnPhoneTest {
 
             until("the lines") { line("Dune") != null && line("One Piece") != null }
             assertEquals(14, main { all(view).filterIsInstance<ListView>().first().adapter.count })
-            Thread.sleep(400)
-            phone.uiAutomation.takeScreenshot()?.let { picture("widget", small(it)) }
+            seen("widget", 30, 70)
             // One tap on +1.
             tap(line("One Piece")!!.findViewById(R.id.next))
             until("one more chapter") { context.alvea.library().item("one")!!.progress == 1130.0 }
             until("the widget drawn again") { shown(R.id.said, "Chapitre 1130, 1 à lire : One Piece") != null }
             until("the line drawn again") { main { all(line("One Piece") ?: view).any { it is TextView && it.text.toString() == "Chapitre 1130, 1 à lire" } } }
-            Thread.sleep(400)
-            phone.uiAutomation.takeScreenshot()?.let { picture("widget-tapped", small(it)) }
+            seen("widget-tapped", 30, 70)
             // Android sends it by itself, a moment later.
             until("sent", 90) { server.properties("one")["progress"].toString() == "1130" }
             // Another state: other lines, and back.
