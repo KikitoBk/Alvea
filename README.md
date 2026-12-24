@@ -27,6 +27,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - les fichiers d'une alvéole peuvent être rangés dans un dépôt GitHub (100 Mo par fichier), et un dépôt peut être parcouru pour y prendre ses modèles 3D ;
 - **jeux, films, séries, animes, mangas et livres** cherchés dans des bases complètes, vidéos YouTube et liens ajoutés en collant ou en partageant une adresse ; tags, avancement, où regarder légalement ;
 - **widget Android** : ses mangas, films, séries et jeux sur l'écran d'accueil du téléphone, « +1 chapitre », état et ajout sans ouvrir l'app (`docs/widget-android.md`) ;
+- Google Agenda dans le calendrier (« Se connecter avec Google » : les agendas qu'on choisit, événements répétés compris, en lecture) ;
 - comptes facultatifs : Steam (« Se connecter avec Steam » : heures, succès), MyAnimeList et TMDB dans les deux sens ;
 - **Penpot intégré** : l'éditeur complet dans Alvéa, aux couleurs du thème choisi, sans compte ni serveur, même hors ligne ; un design est un objet, avec son aperçu, se présente en plein écran et se télécharge en `.penpot` ;
 - **design relié** : à côté du dessin, les tâches, documents et relations ; un bouton ou une planche se relie à une tâche, se retrouve sur le canvas et dans le graphe, et s'exporte (PNG, SVG, PDF) dans les fichiers d'Alvéa ;

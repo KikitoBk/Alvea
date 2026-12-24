@@ -22,6 +22,8 @@ export interface Services {
   igdb: boolean;
   /** The app's public id at MyAnimeList, when it is on. */
   mal: string | null;
+  /** The same at Google, for its agendas. Missing: the relay is from before them, and has to be put in place again. */
+  google?: string | null;
   /** Notifications with the app closed (decision 0032). */
   push: boolean;
 }
@@ -39,7 +41,7 @@ export class RelayError extends Error {
 }
 
 export interface RelayCall {
-  service: 'status' | 'tmdb' | 'steam' | 'igdb' | 'mal' | 'push';
+  service: 'status' | 'tmdb' | 'steam' | 'igdb' | 'mal' | 'google' | 'push';
   path?: string;
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   query?: Record<string, unknown>;

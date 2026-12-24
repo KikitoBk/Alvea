@@ -18,4 +18,4 @@ Les alvéoles déjà créées ajoutent leur calendrier depuis « Créer » : le 
 
 ## Écarté
 
-Les événements qui se répètent, et la synchronisation avec Google Agenda (il faudrait un compte Google et un serveur). À reprendre si le besoin se confirme.
+Les événements qui se répètent, et la synchronisation avec Google Agenda (il faudrait un compte Google et un serveur). Repris depuis : décision 0046.

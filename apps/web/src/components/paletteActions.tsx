@@ -1,5 +1,5 @@
 import type { Id, ViewDef, ViewRenderer } from '@alvea/model';
-import { Archive, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenTool, Plus, RotateCcw, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
+import { Archive, CalendarSync, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenTool, Plus, RotateCcw, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import type { TypeIndex } from '../data/hooks';
@@ -54,6 +54,7 @@ export function usePaletteActions(types: TypeIndex, { onCreate, onAddFiles, onCr
     { words: 'action nouvel arbre généalogique créer hestia généalogie famille ancêtres gedcom', Icon: TreeDeciduous, label: 'Nouvel arbre généalogique', run: () => onCreate('family_tree') },
     { words: 'action ajouter fichiers importer image pdf modèle 3d stl glb', Icon: Paperclip, label: 'Ajouter des fichiers', run: onAddFiles },
     { words: 'ajouter jeu film série anime manga livre vidéo youtube lien', Icon: Clapperboard, label: 'Ajouter un jeu, un film, une vidéo, un lien…', run: () => setAddDialog({}) },
+    { words: 'comptes reliés relier google agenda calendar calendrier événements importer synchroniser connecter', Icon: CalendarSync, label: 'Relier Google Agenda', run: () => setAccountsOpen(true) },
     { words: 'comptes reliés relier steam myanimelist mal tmdb connecter jeux', Icon: Gamepad2, label: 'Relier Steam, MyAnimeList ou TMDB', run: () => setAccountsOpen(true) },
     { words: 'vue voir ouvrir rayon cellules', Icon: HexIcon, label: 'Vue : Alvéoles', run: () => useUi.getState().setOverview(false) },
     ...views.map((v) => ({ words: `vue voir ouvrir afficher ${VIEW_WORDS[v.renderer] ?? ''}`, Icon: RENDERER_ICONS[v.renderer], label: `Vue : ${v.name}`, run: () => onView(v.id) })),

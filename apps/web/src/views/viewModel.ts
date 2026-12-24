@@ -49,5 +49,7 @@ export function useViewObjects(view: ViewDef, objects: AlvObject[], types: TypeI
   const { places } = useHere();
   // In an alvéole: in those it holds too, as when one is in it.
   const held = useMemo(() => (within && isPlace(places.objects.get(within)) ? insideOf(places, within) : members), [within, places, members]);
-  return useMemo(() => runQuery(objects, view.query, types.byId, held), [objects, view.query, types.byId, held]);
+  // A calendar is where what an agenda brings is looked for (decision 0046).
+  const agendas = view.renderer === 'calendar';
+  return useMemo(() => runQuery(objects, view.query, types.byId, held, agendas), [objects, view.query, types.byId, held, agendas]);
 }

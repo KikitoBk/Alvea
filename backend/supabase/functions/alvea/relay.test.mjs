@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { handle, seal } from './index.ts';
 
-const KEYS = { SUPABASE_URL: 'https://sb', SUPABASE_ANON_KEY: 'anon', TMDB_KEY: 'k'.repeat(32), STEAM_KEY: 'steamkey', IGDB_CLIENT_ID: 'i', IGDB_CLIENT_SECRET: 's', MAL_CLIENT_ID: 'mal' };
+const KEYS = { SUPABASE_URL: 'https://sb', SUPABASE_ANON_KEY: 'anon', TMDB_KEY: 'k'.repeat(32), STEAM_KEY: 'steamkey', IGDB_CLIENT_ID: 'i', IGDB_CLIENT_SECRET: 's', MAL_CLIENT_ID: 'mal', GOOGLE_CLIENT_ID: 'goo', GOOGLE_CLIENT_SECRET: 'gsecret' };
 async function ask(body, { keys = KEYS, signedIn = true, answer = () => ({}) } = {}) {
   const calls = [];
   const get = async (url, init = {}) => {
@@ -23,9 +23,11 @@ test('only signed-in people', async () => {
 
 test('says which services are on, never their keys', async () => {
   const on = await ask({ service: 'status' });
-  assert.deepEqual(on.body, { tmdb: true, steam: true, steam_search: true, igdb: true, mal: 'mal', push: false });
+  assert.deepEqual(on.body, { tmdb: true, steam: true, steam_search: true, igdb: true, mal: 'mal', google: 'goo', push: false });
+  // Google wants both.
+  assert.equal((await ask({ service: 'status' }, { keys: { ...KEYS, GOOGLE_CLIENT_SECRET: undefined } })).body.google, null);
   const off = await ask({ service: 'status' }, { keys: { SUPABASE_URL: 'https://sb' } });
-  assert.deepEqual(off.body, { tmdb: false, steam: false, steam_search: true, igdb: false, mal: null, push: false });
+  assert.deepEqual(off.body, { tmdb: false, steam: false, steam_search: true, igdb: false, mal: null, google: null, push: false });
   assert.equal((await ask({ service: 'tmdb', path: 'search/movie' }, { keys: { SUPABASE_URL: 'https://sb' } })).status, 501);
 });
 
@@ -37,6 +39,7 @@ test('only the calls Alvéa makes', async () => {
     { service: 'mal', path: 'users/@me' },
     { service: 'mal', path: 'anime/1', token: 't' },
     { service: 'steam', path: 'games', query: { steamid: '1&key=x' } },
+    { service: 'google', path: 'calendars/primary/events' },
     { service: 'autre', path: 'https://exemple.fr' },
   ]) {
     const r = await ask(bad);
@@ -68,6 +71,15 @@ test('MyAnimeList: signs in and updates with the person’s token', async () => 
   assert.equal(t.calls[0].body, 'grant_type=authorization_code&code=c&code_verifier=v&redirect_uri=https%3A%2F%2Fa&client_id=mal');
   const u = await ask({ service: 'mal', path: 'anime/1/my_list_status', method: 'PATCH', token: 'moi', body: { status: 'completed' } });
   assert.deepEqual([u.calls[0].method, u.calls[0].body, u.calls[0].headers.Authorization], ['PATCH', 'status=completed', 'Bearer moi']);
+});
+
+test('Google: signs in, then stays signed in, with a secret nobody sees', async () => {
+  const t = await ask({ service: 'google', path: 'token', body: { code: 'c', code_verifier: 'v', redirect_uri: 'https://a', client_secret: 'autre' } });
+  assert.equal(t.calls[0].url, 'https://oauth2.googleapis.com/token');
+  assert.equal(t.calls[0].body, 'grant_type=authorization_code&code=c&code_verifier=v&redirect_uri=https%3A%2F%2Fa&client_id=goo&client_secret=gsecret');
+  const r = await ask({ service: 'google', path: 'token', body: { grant_type: 'refresh_token', refresh_token: 'r' } });
+  assert.equal(r.calls[0].body, 'grant_type=refresh_token&refresh_token=r&client_id=goo&client_secret=gsecret');
+  assert.equal((await ask({ service: 'google', path: 'token' }, { keys: { SUPABASE_URL: 'https://sb' } })).status, 501);
 });
 
 test('Steam: a release date needs no key, and only a game number', async () => {

@@ -1,7 +1,7 @@
 import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
-import { typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, personIn, viewsHere } from '@alvea/model';
+import { isFromGoogle, typeFromGoogle, typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, personIn, viewsHere } from '@alvea/model';
 import { currentUserId } from './user';
 import { toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
@@ -24,7 +24,7 @@ export interface TypeIndex {
   /** The types as an alvéole sees them, with what it added; null: the Home, which sees them all. */
   in(spaceId: Id | null): TypeIndex;
   /** An object's type, as its own alvéole sees it: to be preferred to `byId` whenever there is an object. */
-  of(object: Pick<AlvObject, 'typeId' | 'spaceId'>): ObjectType | undefined;
+  of(object: Pick<AlvObject, 'typeId' | 'spaceId'> & Partial<Pick<AlvObject, 'id' | 'properties'>>): ObjectType | undefined;
 }
 
 export function indexTypes(rows: readonly ObjectType[]): TypeIndex {
@@ -38,7 +38,11 @@ export function indexTypes(rows: readonly ObjectType[]): TypeIndex {
       byId: new Map(list.map((t) => [t.id, t])),
       byKey: new Map(list.map((t) => [t.key, t])),
       in: scope,
-      of: (o) => scope(o.spaceId).byId.get(o.typeId),
+      of: (o) => {
+        const type = scope(o.spaceId).byId.get(o.typeId);
+        // What Google brought is Google's to change (decision 0046).
+        return type && o.id && o.properties && isFromGoogle({ id: o.id, properties: o.properties }) ? typeFromGoogle(type) : type;
+      },
     };
     scopes.set(spaceId, index);
     return index;

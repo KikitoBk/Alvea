@@ -174,7 +174,7 @@ test('Steam brings games, hours and achievements, and MyAnimeList goes both ways
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('relier steam');
   await page.getByRole('option', { name: /Relier Steam/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Comptes de jeux, films et animes' });
+  const dialog = page.getByRole('dialog', { name: 'Comptes reliés' });
   const steam = dialog.getByTestId('account-steam');
   // Without its key, the app says how to give it one.
   await expect(steam.getByRole('link', { name: 'ajoute un secret' })).toHaveAttribute('href', /supabase\.com\/dashboard\/project\/_\/functions\/secrets/);

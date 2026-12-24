@@ -1,5 +1,7 @@
+import { isAgendaOnly } from './agenda';
 import { QUIET_TYPE_KEYS } from './base-types';
 import { coercePropertyValue, isEmptyValue } from './properties';
+import { occurrences, repeats, shownValue } from './repeat';
 import { daysOf, parseWhen } from './when';
 import type {
   AlvObject,
@@ -13,10 +15,10 @@ import type {
   ViewQuery,
 } from './types';
 
-/** Reads "title" or a property key from an object. */
+/** Reads "title" or a property key from an object. Of what happens again, the next time. */
 export function fieldValue(object: AlvObject, field: string): PropertyValue {
   if (field === 'title') return object.title;
-  return object.properties[field] ?? null;
+  return shownValue(object, field) ?? null;
 }
 
 function compare(a: PropertyValue, b: PropertyValue): number {
@@ -39,7 +41,10 @@ function onDay(value: PropertyValue, { op, value: day }: Filter): PropertyValue 
 }
 
 export function matchesFilter(object: AlvObject, filter: Filter): boolean {
-  const value = onDay(fieldValue(object, filter.field), filter);
+  let value = onDay(fieldValue(object, filter.field), filter);
+  // Any of its times is that day.
+  const day = filter.value;
+  if (filter.field === 'date' && (filter.op === 'eq' || filter.op === 'neq') && typeof day === 'string' && parseWhen(day)?.start === day && repeats(object.properties) && occurrences(object.properties, day, day).length > 0) value = day;
   switch (filter.op) {
     case 'isEmpty':
       return isEmptyValue(value);
@@ -75,6 +80,8 @@ export function runQuery(
   typesById: ReadonlyMap<string, ObjectType>,
   /** Ids of what belongs to `query.within`. */
   members: ReadonlySet<string> = new Set(),
+  /** Where what an agenda brings has its place among the rest: a calendar. */
+  agendas = false,
 ): AlvObject[] {
   const typeKeys = query.typeKeys && query.typeKeys.length > 0 ? new Set(query.typeKeys) : null;
   const filters = query.filters ?? [];
@@ -83,6 +90,7 @@ export function runQuery(
     if (o.deletedAt || (query.within && !members.has(o.id))) return false;
     const type = typesById.get(o.typeId);
     if (typeKeys ? !type || !typeKeys.has(type.key) : type && QUIET_TYPE_KEYS.has(type.key)) return false;
+    if (!agendas && (!typeKeys || query.mixed) && isAgendaOnly(o)) return false;
     return filters.every((f) => matchesFilter(o, f));
   });
 

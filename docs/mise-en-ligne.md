@@ -78,7 +78,7 @@ Ensuite, chacun se connecte d'un clic, sans fabriquer de jeton.
 
 Dans Alvéa : Ctrl+K → « Ajouter ou créer un dépôt GitHub » → « Se connecter avec GitHub ».
 
-## 6. La fonction `alvea` : notifications app fermée, Steam, TMDB, MyAnimeList (≈ 5 min, facultatif)
+## 6. La fonction `alvea` : notifications app fermée, Google Agenda, Steam, TMDB, MyAnimeList (≈ 5 min, facultatif)
 
 Elle fait deux choses. **Les notifications quand Alvéa est fermée** : les points 1 et 2 suffisent, aucune clé à créer, à condition d'avoir relancé `schema.sql` (section « Mettre à jour le serveur »). Pour vérifier, dans Alvéa : cloche → **Essayer**, puis ferme l'app ; la notification arrive dans la minute.
 
@@ -95,10 +95,24 @@ Et **les jeux, films et livres**, qui marchent sans : elle y ajoute la recherche
 | `MAL_CLIENT_ID` | compte MyAnimeList | https://myanimelist.net/apiconfig → Create ID, App Redirect URL `https://kikitobk.github.io/Alvea/` |
 | `MAL_CLIENT_SECRET` | seulement si MyAnimeList en donne un | au même endroit |
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | jeux absents de Steam | https://dev.twitch.tv/console/apps |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Agenda dans le calendrier | section suivante |
 
 Dans Alvéa : Ctrl+K → « Relier Steam, MyAnimeList ou TMDB ».
 
-**Steam** : une fois `STEAM_KEY` ajoutée, « Se connecter avec Steam » suffit, pour toi comme pour les autres personnes. Steam ne donne une clé qu'à un compte qui a déjà acheté quelque chose, et peut demander de confirmer sur son app mobile. Les jeux ne sont visibles que si « Détails des jeux » est sur Public dans [la confidentialité du profil](https://steamcommunity.com/my/edit/settings). Une fois relié, la même fenêtre demande dans quelle liste les ranger.
+**Steam** : une fois `STEAM_KEY` ajoutée, « Se connecter avec Steam » suffit, pour toi comme pour les autres personnes. Steam ne donne une clé qu'à un compte qui a déjà acheté quelque chose, et peut demander de confirmer sur son app mobile. Les jeux ne sont visibles que si « Détails des jeux » est sur Public dans [la confidentialité du profil](https://steamcommunity.com/my/edit/settings). Une fois relié, la même fenêtre demande dans quelle alvéole les ranger.
+
+### Google Agenda (≈ 10 min, une seule fois)
+
+Gratuit. Une fois fait, chacun se connecte d'un clic avec son propre compte Google.
+
+1. **Dans Supabase**, Edge Functions → `alvea` → remplacer le contenu par celui de [`index.ts`](../backend/supabase/functions/alvea/index.ts), puis **Deploy** (seulement si la fonction date d'avant Google Agenda ; Alvéa le dit).
+2. **Sur Google Cloud**, [créer un projet](https://console.cloud.google.com/projectcreate) (nom : `Alvéa`), puis [activer l'API Google Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) dans ce projet.
+3. [Google Auth Platform](https://console.cloud.google.com/auth/overview) → **Commencer** : nom `Alvéa`, ton e-mail, audience **Externe**. Pas de logo : il demanderait une vérification.
+4. **Audience** → **Publier l'application** → confirmer. Laissée en test, Google déconnecte tout le monde au bout de 7 jours. La vérification proposée n'est pas nécessaire jusqu'à 100 personnes.
+5. **Clients** → **Créer un client** → type **Application Web** → **URI de redirection autorisés** : `https://kikitobk.github.io/Alvea/` (avec la barre finale) → **Créer**. Google montre l'identifiant et le secret ; le secret ne se revoit pas ensuite.
+6. **Dans Supabase**, Edge Functions → **Secrets** : `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`. Ils ne vont nulle part ailleurs.
+
+Dans Alvéa : calendrier → bouton agenda → « Montrer Google Agenda ici » → « C'est fait » → « Se connecter avec Google ». Google affiche « Google n'a pas validé cette application » : **Paramètres avancés → Accéder à Alvéa**. C'est normal, l'app n'est pas vérifiée par Google.
 
 ### Si la notification d'essai n'arrive pas
 

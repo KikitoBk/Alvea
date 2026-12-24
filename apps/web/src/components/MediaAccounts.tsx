@@ -1,22 +1,26 @@
 import { BROUGHT, MEDIA_KINDS, takesKind, type Id, type MediaKind } from '@alvea/model';
-import { ArrowUpRight, Copy, LoaderCircle, RefreshCw, X } from 'lucide-react';
+import { ArrowUpRight, LoaderCircle, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import { say } from '../data/acts';
+import { useAgenda } from '../data/agenda';
 import { useDb, useSpaces } from '../data/hooks';
 import { connectMal, connectSteam, connectTmdb, disconnect, signInSteam, STEAM_HIDDEN, syncAccount, useMediaAccounts, type AccountName } from '../data/mediaAccounts';
 import { secretsPage, services, useServices } from '../data/relay';
 import { setPlaceTakes } from '../data/repo';
 import { useUi } from '../state/ui';
+import { Copied } from './Copied';
+import { GoogleAgenda } from './GoogleAgenda';
 import { ago, CHIP, FIELD } from './githubShared';
 import { PlaceChips, usePlacesIn } from './InPlaces';
 
 const ROW = 'flex flex-wrap items-center gap-x-2.5 gap-y-1.5';
 
-/** Steam, MyAnimeList and TMDB: each optional, each in one step. */
+/** Google Agenda, Steam, MyAnimeList and TMDB: each optional, each in one step. */
 export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id | null }) {
   const close = () => {
     useMediaAccounts.setState({ returned: false });
+    useAgenda.setState({ returned: false });
     useUi.getState().setAccountsOpen(false);
   };
   const signedIn = useAccount((s) => s.mode === 'account');
@@ -53,7 +57,7 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
 
   return (
     <div className="scrim fixed inset-0 z-50 grid grid-cols-[minmax(0,500px)] place-items-start justify-center overflow-y-auto px-3 py-[8vh]" onMouseDown={close}>
-      <section role="dialog" aria-label="Comptes de jeux, films et animes" onMouseDown={(e) => e.stopPropagation()} className="glass-strong animate-pop w-full rounded-[22px] p-6" data-testid="media-accounts">
+      <section role="dialog" aria-label="Comptes reliés" onMouseDown={(e) => e.stopPropagation()} className="glass-strong animate-pop w-full rounded-[22px] p-6" data-testid="media-accounts">
         <header className="mb-2 flex items-start justify-between gap-4">
           <h2 className="font-display text-[26px] leading-tight font-bold">Comptes reliés</h2>
           <button type="button" onClick={close} aria-label="Fermer" className="rounded-full p-1.5 text-ink-muted hover:bg-ink/[0.07]">
@@ -89,6 +93,7 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
           </p>
         ) : (
           <>
+            <GoogleAgenda />
             <Service name="steam" title="Steam" on={on.steam} gives="Tes jeux, heures jouées et succès." missing={<SteamKey />}>
               {spaceId && <SteamSignIn spaceId={spaceId} where={where} />}
             </Service>
@@ -280,16 +285,6 @@ function SteamKey() {
         </p>
       )}
     </div>
-  );
-}
-
-function Copied({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button type="button" aria-label={`Copier ${text}`} onClick={() => void navigator.clipboard.writeText(text).then(() => setDone(true), () => undefined)} className="inline-flex items-center gap-1 rounded-md bg-field px-1.5 py-0.5 font-medium ring-1 ring-line ring-inset">
-      {text} <Copy size={11} className="text-ink-faint" />
-      {done && <span className="text-[12px] text-ink-faint">copié</span>}
-    </button>
   );
 }
 

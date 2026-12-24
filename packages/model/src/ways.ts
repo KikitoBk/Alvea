@@ -3,6 +3,7 @@
  * ones, in the same order, wherever it is: what differs is what is in it. They
  * are not stored until one is set, or things are placed in it. Pure.
  */
+import { isAgendaOnly } from './agenda';
 import { QUIET_TYPE_KEYS } from './base-types';
 import { MEDIA_KINDS } from './media';
 import type { AlvObject, Id, ObjectType, PropertyValues, ViewConfig, ViewDef, ViewQuery, ViewRenderer } from './types';
@@ -105,6 +106,10 @@ export interface Kind {
   /** For what comes from the catalogues. */
   media?: string;
   count: number;
+  /** How many are one's own, when an agenda brought the others. */
+  own?: number;
+  /** All of them were brought by an agenda: shown when one asks for them, or in a calendar (decision 0046). */
+  quiet?: boolean;
 }
 
 /** The kind a thing is of: its type, or its category for what comes from the catalogues. */
@@ -120,6 +125,7 @@ export function kindKey(typeKey: string, properties: PropertyValues): string {
  */
 export function kindsIn(objects: readonly AlvObject[], typeOf: (o: AlvObject) => ObjectType | undefined): Kind[] {
   const kinds = new Map<string, Kind>();
+  const own = new Map<string, number>();
   let followed = false;
   for (const o of objects) {
     const type = typeOf(o);
@@ -127,12 +133,14 @@ export function kindsIn(objects: readonly AlvObject[], typeOf: (o: AlvObject) =>
     if (type.key === PLACE_KEY && [o.properties.status, o.properties.due, o.properties.date].some((x) => x != null)) followed = true;
     const of = type.key === 'media_item' ? MEDIA_KINDS.find((k) => k.kind === o.properties.media_kind) : undefined;
     const key = kindKey(type.key, o.properties);
+    if (!isAgendaOnly(o)) own.set(key, (own.get(key) ?? 0) + 1);
     const known = kinds.get(key);
     if (known) known.count++;
     else kinds.set(key, { key, label: of?.plural ?? (type.pluralName || type.name), one: of?.label ?? type.name, type, ...(of ? { media: of.kind } : {}), count: 1 });
   }
   if (!followed) kinds.delete(PLACE_KEY);
-  return [...kinds.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'fr'));
+  const mine = (k: Kind) => own.get(k.key) ?? 0;
+  return [...kinds.values()].map((k) => (!mine(k) ? { ...k, quiet: true } : mine(k) < k.count ? { ...k, own: mine(k) } : k)).sort((a, b) => mine(b) - mine(a) || b.count - a.count || a.label.localeCompare(b.label, 'fr'));
 }
 
 /** "3 alvéoles", "12 jeux", "8 éléments": what a cell says of what is in it. */
@@ -140,9 +148,11 @@ export function tellInside(places: number, kinds: readonly Kind[]): string {
   const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
   if (places > 0) return count(places, 'alvéole', 'alvéoles');
   if (kinds.length === 0) return 'vide';
-  const only = kinds[0]!;
-  if (kinds.length === 1) return count(only.count, only.one.toLocaleLowerCase('fr'), only.label.toLocaleLowerCase('fr'));
-  return `${kinds.reduce((n, k) => n + k.count, 0)} éléments`;
+  // The hundreds an agenda brings are only told when there is nothing else.
+  const told = kinds.some((k) => !k.quiet) ? kinds.filter((k) => !k.quiet) : kinds;
+  const only = told[0]!;
+  if (told.length === 1) return count(only.own ?? only.count, only.one.toLocaleLowerCase('fr'), only.label.toLocaleLowerCase('fr'));
+  return `${told.reduce((n, k) => n + (k.own ?? k.count), 0)} éléments`;
 }
 
 const choiceOf = (type: ObjectType, wanted: string | undefined) => {
@@ -176,12 +186,13 @@ export function seeThrough(view: ViewDef, there: readonly Kind[], chosen: string
   const kinds = renderer === 'kanban' ? there.filter((k) => choiceOf(k.type, view.config.groupBy)) : renderer === 'pages' ? [] : [...there];
   const kind = kinds.find((k) => k.key === chosen) ?? (renderer === 'kanban' ? (kinds[0] ?? null) : null);
   // Everything there is, but the alvéoles themselves: their own chip shows them.
-  const things = kinds.filter((k) => k.type.key !== PLACE_KEY);
+  const told = kinds.filter((k) => k.type.key !== PLACE_KEY);
+  const things = told.some((k) => !k.quiet) ? told.filter((k) => !k.quiet) : told;
   const about = kind ? [kind] : !ABOUT.has(renderer) ? [] : things.length === 0 ? kinds : [...things.filter((k) => !NOT_ADDED.has(k.type.key)), ...things.filter((k) => NOT_ADDED.has(k.type.key))];
   if (about.length === 0) return { view, kinds: kinds.length > 1 ? kinds : [], kind };
   const typeKeys = [...new Set(about.map((k) => k.type.key))];
   const media = about.length === 1 ? about[0]!.media : undefined;
-  const query: ViewQuery = { ...view.query, typeKeys, ...(media ? { filters: [...(view.query.filters ?? []), { field: 'media_kind', op: 'eq', value: media }] } : {}) };
+  const query: ViewQuery = { ...view.query, typeKeys, ...(!kind && kinds.length > 1 ? { mixed: true } : {}), ...(media ? { filters: [...(view.query.filters ?? []), { field: 'media_kind', op: 'eq', value: media }] } : {}) };
   const config: ViewConfig = { ...view.config };
   if (renderer === 'kanban') config.groupBy = choiceOf(about[0]!.type, config.groupBy)?.key;
   // In progress, to discover, done: how one looks at things of one kind.

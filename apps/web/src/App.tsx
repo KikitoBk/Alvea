@@ -23,6 +23,7 @@ import { useTemplateKeeper } from './data/templates';
 import { TemplateDialog, useNewGddTemplate } from './components/Templates';
 import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
+import { useAgenda, useAgendaSync } from './data/agenda';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
 import { createRelation, createView } from './data/repo';
 import { HereContext, useWhere } from './data/places';
@@ -162,12 +163,14 @@ function Workspace() {
   const openDesign = useUi((s) => s.openDesign);
   const newGddTemplate = useNewGddTemplate(types);
   useMediaAccountSync();
+  useAgendaSync();
   useSharedAddress();
   useTreeFromHestia(db, spaces, allTypes);
   const addDialog = useUi((s) => s.addDialog);
   const typeDialog = useUi((s) => s.typeDialog);
   const accountsOpen = useUi((s) => s.accountsOpen);
   const accountsReturned = useMediaAccounts((s) => s.returned);
+  const agendaReturned = useAgenda((s) => s.returned);
   const backupOpen = useUi((s) => s.backupOpen);
   const readingId = useUi((s) => s.readingId);
   const addFiles = useAddFiles();
@@ -367,7 +370,7 @@ function Workspace() {
       <Suspense fallback={null}>
         {typeDialog && <TypesDialog types={allTypes} defaultSpaceId={target?.id ?? null} />}
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
-        {(accountsOpen || accountsReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
+        {(accountsOpen || accountsReturned || agendaReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
         <Designs types={types} />
         {backupOpen && <BackupDialog />}
         {readingId && <EpubReader key={readingId} id={readingId} />}

@@ -63,6 +63,10 @@ import {
   typeThere,
   type AlvObject,
   idThere,
+  GONE_KEY,
+  hasOwn,
+  isFromGoogle,
+  type AgendaPlan,
   inOrder,
   type RestorePlan,
   type RowChange,
@@ -142,9 +146,9 @@ export async function patchObject(
     const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
     if (!row) return;
     const at = nowIso();
-    // A commit's title is its message: it cannot change.
+    // A commit's title is its message, that of an event of Google's is Google's: they cannot change.
     const { title, ...rest } = patch;
-    const { object, diff } = applyPatch(toObject(row), title === undefined || isGitHubCommitId(id) ? rest : patch, type, at);
+    const { object, diff } = applyPatch(toObject(row), title === undefined || isGitHubCommitId(id) || isFromGoogle(toObject(row)) ? rest : patch, type, at);
     if (Object.keys(diff).length === 0) return;
     const [key = '', ...others] = Object.keys(diff);
     const def = type?.properties.find((d) => `properties.${d.key}` === key);
@@ -301,11 +305,11 @@ export async function setParent(db: PowerSyncDatabase, id: Id, from: Id | null, 
 }
 
 /**
- * Whether GitHub or a linked account would bring it back: its line stays, empty,
+ * Whether GitHub, Google or a linked account would bring it back: its line stays, empty,
  * so that they do not (decision 0034).
  */
 const comesFromElsewhere = (o: { id: Id; properties: PropertyValues }) =>
-  parseGitHubObjectId(o.id) !== null || isGitHubCommitId(o.id) || Object.values(ACCOUNT_KEYS).some((k) => o.properties[k] != null) || o.properties.steam_id != null;
+  parseGitHubObjectId(o.id) !== null || isGitHubCommitId(o.id) || isFromGoogle(o) || Object.values(ACCOUNT_KEYS).some((k) => o.properties[k] != null) || o.properties.steam_id != null;
 
 /** For good, with its links and its places. Not to be taken back; its files are for the caller (`forgetFiles`). */
 export async function eraseObjects(db: PowerSyncDatabase, ids: readonly Id[]): Promise<void> {
@@ -1604,6 +1608,127 @@ async function patchQuietly(tx: Transaction, id: Id, properties: PropertyValues,
   const told = Object.keys(diff).length > 0;
   await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(object.properties), told ? at : (row.updated_at ?? at), id]);
   if (told) await logActivity(tx, id, 'update', diff, at);
+}
+
+// ---------------------------------------------------------------------------
+// Google Agenda (decision 0046). What Google changes is not an action of the
+// person: it cannot be undone, and leaves no line in the history.
+
+interface AgendaPlace {
+  spaceId: Id;
+  placeId: Id | null;
+}
+const HOLDS = 'relation.belongs_to';
+
+async function putEventsIn(tx: Transaction, ids: readonly Id[], { spaceId, placeId }: AgendaPlace, at: string): Promise<void> {
+  if (!placeId || ids.length === 0) return;
+  // The same id on every device: an event is in its alvéole once.
+  const links = ids.map((id) => ({ id: `listed:${id}:${placeId}`, from_id: id }));
+  await tx.execute(
+    `INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at)
+     SELECT value ->> 'id', ?, value ->> 'from_id', ?, ?, ? FROM json_each(?)
+     WHERE NOT EXISTS (SELECT 1 FROM relations r WHERE r.from_id = value ->> 'from_id' AND r.to_id = ? AND r.type_id = ?)`,
+    [spaceId, placeId, HOLDS, at, JSON.stringify(links), placeId, HOLDS],
+  );
+}
+
+/** What Google answered, written down. A few at a time: an agenda holds hundreds, and the app goes on meanwhile. */
+export async function applyAgendaPlan(db: PowerSyncDatabase, to: AgendaPlace, plan: AgendaPlan): Promise<void> {
+  const at = nowIso();
+  for (const { some } of pieces(plan.create))
+    await db.writeTransaction(async (tx) => {
+      const there = new Set((await tx.getAll<{ id: string }>('SELECT id FROM objects WHERE id IN (SELECT value FROM json_each(?))', [JSON.stringify(some.map((c) => c.id))])).map((r) => r.id));
+      const rows = some.filter((c) => !there.has(c.id)).map((c) => ({ id: c.id, title: c.title, properties: JSON.stringify(c.properties) }));
+      await tx.execute(
+        `INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at)
+         SELECT value ->> 'id', ?, 'type.event', value ->> 'title', value ->> 'properties', NULL, ?, ?, NULL FROM json_each(?)`,
+        [to.spaceId, at, at, JSON.stringify(rows)],
+      );
+      await putEventsIn(tx, rows.map((r) => r.id), to, at);
+    });
+  for (const { some } of pieces(plan.update, 100))
+    await db.writeTransaction(async (tx) => {
+      for (const u of some) {
+        const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [u.id]);
+        if (!row) continue;
+        const properties = Object.fromEntries(Object.entries({ ...toObject(row).properties, ...u.properties }).filter(([, v]) => v !== null));
+        await tx.execute('UPDATE objects SET title = ?, properties = ?, deleted_at = ?, updated_at = ? WHERE id = ?', [u.title ?? row.title, JSON.stringify(properties), u.back ? null : row.deleted_at, at, u.id]);
+      }
+      await putEventsIn(tx, some.flatMap((u) => (u.back ? [u.id] : [])), to, at);
+    });
+  await removeAgendaEvents(db, plan.remove, to.placeId);
+}
+
+/**
+ * Google has them no more, or their agenda is not followed any longer. They
+ * go for good, as Google can give them again; but one that someone added to (a
+ * page, tags, a link) waits in the trash.
+ */
+export async function removeAgendaEvents(db: PowerSyncDatabase, ids: readonly Id[], placeId: Id | null): Promise<{ removed: number; kept: number }> {
+  const at = nowIso();
+  const done = { removed: 0, kept: 0 };
+  // Few at a time: the server is told of each by its id, in an address.
+  for (const { some } of pieces(ids, 25))
+    await db.writeTransaction(async (tx) => {
+      const bare: Id[] = [];
+      for (const id of some) {
+        const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+        if (!row) continue;
+        const o = toObject(row);
+        if (o.properties.erased) bare.push(id);
+        // Someone put it in the trash: it is where they left it.
+        else if (o.deletedAt) continue;
+        else if (await addedTo(tx, o, placeId)) {
+          await tx.execute('UPDATE objects SET properties = ?, deleted_at = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...o.properties, [GONE_KEY]: true }), at, at, id]);
+          done.kept++;
+        } else {
+          bare.push(id);
+          done.removed++;
+        }
+      }
+      const list = JSON.stringify(bare);
+      for (const one of ['from_id', 'to_id']) await tx.execute(`DELETE FROM relations WHERE id IN (SELECT id FROM relations WHERE ${one} IN (SELECT value FROM json_each(?)))`, [list]);
+      await tx.execute('DELETE FROM view_items WHERE object_id IN (SELECT value FROM json_each(?))', [list]);
+      await tx.execute('DELETE FROM objects WHERE id IN (SELECT value FROM json_each(?))', [list]);
+    });
+  return done;
+}
+/** Something of someone's: in the event itself, or a link other than to the alvéole its agenda goes in. */
+async function addedTo(tx: Transaction, o: AlvObject, placeId: Id | null): Promise<boolean> {
+  return hasOwn(o) || (await tx.getOptional('SELECT id FROM relations WHERE to_id = ?1 OR (from_id = ?1 AND NOT (type_id = ?2 AND to_id = ?3)) LIMIT 1', [o.id, HOLDS, placeId ?? ''])) !== null;
+}
+
+/**
+ * The events of an agenda go to another alvéole. In the same one, they are only
+ * put in another place of it; else those someone added to are carried, and the
+ * others go: the next reading brings them there.
+ */
+export async function moveAgendaEvents(db: PowerSyncDatabase, ids: readonly Id[], from: AgendaPlace, to: AgendaPlace): Promise<void> {
+  const at = nowIso();
+  const leave = (tx: Transaction, some: readonly Id[]) => (from.placeId ? tx.execute('DELETE FROM relations WHERE id IN (SELECT id FROM relations WHERE to_id = ? AND type_id = ? AND from_id IN (SELECT value FROM json_each(?)))', [from.placeId, HOLDS, JSON.stringify(some)]) : null);
+  if (from.spaceId === to.spaceId) {
+    for (const { some } of pieces(ids))
+      await db.writeTransaction(async (tx) => {
+        await leave(tx, some);
+        await putEventsIn(tx, some, to, at);
+      });
+    return;
+  }
+  const own = await db.readTransaction(async (tx) => {
+    const kept: Id[] = [];
+    for (const id of ids) {
+      const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+      if (row && (await addedTo(tx, toObject(row), from.placeId))) kept.push(id);
+    }
+    return kept;
+  });
+  if (own.length > 0) {
+    await db.writeTransaction(async (tx) => void (await leave(tx, own)));
+    await moveObjects(db, own, to.spaceId);
+    await db.writeTransaction((tx) => putEventsIn(tx, own.map((id) => idThere(id, to.spaceId)), to, at));
+  }
+  const carried = new Set(own);
+  await removeAgendaEvents(db, ids.filter((id) => !carried.has(id)), from.placeId);
 }
 
 /** The account took the change: both sides agree again. */

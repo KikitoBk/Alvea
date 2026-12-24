@@ -33,11 +33,11 @@ export function toIcs(items: readonly CalendarItem[], now: Date): string {
     if (i.allDay) lines.push(`DTSTART;VALUE=DATE:${day(i.first)}`, `DTEND;VALUE=DATE:${day(addDays(i.last, 1))}`);
     else lines.push(`DTSTART:${moment(i.start)}`, ...(i.end > i.start ? [`DTEND:${moment(i.end)}`] : []));
     const label = i.def.key === 'release' && typeof p.release_label === 'string' ? ` : ${p.release_label}` : '';
-    lines.push(`SUMMARY:${escape(`${i.object.title || i.type?.name || 'Sans titre'}${label}`)}`);
+    lines.push(`SUMMARY:${escape(`${i.title || i.object.title || i.type?.name || 'Sans titre'}${label}`)}`);
     if (typeof p.place === 'string') lines.push(`LOCATION:${escape(p.place)}`);
     for (const r of remindersOf(p).filter((x) => x.field === i.def.key)) {
       const at = reminderTime(i.value, r);
-      if (at) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escape(i.object.title || 'Rappel')}`, `TRIGGER;VALUE=DATE-TIME:${moment(at)}`, 'END:VALARM');
+      if (at) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escape(i.title || i.object.title || 'Rappel')}`, `TRIGGER;VALUE=DATE-TIME:${moment(at)}`, 'END:VALARM');
     }
     lines.push('END:VEVENT');
   }

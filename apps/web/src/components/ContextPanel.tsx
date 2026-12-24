@@ -1,5 +1,5 @@
-import { PLACE_TYPE, QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPropertyValue, isPlace, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
-import { ChevronDown, Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
+import { GOOGLE_LINK_KEY, PLACE_TYPE, QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPropertyValue, isFromGoogle, isPlace, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
+import { ArrowUpRight, ChevronDown, Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, type TypeIndex } from '../data/hooks';
 import { addChoice, changeObjectType, createRelation, deleteRelation, patchObject } from '../data/repo';
@@ -104,7 +104,7 @@ function TypeChip({ object, type, types }: { object: AlvObject; type: ObjectType
     </>
   );
   // A type that is gone (deleted elsewhere) can be replaced too.
-  if (type && !canChangeType(type))
+  if (type && (!canChangeType(type) || isFromGoogle(object)))
     return (
       <span className={look} style={{ color: typeColor(type) }}>
         {label}
@@ -157,6 +157,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
   return (
     <>
       <TitleEditor key={object.id} object={object} type={type} />
+      {isFromGoogle(object) && <FromGoogle object={object} />}
       {isPlace(object) && !beside && <EnterPlace object={object} />}
       {pageId !== object.id && <FilePreview object={object} />}
       {type?.key === 'design' && pageId !== object.id && !drawn && <DesignPreview object={object} />}
@@ -173,7 +174,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
 
       {(type?.key !== 'component' || type.properties.some((def) => !def.hidden)) && <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
         {!type?.properties.some((def) => !def.hidden) && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
-        {type?.properties.filter((def) => !def.hidden && !((def.source === 'steam' || def.source === 'catalog') && object.properties[def.key] == null) && !(def.implied && type.properties.some((d) => d.key === 'due') && object.properties[def.key] == null)).map((def) => (
+        {type?.properties.filter((def) => !def.hidden && !((def.source === 'steam' || def.source === 'catalog' || def.source === 'google') && object.properties[def.key] == null) && !(def.implied && type.properties.some((d) => d.key === 'due') && object.properties[def.key] == null)).map((def) => (
           <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
             <span className="truncate text-ink-faint" title={def.label}>
               {def.label}
@@ -184,7 +185,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
               onChange={(value) => patchObject(db, object.id, { properties: { [def.key]: value } }, type)}
               properties={object.properties}
               onPatch={(properties) => void patchObject(db, object.id, { properties }, type)}
-              item={def.kind === 'date' ? calendarItems([object], () => type, [def.key])[0] : undefined}
+              item={def.kind === 'date' && !def.source ? calendarItems([object], () => type, [def.key])[0] : undefined}
               onAddChoice={def.owner ? (label) => void addChoice(db, object.id, type, def.key, label) : undefined}
             />
           </div>
@@ -218,7 +219,7 @@ function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | u
   return (
     <textarea
       aria-label="Titre"
-      readOnly={type?.key === 'commit'}
+      readOnly={type?.key === 'commit' || isFromGoogle(object)}
       rows={2}
       value={title.draft}
       onChange={(e) => title.change(e.target.value)}
@@ -232,6 +233,21 @@ function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | u
       placeholder="Sans titre"
       className="font-display field-sizing-content w-full resize-none bg-transparent px-5 pt-3 pb-4 text-[28px] leading-[1.05] font-bold tracking-[-0.02em] placeholder:text-ink-faint focus:outline-none [font-stretch:85%]"
     />
+  );
+}
+
+/** Where it is changed: the rest of the panel (its page, its links, its reminders) is one's own. */
+function FromGoogle({ object }: { object: AlvObject }) {
+  const link = object.properties[GOOGLE_LINK_KEY];
+  return (
+    <p className="-mt-1 flex flex-wrap items-center gap-x-2 px-5 pb-4 text-[13px] text-ink-faint">
+      Vient de Google Agenda
+      {typeof link === 'string' && /^https:\/\//.test(link) && (
+        <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-amber-strong hover:underline">
+          Le modifier <ArrowUpRight size={13} />
+        </a>
+      )}
+    </p>
   );
 }
 

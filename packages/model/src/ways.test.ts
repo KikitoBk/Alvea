@@ -81,6 +81,14 @@ describe('what is in it', () => {
     expect(tellInside(0, [])).toBe('vide');
   });
 
+  it('does not count what an agenda brought among one’s own things', () => {
+    const brought = [1, 2, 3].map((i) => ({ ...o(`e${i}`, 'event', { date: '2026-12-20' }), id: `google:s:k-${i}` }));
+    expect(tellInside(0, kinds(...brought))).toBe('3 événements');
+    expect(tellInside(0, kinds(film, ...brought))).toBe('1 film');
+    expect(tellInside(0, kinds(o('Playtest', 'event', {}), ...brought))).toBe('1 événement');
+    expect(tellInside(0, kinds(film, o('Playtest', 'event', {}), ...brought))).toBe('2 éléments');
+  });
+
   it('decides what a view shows: games in their shelves, and it adds games', () => {
     const { view, kinds: choice } = seeThrough(way(P, 'list'), kinds(...games), null);
     expect(view.query.typeKeys).toEqual(['media_item']);

@@ -8,14 +8,14 @@ import type { AlvObject, Id, ObjectType, PropertyDef, Relation } from './types';
 
 const HOLDS = 'relation.belongs_to';
 
-/** An id made of its alvéole and of something outside: GitHub or the members would make it again where it was. */
-export const staysPut = (id: Id): boolean => /^(github|person):/.test(id);
+/** An id made of its alvéole and of something outside: GitHub, Google or the members would make it again where it was. */
+export const staysPut = (id: Id): boolean => /^(github|person|google):/.test(id);
 
 /** Whether an object can be sent to another alvéole by itself. An issue goes with its repository. */
 export const canMove = (object: Pick<AlvObject, 'id'>): boolean => !staysPut(object.id);
 
-/** What an id becomes in another alvéole: the same, but for what comes from GitHub, which its next import must find there. */
-export const idThere = (id: Id, to: Id): Id => id.replace(/^github:[^:]+:/, `github:${to}:`);
+/** What an id becomes in another alvéole: the same, but for what comes from GitHub or Google, which the next import must find there. */
+export const idThere = (id: Id, to: Id): Id => id.replace(/^(github|google):[^:]+:/, (_, from: string) => `${from}:${to}:`);
 
 type Held = Pick<AlvObject, 'id' | 'typeId' | 'spaceId' | 'deletedAt'> & { properties?: Record<string, unknown> };
 
@@ -44,7 +44,7 @@ export function movesWith(id: Id, objects: ReadonlyMap<Id, Held>, relations: rea
   }
   // Everything under it, then without what something else holds, until nothing more has to stay.
   const all = new Set<Id>([id]);
-  for (const at of all) for (const held of inside.get(at) ?? []) if (canMove(objects.get(held)!)) all.add(held);
+  for (const at of all) for (const held of inside.get(at) ?? []) if (canMove(objects.get(held)!) || held.startsWith('google:')) all.add(held);
   for (let changed = true; changed; ) {
     changed = false;
     for (const at of all)

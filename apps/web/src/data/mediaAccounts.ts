@@ -17,9 +17,9 @@ import {
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { keepPlace } from '../state/ui';
 import { useAccount } from './account';
 import { useDb, useObjects } from './hooks';
+import { answer, here, leave, secret, type Leaving } from './leaving';
 import { relay, RelayError } from './relay';
 import { applyAccountPlan, setAgreed } from './repo';
 import { toObject } from './rows';
@@ -110,23 +110,6 @@ async function linkSteam(db: PowerSyncDatabase, steamid: string, spaceId: Id, wi
   await syncAccount(db, 'steam');
 }
 
-const LEAVING = 'alvea.accounts.leaving';
-const here = () => new URL(import.meta.env.BASE_URL, window.location.origin).href;
-interface Leaving {
-  account: AccountName;
-  spaceId: Id;
-  state: string;
-  verifier?: string;
-  withUnplayed?: boolean;
-}
-/** Goes to the service's own page, in this tab. One comes back where one was. */
-function leave(leaving: Leaving, page: string) {
-  sessionStorage.setItem(LEAVING, JSON.stringify(leaving));
-  keepPlace();
-  window.location.assign(page);
-}
-const secret = () => [...crypto.getRandomValues(new Uint8Array(48))].map((b) => b.toString(16).padStart(2, '0')).join('');
-
 export function signInSteam(spaceId: Id, withUnplayed: boolean) {
   const leaving: Leaving = { account: 'steam', spaceId, state: secret(), withUnplayed };
   leave(leaving, steamSignIn(here(), leaving.state));
@@ -144,45 +127,31 @@ export async function connectTmdb(spaceId: Id): Promise<void> {
   leave({ account: 'tmdb', spaceId, state: token }, `https://www.themoviedb.org/authenticate/${encodeURIComponent(token)}?redirect_to=${encodeURIComponent(here())}`);
 }
 
-/** Read before anything else can: the answer in the address bar is used once. */
-const answer = (() => {
-  try {
-    const raw = sessionStorage.getItem(LEAVING);
-    const q = new URLSearchParams(window.location.search);
-    if (!raw || !(q.has('code') || q.has('error') || q.has('request_token') || q.has('denied') || q.has('openid.mode'))) return null;
-    sessionStorage.removeItem(LEAVING);
-    window.history.replaceState(window.history.state, '', window.location.pathname);
-    return { leaving: JSON.parse(raw) as Leaving, q };
-  } catch {
-    return null;
-  }
-})();
-
 let arrived = false;
 async function arrive(db: PowerSyncDatabase): Promise<void> {
-  if (!answer || arrived) return;
+  if (!answer || arrived || !answer.leaving.spaceId || answer.leaving.account === 'google') return;
   arrived = true;
   const { leaving, q } = answer;
-  const name = leaving.account;
-  useMediaAccounts.setState((s) => ({ returned: true, chosen: leaving.spaceId, busy: { ...s.busy, [name]: true } }));
+  const { account: name, spaceId } = answer.leaving as { account: AccountName; spaceId: Id };
+  useMediaAccounts.setState((s) => ({ returned: true, chosen: spaceId, busy: { ...s.busy, [name]: true } }));
   try {
     if (q.has('error') || q.get('denied') === 'true') throw new Error('La connexion a été refusée ou annulée.');
     if (name === 'steam') {
       // Not checked with Steam a second time: it opens nothing here, it only says whose public profile to read.
       const steamid = steamSignedIn(q, leaving.state);
       if (!steamid) throw new Error('Steam n’a pas confirmé la connexion : recommence.');
-      return await linkSteam(db, steamid, leaving.spaceId, leaving.withUnplayed ?? false);
+      return await linkSteam(db, steamid, spaceId, leaving.withUnplayed ?? false);
     }
     if (name === 'mal') {
       if (q.get('state') !== leaving.state) throw new Error('Cette réponse ne correspond pas à ta demande : recommence.');
       const t = await relay<MalToken>({ service: 'mal', path: 'token', body: { code: q.get('code'), code_verifier: leaving.verifier, redirect_uri: here() } });
       const me = await relay<{ name?: string }>({ service: 'mal', path: 'users/@me', token: t.access_token });
-      save({ mal: { spaceId: leaving.spaceId, name: me.name ?? 'MyAnimeList', ...malToken(t) } });
+      save({ mal: { spaceId, name: me.name ?? 'MyAnimeList', ...malToken(t) } });
     } else {
       if (q.get('request_token') !== leaving.state) throw new Error('Cette réponse ne correspond pas à ta demande : recommence.');
       const { session_id: session } = await relay<{ session_id: string }>({ service: 'tmdb', path: 'authentication/session/new', method: 'POST', body: { request_token: leaving.state } });
       const me = await relay<{ id: number; username?: string }>({ service: 'tmdb', path: 'account', query: { session_id: session } });
-      save({ tmdb: { spaceId: leaving.spaceId, name: me.username ?? 'TMDB', session, accountId: me.id } });
+      save({ tmdb: { spaceId, name: me.username ?? 'TMDB', session, accountId: me.id } });
     }
     useMediaAccounts.setState((s) => ({ busy: { ...s.busy, [name]: false } }));
     await syncAccount(db, name);

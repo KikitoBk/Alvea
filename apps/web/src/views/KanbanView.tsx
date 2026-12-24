@@ -11,7 +11,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { cardChoices, formatWhen, mainDateKey, findOption, groupBySelect, nextState, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
+import { cardChoices, formatWhen, mainDateKey, findOption, groupBySelect, nextState, shownValue, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { CalendarDays, Plus } from 'lucide-react';
 import { githubToken } from '../data/github';
 import { useState } from 'react';
@@ -207,7 +207,7 @@ function Card({
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
   // Themes may set high-priority cards apart (Miel brut pours them in ink).
   const heavy = priority?.value === 'high';
-  const due = object.properties[mainDateKey(type)] ?? null;
+  const due = shownValue(object, mainDateKey(type)) ?? null;
   const choices = cardChoices(object, type, ['status', 'priority', groupKey]);
 
   return (

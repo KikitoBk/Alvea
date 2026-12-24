@@ -23,7 +23,7 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react';
-import { cardChoices, formatWhen, mainDateKey, autoPlace,
+import { cardChoices, formatWhen, mainDateKey, shownValue, autoPlace,
   buildGraph,
   findOption,
   type AlvObject,
@@ -470,7 +470,7 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
   const status = statusDef ? findOption(statusDef, object.properties.status ?? null) : undefined;
   const priorityDef = type?.properties.find((p) => p.key === 'priority');
   const priority = priorityDef ? findOption(priorityDef, object.properties.priority ?? null) : undefined;
-  const due = object.properties[mainDateKey(type)] ?? null;
+  const due = shownValue(object, mainDateKey(type)) ?? null;
   const choices = cardChoices(object, type, ['status', 'priority']);
   const color = typeColor(type);
   const heavy = priority?.value === 'high';

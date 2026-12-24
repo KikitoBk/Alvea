@@ -72,7 +72,7 @@ export interface PropertyDef {
    * read-only in the app, rewritten by each import. Kept in properties so
    * views can filter, sort and group on it like on anything else.
    */
-  source?: 'github' | 'file' | 'steam' | 'catalog';
+  source?: 'github' | 'file' | 'steam' | 'catalog' | 'google';
   /** Text on several lines. */
   multiline?: boolean;
   /** How a number reads: "2,4 Mo", "12 h". */
@@ -191,6 +191,8 @@ export interface ViewQuery {
   typeKeys?: string[];
   filters?: Filter[];
   sort?: Sort[];
+  /** Worked out by `seeThrough`, never stored: all kinds of things together, so what an agenda brings by the hundred stays out (decision 0046). */
+  mixed?: boolean;
 }
 
 export interface ViewConfig {

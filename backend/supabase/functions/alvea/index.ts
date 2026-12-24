@@ -10,7 +10,8 @@
  * database when something is due. That part needs no secret of ours.
  *
  * Secrets, all optional: TMDB_KEY, STEAM_KEY, IGDB_CLIENT_ID,
- * IGDB_CLIENT_SECRET, MAL_CLIENT_ID, MAL_CLIENT_SECRET.
+ * IGDB_CLIENT_SECRET, MAL_CLIENT_ID, MAL_CLIENT_SECRET, GOOGLE_CLIENT_ID,
+ * GOOGLE_CLIENT_SECRET.
  */
 
 export type Env = (name: string) => string | undefined;
@@ -259,6 +260,8 @@ export async function handle(req: Request, env: Env, get: Fetch = fetch): Promis
         igdb: Boolean(env('IGDB_CLIENT_ID') && env('IGDB_CLIENT_SECRET')),
         // Public by design: it names the app on MyAnimeList's consent page.
         mal: env('MAL_CLIENT_ID') ?? null,
+        // The same for Google, which wants its secret too.
+        google: (env('GOOGLE_CLIENT_SECRET') && env('GOOGLE_CLIENT_ID')?.trim()) || null,
         push: Boolean(serverKey(env)),
       });
 
@@ -312,6 +315,20 @@ export async function handle(req: Request, env: Env, get: Fetch = fetch): Promis
           ...(write ? { body: params(ask.body) } : {}),
         }),
       );
+    }
+
+    // Google Agenda (decision 0046): only the sign-in passes here, for the secret. Agendas are read by the device itself.
+    case 'google': {
+      const id = env('GOOGLE_CLIENT_ID')?.trim();
+      const secret = env('GOOGLE_CLIENT_SECRET')?.trim();
+      if (!id || !secret) return no('Google Agenda n’est pas activé', 501);
+      if (path !== 'token') return no('Demande inconnue', 400);
+      const b = ask.body ?? {};
+      const form =
+        b.grant_type === 'refresh_token'
+          ? { grant_type: 'refresh_token', refresh_token: b.refresh_token }
+          : { grant_type: 'authorization_code', code: b.code, code_verifier: b.code_verifier, redirect_uri: b.redirect_uri };
+      return pass(await get('https://oauth2.googleapis.com/token', { method: 'POST', body: params({ ...form, client_id: id, client_secret: secret }) }));
     }
   }
   return no('Service inconnu', 400);

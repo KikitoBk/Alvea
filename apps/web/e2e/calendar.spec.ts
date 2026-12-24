@@ -241,7 +241,8 @@ test('the dates leave for another calendar, with their reminders', async ({ page
   await start(page);
   await add(page, [['event', 'Vacances', { date: '2026-12-20/2026-12-27', reminders: ['date@1440'] }]]);
   await openCalendar(page);
-  const [download] = await Promise.all([page.waitForEvent('download'), calendar(page).getByRole('button', { name: 'Exporter vers un autre agenda' }).click()]);
+  await calendar(page).getByRole('button', { name: 'Autres agendas' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Exporter ces dates' }).click()]);
   expect(download.suggestedFilename()).toBe('Calendrier.ics');
   const text = await readFile((await download.path())!, 'utf8');
   expect(text).toContain('SUMMARY:Vacances');

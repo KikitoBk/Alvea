@@ -4,8 +4,9 @@
  * the date's key and how many minutes before, "due@60". Pure.
  */
 import { isDone } from './calendar';
+import { occurrences, repeats } from './repeat';
 import type { AlvObject, Id, ObjectType, PropertyValue } from './types';
-import { dateOf, daysOf, formatWhen, parseWhen, spanOf } from './when';
+import { addDays, dateOf, dayOf, daysOf, formatWhen, parseWhen, spanOf } from './when';
 
 export interface Reminder {
   field: string;
@@ -84,15 +85,21 @@ export interface Notice {
   at: Date;
 }
 
-export function reminderNotices(object: AlvObject, type: ObjectType | undefined): Notice[] {
+/** What happens again rings each time: a reminder can be a week ahead, and the last days are still told. */
+const AROUND = { before: 8, after: 68 };
+
+export function reminderNotices(object: AlvObject, type: ObjectType | undefined, now: Date = new Date()): Notice[] {
   if (object.deletedAt || isDone(object, type)) return [];
+  const today = dayOf(now);
   return remindersOf(object.properties).flatMap((r) => {
     const def = type?.properties.find((d) => d.key === r.field);
-    const value = object.properties[r.field];
-    const at = def && reminderTime(value, r);
-    if (!at) return [];
+    if (!def) return [];
+    const times: { value: unknown; title?: string }[] = r.field === 'date' && repeats(object.properties) ? occurrences(object.properties, addDays(today, -AROUND.before), addDays(today, AROUND.after)) : [{ value: object.properties[r.field] }];
     const label = def.key === 'date' ? '' : `${def.label} : `;
-    return [{ id: `reminder:${object.id}:${r.field}:${at.toISOString()}`, objectId: object.id, kind: 'reminder' as const, title: object.title || type?.name || 'Rappel', body: `${label}${formatWhen(value)}`, at }];
+    return times.flatMap(({ value, title }) => {
+      const at = reminderTime(value, r);
+      return at ? [{ id: `reminder:${object.id}:${r.field}:${at.toISOString()}`, objectId: object.id, kind: 'reminder' as const, title: title || object.title || type?.name || 'Rappel', body: `${label}${formatWhen(value)}`, at }] : [];
+    });
   });
 }
 

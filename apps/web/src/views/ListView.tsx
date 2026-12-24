@@ -1,4 +1,4 @@
-import { findOption, formatPropertyValue, groupBySelect, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
+import { findOption, formatPropertyValue, groupBySelect, shownValue, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { Plus } from 'lucide-react';
 import { Badge, TypeIcon, typeColor } from '../components/ui';
 import type { TypeIndex } from '../data/hooks';
@@ -98,7 +98,7 @@ function Row({
         {space && <span className="shrink-0 text-[12px] text-ink-faint">{space.name}</span>}
         <span className="flex shrink-0 items-center gap-1.5 max-sm:hidden">
           {own.map((def) => {
-            const value = object.properties[def.key];
+            const value = shownValue(object, def.key);
             const text = formatPropertyValue(def, value);
             if (!text) return null;
             if (def.kind === 'select') {

@@ -1,4 +1,4 @@
-import { QUIET_TYPE_KEYS, type AlvObject, type PropertyValue, type Space, type ViewDef } from '@alvea/model';
+import { isFromGoogle, QUIET_TYPE_KEYS, type AlvObject, type PropertyValue, type Space, type ViewDef } from '@alvea/model';
 import { Plus } from 'lucide-react';
 import { PropertyEditor, TextInput } from '../components/PropertyEditor';
 import { TypeIcon, typeColor } from '../components/ui';
@@ -87,6 +87,7 @@ export function TableView({
                       value={o.title}
                       placeholder="Sans titre"
                       onCommit={(title) => patchObject(db, o.id, { title }, type)}
+                      readOnly={isFromGoogle(o)}
                       className="font-medium"
                     />
                   </div>

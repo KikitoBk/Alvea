@@ -514,6 +514,16 @@ async function change(api: SupabaseClient, { table, id, values, previous }: Extr
   return plain();
 }
 
+/** `asIs`: a line the server has already is left as it is there. */
+async function putRows(table: ReturnType<SupabaseClient['from']>, rows: readonly Row[], asIs: (row: Row) => boolean) {
+  for (const ignoreDuplicates of [false, true]) {
+    const some = rows.filter((r) => asIs(r) === ignoreDuplicates);
+    const { error } = some.length > 0 ? await table.upsert(some, ignoreDuplicates ? { ignoreDuplicates } : {}) : { error: null };
+    if (error) return { error };
+  }
+  return { error: null };
+}
+
 const send: MutationUploader = async ({ database }) => {
   const tx = await database.getNextCrudTransaction();
   if (!tx) return;
@@ -526,7 +536,8 @@ const send: MutationUploader = async ({ database }) => {
       const { error } =
         step.kind === 'put'
           ? // History is append-only on the server: never overwrite a line.
-            await table.upsert(step.rows, step.table === 'activity' ? { ignoreDuplicates: true } : {})
+            // Nor an event of Google's that another device brought first, with what was added to it since (decision 0046).
+            await putRows(table, step.rows, (row) => step.table === 'activity' || (step.table === 'objects' && String(row.id).startsWith('google:')))
           : step.kind === 'patch'
             ? { error: await change(api, step) }
             : await table.delete().in('id', step.ids);

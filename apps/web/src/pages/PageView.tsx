@@ -1,4 +1,4 @@
-import { baseRelationTypeId, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
+import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
 import { ArchiveRestore, ArrowLeft, FilePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
@@ -82,6 +82,8 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
     () =>
       [...index.values()]
         .filter((o) => o.id !== id && types.of(o)?.key !== 'commit')
+        // The hundreds an agenda brings come after one's own things.
+        .sort((a, b) => Number(isAgendaOnly(a)) - Number(isAgendaOnly(b)))
         .map((o) => {
           const type = types.of(o);
           const typeName = type?.name ?? 'Objet';
@@ -239,6 +241,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
         key={object.id}
         value={object.title}
         isNew={!object.title && isWritten(object)}
+        fixed={isFromGoogle(object)}
         onSave={(title) => void patchObject(db, object.id, { title }, type)}
       />
 
@@ -301,7 +304,7 @@ const VIEW_WORDS: Partial<Record<ViewRenderer, { title: string; subtext: string;
   dashboard: { title: 'Bilan', subtext: 'Où ça en est, en chiffres', aliases: ['tableau de bord', 'avancement', 'dashboard'] },
 };
 
-function TitleField({ value, isNew, onSave }: { value: string; isNew: boolean; onSave(title: string): void }) {
+function TitleField({ value, isNew, fixed, onSave }: { value: string; isNew: boolean; /** Changed elsewhere. */ fixed: boolean; onSave(title: string): void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   // A page just made begins by its name.
   const first = useRef(isNew);
@@ -314,6 +317,7 @@ function TitleField({ value, isNew, onSave }: { value: string; isNew: boolean; o
       ref={ref}
       aria-label="Titre de la page"
       rows={1}
+      readOnly={fixed}
       value={title.draft}
       placeholder="Sans titre"
       onChange={(e) => title.change(e.target.value.replace(/\n/g, ''))}

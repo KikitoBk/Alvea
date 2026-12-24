@@ -10,6 +10,7 @@ import {
   daysFrom,
   fitReminders,
   formatTime,
+  isFromGoogle,
   layoutDay,
   layoutRow,
   mainDateKey,
@@ -27,10 +28,10 @@ import {
   type Space,
   type ViewDef,
 } from '@alvea/model';
-import { Bell, CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Bell, CalendarPlus, CalendarSync, CalendarX2, ChevronLeft, ChevronRight, Download, Plus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Popover } from '../components/Menu';
+import { Menu, MenuItem, Popover } from '../components/Menu';
 import { TypeIcon, typeColor } from '../components/ui';
 import { saveCalendar } from '../components/WhenField';
 import { useDb, type TypeIndex } from '../data/hooks';
@@ -98,7 +99,6 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
   const [tray, setTray] = useState(false);
   const [dragged, setDragged] = useState<Dragged | null>(null);
 
-  const items = useMemo(() => calendarItems(rows, types.of, view.config.dates), [rows, types, view.config.dates]);
   const undated = useMemo(() => {
     const dated = new Set(calendarItems(rows, types.of).map((i) => i.object.id));
     return rows.filter((o) => !dated.has(o.id) && dateFields(types.of(o)).some((d) => !d.source));
@@ -110,6 +110,16 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
   };
   const width = narrow ? 3 : 7;
   const firstShown = mode === 'week' ? (narrow ? anchor : weekStart(anchor)) : anchor;
+  // What happens again is there each time it does, among the days one looks at.
+  const [from, to] = useMemo(() => {
+    if (mode === 'week') return [firstShown, addDays(firstShown, width - 1)];
+    const weeks = monthWeeks(anchor);
+    return [weeks[0]![0]!, weeks.at(-1)!.at(-1)!];
+  }, [mode, anchor, firstShown, width]);
+  const items = useMemo(() => calendarItems(rows, types.of, view.config.dates, { first: from, last: to }), [rows, types, view.config.dates, from, to]);
+  // What came from Google is there already.
+  const own = useMemo(() => rows.filter((o) => !isFromGoogle(o)), [rows]);
+  const exported = () => calendarItems(own, types.of, view.config.dates, { first: addDays(today, -30), last: addDays(today, 365) });
   const go = (by: number) => setAnchor(mode === 'week' ? addDays(anchor, by * width) : addMonths(narrow && mode === 'month' ? anchor : `${anchor.slice(0, 7)}-01`, by));
 
   // What one makes from here: what the view is about, else an event.
@@ -178,11 +188,32 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
               <CalendarX2 size={15} /> Sans date <span className="tabular-nums opacity-70">{undated.length}</span>
             </button>
           )}
-          {items.length > 0 && (
-            <button type="button" title="Mettre ces dates, avec leurs rappels, dans l’agenda du téléphone ou de l’ordinateur (.ics)" aria-label="Exporter vers un autre agenda" onClick={() => void saveCalendar(items, view.name)} className="grid size-9 place-items-center rounded-xl text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink max-md:order-3 max-md:ml-auto">
-              <CalendarPlus size={16} />
-            </button>
-          )}
+          <Menu
+            label="Autres agendas"
+            align="right"
+            width={290}
+            buttonClass="grid size-9 place-items-center rounded-xl text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink max-md:order-3 max-md:ml-auto"
+            button={() => <CalendarPlus size={16} />}
+          >
+            {(close) => {
+              const run = (action: () => void) => () => {
+                close();
+                action();
+              };
+              return (
+                <>
+                  <MenuItem icon={<CalendarSync size={16} />} onClick={run(() => useUi.getState().setAccountsOpen(true))}>
+                    Montrer Google Agenda ici
+                  </MenuItem>
+                  {exported().length > 0 && (
+                    <MenuItem icon={<Download size={16} />} hint=".ics" onClick={run(() => void saveCalendar(exported(), view.name))}>
+                      Exporter ces dates
+                    </MenuItem>
+                  )}
+                </>
+              );
+            }}
+          </Menu>
           <div className="flex shrink-0 items-center rounded-xl bg-well p-0.5 max-md:order-1">
             <Step label="Avant" onClick={() => go(-1)}>
               <ChevronLeft size={17} />
@@ -244,7 +275,7 @@ function Step({ label, onClick, children }: { label: string; onClick(): void; ch
 // One thing
 
 const caption = (i: CalendarItem) => (i.def.key === 'release' && typeof i.object.properties.release_label === 'string' ? i.object.properties.release_label : i.def.key !== 'date' && !['due'].includes(i.def.key) ? i.def.label : '');
-const name = (i: CalendarItem) => i.object.title || i.type?.name || 'Sans titre';
+const name = (i: CalendarItem) => i.title || i.object.title || i.type?.name || 'Sans titre';
 
 /** A thing on the grid: filled when it takes the day, a line with its hour otherwise. */
 function Chip({ item, days, before = false, after = false, tall = false, className = '', style }: { item: CalendarItem; days: string[]; before?: boolean; after?: boolean; tall?: boolean; className?: string; style?: React.CSSProperties }) {

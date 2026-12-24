@@ -1,3 +1,4 @@
+import { isAgendaOnly } from './agenda';
 import { QUIET_TYPE_KEYS } from './base-types';
 import { blockTexts } from './document';
 import { formatPropertyValue } from './properties';
@@ -242,6 +243,7 @@ export function search(source: SearchSource, query: string, { cache = new Map(),
     if (e.title === whole) score += 10;
     // What GitHub or the app keeps by itself comes after what one made.
     if (QUIET_TYPE_KEYS.has(source.typeOf(o)?.key ?? '')) score *= 0.3;
+    else if (isAgendaOnly(o)) score *= 0.6;
     let passage: Passage | undefined | null = null;
     hits.push({
       object: o,

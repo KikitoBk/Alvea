@@ -33,7 +33,7 @@ const at = (day: string, time: string) => new Date(`${day}T${time}`);
  * A date (decision 0029): a day, a time, from when to when, and the reminders
  * before it. Everything applies as it is changed.
  */
-export function WhenField({ def, value, properties, onChange, item }: { def: PropertyDef; value: PropertyValue | undefined; properties?: PropertyValues; onChange(patch: PropertyValues): void; item?: CalendarItem }) {
+export function WhenField({ def, value, properties, onChange, item, fixed = false }: { def: PropertyDef; value: PropertyValue | undefined; properties?: PropertyValues; onChange(patch: PropertyValues): void; item?: CalendarItem; /** Changed elsewhere: only its reminders are set here. */ fixed?: boolean }) {
   const when = parseWhen(value);
   const reminders = properties ? remindersOf(properties).filter((r) => r.field === def.key).map((r) => r.minutes) : [];
   return (
@@ -52,7 +52,16 @@ export function WhenField({ def, value, properties, onChange, item }: { def: Pro
         )
       }
     >
-      {(close) => <WhenEditor def={def} value={typeof value === 'string' ? value : null} reminders={properties ? reminders : null} properties={properties ?? {}} onChange={onChange} close={close} item={item} />}
+      {(close) =>
+        fixed ? (
+          <div className="flex flex-col gap-3 p-4">
+            <p className="text-[13px] leading-snug text-ink-muted">La date se change dans Google Agenda.</p>
+            {when && <Reminders def={def} reminders={reminders} properties={properties ?? {}} allDay={when.allDay} onChange={onChange} />}
+          </div>
+        ) : (
+          <WhenEditor def={def} value={typeof value === 'string' ? value : null} reminders={properties ? reminders : null} properties={properties ?? {}} onChange={onChange} close={close} item={item} />
+        )
+      }
     </Popover>
   );
 }
@@ -100,8 +109,6 @@ function useAhead(value: string | null): [string | null, (next: string) => void]
 function WhenEditor({ def, value: saved, reminders, properties, onChange, close, item }: { def: PropertyDef; value: string | null; reminders: number[] | null; properties: PropertyValues; onChange(patch: PropertyValues): void; close(): void; item?: CalendarItem }) {
   const [value, setAhead] = useAhead(saved);
   const when = parseWhen(value);
-  const permission = useNotifier((s) => s.permission);
-  const push = usePush((s) => s.on);
   const span = when && spanOf(when);
   const days = when && daysOf(when);
   const allDay = when?.allDay ?? true;
@@ -128,8 +135,6 @@ function WhenEditor({ def, value: saved, reminders, properties, onChange, close,
     onChange(patch);
   };
   const now = { start: start || dayOf(new Date()), end, allDay, from, to };
-  const setReminders = (minutes: number[]) => onChange({ reminders: withReminders(properties, def.key, minutes) });
-  const offers = (allDay ? DAY_REMINDERS : TIMED_REMINDERS).filter((m) => !reminders?.includes(m));
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -164,38 +169,7 @@ function WhenEditor({ def, value: saved, reminders, properties, onChange, close,
         </label>
       </div>
 
-      {reminders && when && (
-        <div className="border-t border-line pt-3" role="group" aria-label="Rappels">
-          <p className="mb-1.5 text-[13px] font-semibold text-ink-muted">Rappels</p>
-          {reminders.length > 0 && (
-            <ul className="mb-2 flex flex-col gap-1">
-              {reminders.map((m) => (
-                <li key={m} className="flex items-center gap-2 rounded-lg bg-well py-1 pr-1 pl-2.5">
-                  <Bell size={13} className="shrink-0 text-amber" />
-                  <span className="flex-1">{reminderLabel(m, allDay)}</span>
-                  <button type="button" aria-label={`Retirer : ${reminderLabel(m, allDay)}`} onClick={() => setReminders(reminders.filter((x) => x !== m))} className="grid size-7 place-items-center rounded-lg text-ink-faint hover:bg-ink/[0.07] hover:text-danger">
-                    <X size={13} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <select aria-label="Ajouter un rappel" className={`${FIELD} w-full`} value="" onChange={(e) => e.target.value && setReminders([...reminders, Number(e.target.value)])}>
-            <option value="">Ajouter un rappel…</option>
-            {offers.map((m) => (
-              <option key={m} value={m}>
-                {reminderLabel(m, allDay)}
-              </option>
-            ))}
-          </select>
-          {reminders.length > 0 && permission === 'default' && (
-            <button type="button" onClick={() => void allowNotifications()} className="btn-amber mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-xl font-semibold">
-              <BellRing size={15} /> Autoriser les notifications
-            </button>
-          )}
-          {reminders.length > 0 && <p className="mt-2 text-[12.5px] leading-snug text-ink-faint">{push ? 'Il sonne aussi quand Alvéa est fermée, sur tes appareils où les notifications sont autorisées.' : 'Il sonne quand Alvéa est ouverte, même en arrière-plan. Pour être prévenu l’app fermée, mets la date dans l’agenda de ton téléphone.'}</p>}
-        </div>
-      )}
+      {reminders && when && <Reminders def={def} reminders={reminders} properties={properties} allDay={allDay} onChange={onChange} />}
 
       {when && (
         <div className="-mx-1 flex items-center justify-between border-t border-line pt-2.5 text-[13px]">
@@ -218,6 +192,46 @@ function WhenEditor({ def, value: saved, reminders, properties, onChange, close,
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** What rings before it. */
+function Reminders({ def, reminders, properties, allDay, onChange }: { def: PropertyDef; reminders: number[]; properties: PropertyValues; allDay: boolean; onChange(patch: PropertyValues): void }) {
+  const permission = useNotifier((s) => s.permission);
+  const push = usePush((s) => s.on);
+  const setReminders = (minutes: number[]) => onChange({ reminders: withReminders(properties, def.key, minutes) });
+  const offers = (allDay ? DAY_REMINDERS : TIMED_REMINDERS).filter((m) => !reminders.includes(m));
+  return (
+    <div className="border-t border-line pt-3" role="group" aria-label="Rappels">
+      <p className="mb-1.5 text-[13px] font-semibold text-ink-muted">Rappels</p>
+      {reminders.length > 0 && (
+        <ul className="mb-2 flex flex-col gap-1">
+          {reminders.map((m) => (
+            <li key={m} className="flex items-center gap-2 rounded-lg bg-well py-1 pr-1 pl-2.5">
+              <Bell size={13} className="shrink-0 text-amber" />
+              <span className="flex-1">{reminderLabel(m, allDay)}</span>
+              <button type="button" aria-label={`Retirer : ${reminderLabel(m, allDay)}`} onClick={() => setReminders(reminders.filter((x) => x !== m))} className="grid size-7 place-items-center rounded-lg text-ink-faint hover:bg-ink/[0.07] hover:text-danger">
+                <X size={13} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <select aria-label="Ajouter un rappel" className={`${FIELD} w-full`} value="" onChange={(e) => e.target.value && setReminders([...reminders, Number(e.target.value)])}>
+        <option value="">Ajouter un rappel…</option>
+        {offers.map((m) => (
+          <option key={m} value={m}>
+            {reminderLabel(m, allDay)}
+          </option>
+        ))}
+      </select>
+      {reminders.length > 0 && permission === 'default' && (
+        <button type="button" onClick={() => void allowNotifications()} className="btn-amber mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-xl font-semibold">
+          <BellRing size={15} /> Autoriser les notifications
+        </button>
+      )}
+      {reminders.length > 0 && <p className="mt-2 text-[12.5px] leading-snug text-ink-faint">{push ? 'Il sonne aussi quand Alvéa est fermée, sur tes appareils où les notifications sont autorisées.' : 'Il sonne quand Alvéa est ouverte, même en arrière-plan. Pour être prévenu l’app fermée, mets la date dans l’agenda de ton téléphone.'}</p>}
     </div>
   );
 }

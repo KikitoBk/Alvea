@@ -1,5 +1,5 @@
-import { QUIET_TYPE_KEYS, TREE_TYPE, contentOf, coverOf, insideOf, isPage, isPlace, isWritten, kindsIn, seeThrough, tellInside, type AlvObject, type Id, type PropertyValues, type Space, type SpaceKind } from '@alvea/model';
-import { ArrowRight, ChevronRight, Clapperboard, FileText, Hexagon as HexIcon, Paperclip, Plus, SlidersHorizontal, SquareCheck } from 'lucide-react';
+import { QUIET_TYPE_KEYS, TREE_TYPE, addDays, calendarItems, contentOf, coverOf, dayOf, formatWhen, insideOf, isAgendaOnly, isPage, isPlace, isWritten, kindsIn, seeThrough, tellInside, type AlvObject, type Id, type PropertyValues, type Space, type SpaceKind } from '@alvea/model';
+import { ArrowRight, CalendarDays, ChevronRight, Clapperboard, FileText, Hexagon as HexIcon, Paperclip, Plus, SlidersHorizontal, SquareCheck } from 'lucide-react';
 import { Suspense, useCallback, useMemo, type ReactNode } from 'react';
 import { DOOR_NAMES, doorStep, glyphOf, spaceStep, useHere, type Here, type Step } from '../data/places';
 import { useViews, type TypeIndex } from '../data/hooks';
@@ -102,6 +102,7 @@ function Door({ here, kind, types }: { here: Here; kind: SpaceKind; types: TypeI
 }
 
 const OTHERS = 12;
+const COMING = 5;
 const WAY_BUTTON = 'grid size-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink';
 
 function Inside({ here, space, types, onCreate, onMake, onFiles }: { here: Here; space: Space; types: TypeIndex } & Making) {
@@ -138,10 +139,19 @@ function Inside({ here, space, types, onCreate, onMake, onFiles }: { here: Here;
   const pageIds = useMemo(() => new Set(content.pages.map((o) => o.id)), [content.pages]);
   const wanted = useCallback((o: AlvObject) => pageIds.has(o.id), [pageIds]);
 
-  // Films, games, books: their covers. The rest: a few lines.
+  // Films, games, books: their covers. The rest: a few lines. The hundreds an agenda brings: what comes next.
   const media = content.others.filter((o) => MEDIA.has(o.typeId));
-  const rest = content.others.filter((o) => !MEDIA.has(o.typeId) && !isTree(o));
-  const nothing = bare && media.length === 0 && rest.length === 0 && content.pages.length === 0;
+  const rest = content.others.filter((o) => !MEDIA.has(o.typeId) && !isTree(o) && !isAgendaOnly(o));
+  const hasAgenda = content.others.some(isAgendaOnly);
+  const coming = useMemo(() => {
+    if (!hasAgenda) return [];
+    const now = new Date();
+    const today = dayOf(now);
+    const until = addDays(today, 60);
+    return calendarItems(content.others.filter((o) => o.typeId === 'type.event'), (o) => types.of(o), undefined, { first: today, last: until }).filter((i) => i.last >= today && i.first <= until && (i.allDay || i.end >= now)).slice(0, COMING);
+  }, [hasAgenda, content.others, types]);
+  const nothing = bare && media.length === 0 && rest.length === 0 && content.pages.length === 0 && !hasAgenda;
+  const beside = [content.pages.length > 0, hasAgenda, rest.length > 0].filter(Boolean).length > 1;
   const view = { types, spaces: spaceMap, showSpace: false, spaceId: space.id };
   const kindsOf = (objects: AlvObject[]) => kindsIn(objects, (o) => types.of(o));
   const gallery = seeThrough({ id: `in:${id}`, spaceId: space.id, name: '', renderer: 'gallery', query: {}, config: { groupBy: 'status' }, position: 0 }, kindsOf(media), null).view;
@@ -188,11 +198,30 @@ function Inside({ here, space, types, onCreate, onMake, onFiles }: { here: Here;
               </Suspense>
             </div>
           )}
-          <div className={`grid gap-x-10 gap-y-8 ${rest.length > 0 && content.pages.length > 0 ? 'lg:grid-cols-2' : 'max-w-[820px]'}`}>
+          <div className={`grid gap-x-10 gap-y-8 ${beside ? 'lg:grid-cols-2' : 'max-w-[820px]'}`}>
             {content.pages.length > 0 && (
               <section aria-label="Pages" className="min-w-0">
                 <h2 className="font-display mb-2 px-2 text-[20px] font-bold">Pages</h2>
                 <PageTree spaceId={space.id} root={inside?.id ?? null} types={types} wanted={wanted} />
+              </section>
+            )}
+            {hasAgenda && (
+              <section aria-label="À venir" className="min-w-0">
+                <h2 className="font-display mb-2 px-3 text-[20px] font-bold">À venir</h2>
+                <ul>
+                  {coming.map((i) => (
+                    <li key={i.id}>
+                      <button type="button" onClick={() => useUi.getState().select(i.object.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-ink/[0.06]">
+                        <span className="min-w-0 flex-1 truncate font-medium">{i.title || i.object.title || 'Sans titre'}</span>
+                        <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{formatWhen(i.value)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {coming.length === 0 && <p className="px-3 py-1.5 text-ink-faint">Rien dans les deux mois qui viennent.</p>}
+                <button type="button" onClick={() => openView(space.id, views.find((v) => v.renderer === 'calendar')!.id)} className="ml-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-ink-muted hover:text-ink">
+                  <CalendarDays size={15} /> Tout voir dans le calendrier <ArrowRight size={14} />
+                </button>
               </section>
             )}
             {rest.length > 0 && (

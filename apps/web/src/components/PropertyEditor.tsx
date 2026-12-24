@@ -1,4 +1,4 @@
-import { findOption, formatPropertyValue, type CalendarItem, type PropertyValues, type PropertyDef, type PropertyValue } from '@alvea/model';
+import { findOption, formatPropertyValue, sayRepeat, shownValue, type CalendarItem, type PropertyValues, type PropertyDef, type PropertyValue } from '@alvea/model';
 import { Check, Plus, Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from './ui';
@@ -28,6 +28,8 @@ export function PropertyEditor({
   onPatch?: (patch: PropertyValues) => void;
   item?: CalendarItem;
 }) {
+  if (def.source === 'google' && def.kind === 'date')
+    return <GoogleDate def={def} value={value ?? null} properties={properties} onPatch={onPatch} />;
   if (def.source) return <SourcedValue def={def} value={value ?? null} />;
   switch (def.kind) {
     case 'select':
@@ -98,6 +100,7 @@ export function TextInput({
   placeholder = '—',
   type = 'text',
   className = '',
+  readOnly = false,
 }: {
   value: string;
   onCommit: (value: string) => void;
@@ -105,11 +108,13 @@ export function TextInput({
   placeholder?: string;
   type?: string;
   className?: string;
+  readOnly?: boolean;
 }) {
   const { draft, change, leave, cancel } = useDraft(value, onCommit);
   return (
     <input
       type={type}
+      readOnly={readOnly}
       aria-label={label}
       value={draft}
       placeholder={placeholder}
@@ -294,12 +299,40 @@ function RatingInput({ max, value, onChange }: { max: number; value: number; onC
   );
 }
 
+const FROM_GOOGLE = 'Vient de Google Agenda : se modifie dans Google Agenda';
+
+/** When an event of Google's is: its next time when it happens again. Only its reminders are one's own. */
+function GoogleDate({ def, value, properties = {}, onPatch }: { def: PropertyDef; value: PropertyValue; properties?: PropertyValues; onPatch?: (patch: PropertyValues) => void }) {
+  const again = sayRepeat(properties);
+  const shown = shownValue({ properties: { ...properties, [def.key]: value } }, def.key);
+  if (!onPatch) return <SourcedValue def={def} value={shown ?? null} />;
+  return (
+    <div title={FROM_GOOGLE}>
+      <WhenField def={def} value={shown} properties={properties} fixed onChange={onPatch} />
+      {again && <p className="px-1.5 pb-1 text-[12.5px] leading-snug text-ink-faint">{again}</p>}
+    </div>
+  );
+}
+
+/** Text with its addresses to click on: a visio, a map. */
+function Linked({ text }: { text: string }) {
+  return text.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]])/).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noreferrer" className="text-amber-strong underline-offset-2 [overflow-wrap:anywhere] hover:underline">
+        {part.replace(/^https?:\/\/(www\.)?/, '')}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
 /**
  * A copy of outside data (GitHub…): shown, never edited here. It changes on
  * the next import; a link opens the original.
  */
 function SourcedValue({ def, value }: { def: PropertyDef; value: PropertyValue }) {
-  const title = def.source === 'github' ? 'Vient de GitHub : se modifie sur GitHub' : undefined;
+  const title = def.source === 'github' ? 'Vient de GitHub : se modifie sur GitHub' : def.source === 'google' ? FROM_GOOGLE : undefined;
   if (def.kind === 'select') {
     const option = findOption(def, value);
     return option ? (
@@ -316,6 +349,12 @@ function SourcedValue({ def, value }: { def: PropertyDef; value: PropertyValue }
     );
   }
   const text = formatPropertyValue(def, value);
+  if (def.multiline)
+    return (
+      <p title={title} className="max-h-60 overflow-y-auto px-1.5 py-1 leading-snug whitespace-pre-line text-ink-muted [overflow-wrap:anywhere]">
+        <Linked text={text} />
+      </p>
+    );
   return (
     <span title={title} className="block truncate px-1.5 text-ink-muted tabular-nums">
       {def.key === 'number' && text ? `#${text}` : text}

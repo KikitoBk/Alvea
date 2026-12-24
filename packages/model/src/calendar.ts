@@ -2,13 +2,16 @@
  * What a calendar shows, and where (decision 0029). Nothing is copied: an
  * object is on it as often as it has dates. Pure.
  */
+import { occurrenceNow, occurrences, repeats } from './repeat';
 import type { AlvObject, ObjectType, PropertyDef } from './types';
 import { addDays, dateOf, dayOf, daysBetween, daysOf, parseWhen, spanOf } from './when';
 
 export interface CalendarItem {
-  /** Object and property: an object can be there twice. */
+  /** Object and property, and which time of what happens again: an object can be there twice. */
   id: string;
   object: AlvObject;
+  /** The name of that one time, when it is not the object's. */
+  title?: string;
   type: ObjectType | undefined;
   def: PropertyDef;
   value: string;
@@ -18,13 +21,13 @@ export interface CalendarItem {
   /** The days it touches. */
   first: string;
   last: string;
-  /** Written here, so it can be moved; a release date comes from a catalogue. */
+  /** Written here, once, so it can be moved; a release date comes from a catalogue. */
   movable: boolean;
   done: boolean;
 }
 
 /** The dates of a type a calendar can show. Those GitHub keeps are its own affair. */
-export const dateFields = (type: ObjectType | undefined): PropertyDef[] => (type?.properties ?? []).filter((d) => d.kind === 'date' && !d.hidden && (!d.source || d.source === 'catalog'));
+export const dateFields = (type: ObjectType | undefined): PropertyDef[] => (type?.properties ?? []).filter((d) => d.kind === 'date' && !d.hidden && (!d.source || d.source === 'catalog' || d.source === 'google'));
 
 /** The date one sets first on an object: when it is due, or when it is. */
 export const mainDateKey = (type: ObjectType | undefined): string => {
@@ -37,16 +40,21 @@ export function isDone(object: AlvObject, type: ObjectType | undefined): boolean
   return def?.options?.find((o) => o.value === object.properties.status)?.tone === 'success';
 }
 
-export function calendarItems(objects: readonly AlvObject[], typeOf: (o: AlvObject) => ObjectType | undefined, fields?: readonly string[]): CalendarItem[] {
+/** `range`: the days that are looked at, for what happens again; without it, its next time only. */
+export function calendarItems(objects: readonly AlvObject[], typeOf: (o: AlvObject) => ObjectType | undefined, fields?: readonly string[], range?: { first: string; last: string }): CalendarItem[] {
   const items: CalendarItem[] = [];
   for (const object of objects) {
     const type = typeOf(object);
     for (const def of dateFields(type)) {
       if (fields && !fields.includes(def.key)) continue;
-      const value = object.properties[def.key];
-      const when = parseWhen(value);
-      if (!when) continue;
-      items.push({ id: `${object.id}/${def.key}`, object, type, def, value: value as string, allDay: when.allDay, ...spanOf(when), ...daysOf(when), movable: !def.source, done: isDone(object, type) });
+      const add = (value: unknown, more: { key?: string; title?: string } = {}) => {
+        const when = parseWhen(value);
+        if (!when) return;
+        const { key, title } = more;
+        items.push({ id: `${object.id}/${def.key}${key ? `@${key}` : ''}`, object, ...(title ? { title } : {}), type, def, value: value as string, allDay: when.allDay, ...spanOf(when), ...daysOf(when), movable: !def.source && !key, done: isDone(object, type) });
+      };
+      if (def.key !== 'date' || !repeats(object.properties)) add(object.properties[def.key]);
+      else for (const one of range ? occurrences(object.properties, range.first, range.last) : [occurrenceNow(object.properties)]) if (one) add(one.value, one);
     }
   }
   return items.sort(byTime);
@@ -59,7 +67,7 @@ function byTime(a: CalendarItem, b: CalendarItem): number {
     daysBetween(b.first, b.last) - daysBetween(a.first, a.last) ||
     Number(b.allDay) - Number(a.allDay) ||
     a.start.getTime() - b.start.getTime() ||
-    a.object.title.localeCompare(b.object.title, 'fr')
+    (a.title ?? a.object.title).localeCompare(b.title ?? b.object.title, 'fr')
   );
 }
 

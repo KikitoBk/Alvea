@@ -1,5 +1,5 @@
 import { sinceBackup, type Space } from '@alvea/model';
-import { Archive, ChevronDown, Cloud, Download, FolderInput, Gamepad2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
+import { Archive, ChevronDown, Cloud, Download, FolderInput, Link2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
 import { useAccount } from '../data/account';
 import { useActs } from '../data/acts';
 import { useHere } from '../data/places';
@@ -109,8 +109,8 @@ export function AppMenu({ space, name }: { space: Space | null; /** Of where one
                   </MenuItem>
                 </>
               )}
-              <MenuItem icon={<Gamepad2 size={16} />} onClick={run(() => ui.setAccountsOpen(true))}>
-                Relier Steam, MyAnimeList, TMDB
+              <MenuItem icon={<Link2 size={16} />} onClick={run(() => ui.setAccountsOpen(true))}>
+                Relier Google Agenda, Steam…
               </MenuItem>
               {!installed && (
                 <MenuItem icon={<Download size={16} />} onClick={run(() => openInstall(true))}>
