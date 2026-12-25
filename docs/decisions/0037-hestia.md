@@ -17,6 +17,7 @@ Hestia (arbres généalogiques sur un tableau infini) est née dans son propre d
 - **Reprendre un arbre de Hestia seule** : les deux sites ont la même origine, Hestia retrouve donc dans Alvéa ce que cet appareil gardait. Le lien `?arbre=<id>` fait l'arbre et le remplit ; suivi deux fois, il ouvre le même (`origin`).
 
 - **Arbres réunis** (décision 0004 de Hestia, 24/12/2026) : une réunion est un arbre comme un autre, dont les lignes disent seulement quels arbres elle montre, qui est la même personne et où sont les cartes. Le contrat passe en version 2 : `trees`, `loadTree`, `follow`, `create` et `open`. Passer d'un arbre à l'autre est ouvrir une autre page : le « Retour » ramène à la réunion. Un nouvel arbre se range à côté de celui d'où il vient.
+- **Lire les archives** (décision 0005 de Hestia, 25/12/2026) : l'application Hestia (Windows, Android) ouvre Alvéa et y ajoute un navigateur, par `window.hestiaShell` ou `hestiaPort` dans le cadre de Hestia. Alvéa n'a rien à faire pour ça : registres, pages et recherches sont des lignes de plus dans l'arbre. L'application Android est construite et signée ici (« Widget Android »), où est la clé.
 
 ## Limites
 

@@ -14,6 +14,7 @@ on:
       - apps/web/widget.html
       - apps/web/vite.widget.config.ts
       - packages/model/src/media*
+      - modules/hestia
       - .github/workflows/android.yml
   workflow_dispatch:
 
@@ -29,6 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -59,11 +62,17 @@ jobs:
       - run: ALVEA_VERSION=$((GITHUB_RUN_NUMBER + 100)) ./gradlew --console=plain :core:test :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
         working-directory: apps/android
       - run: mv apps/android/app/build/outputs/apk/release/app-release.apk alvea-widget.apk
+      # Hestia's app (its decision 0005), tested in its own repository, signed with the key that is here.
+      - run: for _ in 1 2 3; do ALVEA_VERSION=$((GITHUB_RUN_NUMBER + 100)) ./gradlew --console=plain :app:assembleRelease && exit 0; sleep 30; done; exit 1
+        working-directory: modules/hestia/apps/android
+      - run: mv modules/hestia/apps/android/app/build/outputs/apk/release/app-release.apk Hestia.apk
       - if: env.ALVEA_KEYSTORE != ''
         uses: actions/upload-artifact@v6
         with:
           name: alvea-widget
-          path: alvea-widget.apk
+          path: |
+            alvea-widget.apk
+            Hestia.apk
 
   # On real Androids: the home screen's side of the widget, its page, its taps.
   phone:
@@ -125,4 +134,4 @@ jobs:
         run: |
           [ -f alvea-widget.apk ] || { echo "::notice::Pas de clé dans les secrets du dépôt : rien n'est publié (docs/widget-android.md)."; exit 0; }
           gh release view android > /dev/null 2>&1 || gh release create android --latest=false --title "Widget Android" --notes "Le widget d'Alvéa pour Android : télécharge alvea-widget.apk sur ton téléphone et ouvre-le. Une nouvelle version s'installe par-dessus l'ancienne."
-          gh release upload android alvea-widget.apk --clobber
+          gh release upload android alvea-widget.apk Hestia.apk --clobber
