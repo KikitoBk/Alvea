@@ -28,7 +28,7 @@ import { useUi } from '../../state/ui';
 import { FLOW_WORDS } from '../flowWords';
 import { useViewObjects } from '../viewModel';
 import { BESIDE_DOCK, stageAspect, stagePadding, UNDER_BAR } from '../stage';
-import { createSimulation, enclosing, radiusFor, type SimNode } from './forces';
+import { createSimulation, radiusFor, zoneAround, type SimNode } from './forces';
 
 type GroupBy = 'space' | 'type' | 'none';
 
@@ -139,12 +139,11 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
       const members = new Map<string, Array<{ x: number; y: number; r: number }>>();
       for (const n of objectNodes) {
         const key = groupOf(n.data.object, groupBy);
-        members.set(key, [...(members.get(key) ?? []), { ...n.position, r: n.data.radius + 28 }]);
+        members.set(key, [...(members.get(key) ?? []), { ...n.position, r: n.data.radius }]);
       }
       for (const [key, points] of members) {
-        const c = enclosing(points);
-        // The hexagon's inner circle must hold the cluster: R = r / cos(30°).
-        const size = (2 * (c.r + 16)) / Math.cos(Math.PI / 6);
+        const c = zoneAround(points);
+        const size = 2 * c.R;
         const space = groupBy === 'space' ? spaces.get(key) : undefined;
         const type = groupBy === 'type' ? types.byKey.get(key) : undefined;
         zones.push({
@@ -361,7 +360,12 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
 /** The name of a cell is above it. */
 function framePadding() {
   const p = stagePadding();
-  return { ...p, top: `${parseFloat(p.top) + 40}px` as const };
+  // On a phone, the way to group lies across the top, and the legend over the dock: both are left clear.
+  const low = document.querySelector('.beside-dock')?.getBoundingClientRect();
+  const across = document.querySelector('.react-flow__panel.under-bar')?.getBoundingClientRect();
+  const narrow = low && low.width > window.innerWidth / 2;
+  const top = narrow ? Math.max(parseFloat(p.top), across?.bottom ?? 0) : parseFloat(p.top);
+  return { ...p, top: `${top + 40}px` as const, bottom: narrow ? (`${window.innerHeight - low.top + 14}px` as const) : p.bottom };
 }
 
 function ObjectNodeView({ id, data }: NodeProps<ObjectNode>) {

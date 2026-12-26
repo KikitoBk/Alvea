@@ -135,7 +135,7 @@ function Where({ object, mine, space, others, goesIn, close }: { object: AlvObje
       )}
       {others.length > 0 && (
         <div role="group" aria-label="Déplacer vers" className="mt-1.5 border-t border-line pt-1.5">
-          <p className="px-2.5 pt-0.5 pb-1 text-[12.5px] font-semibold text-ink-faint">{goesIn ? `Ou le sortir de ${space.name}, vers` : 'Déplacer vers'}</p>
+          <p className="px-2.5 pt-0.5 pb-1 text-[12.5px] font-semibold text-ink-faint">{goesIn ? `Ou quitter « ${space.name} » pour` : 'Déplacer vers'}</p>
           {others.map((s) => (
             <button
               key={s.id}

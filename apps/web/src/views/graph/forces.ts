@@ -24,7 +24,60 @@ type SimLink = SimulationLinkDatum<SimNode>;
 export const radiusFor = (degree: number) => 22 + Math.min(degree, 8) * 3;
 
 /** Rough radius a cluster of n nodes needs, labels included. */
-const clusterRadius = (n: number) => 70 + 62 * Math.sqrt(n);
+const clusterRadius = (n: number) => 70 + 82 * Math.sqrt(n);
+
+/** Room for a group's name, over it, and half of what it takes across. */
+const NAME = { high: 62, half: 100 };
+
+/** Room between the outline of a group and its objects. */
+const ZONE_MARGIN = 16;
+
+/** The hexagon drawn around a group: its inner circle holds every member, R = r / cos(30°). */
+export function zoneAround(points: Array<{ x: number; y: number; r: number }>): { x: number; y: number; r: number; R: number } {
+  const c = enclosing(points.map((p) => ({ ...p, r: p.r + 28 })));
+  const r = c.r + ZONE_MARGIN;
+  return { x: c.x, y: c.y, r, R: r / Math.cos(Math.PI / 6) };
+}
+
+/**
+ * Keeps groups off each other: whole, as their outlines are drawn, with the
+ * name that stands over each. A group keeps its shape, it only moves aside.
+ */
+function forceZones() {
+  let groups: SimNode[][] = [];
+  const force = () => {
+    const zones = groups.map((nodes) => ({ nodes, ...zoneAround(nodes.map((n) => ({ x: n.x ?? 0, y: n.y ?? 0, r: n.radius }))) }));
+    // Three times over: one that moved aside may have come upon another.
+    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < zones.length; i++)
+      for (let j = i + 1; j < zones.length; j++) {
+        const [a, b] = [zones[i]!, zones[j]!];
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        // Side by side, the flat sides face each other, but a short group's name may be wider than it is.
+        const wide = Math.max(a.r, NAME.half) + Math.max(b.r, NAME.half) + 14;
+        const high = a.R + b.R + NAME.high;
+        const [ox, oy] = [wide - Math.abs(dx), high - Math.abs(dy)];
+        if (ox <= 0 || oy <= 0) continue;
+        // The shorter way out; the heavier one moves less.
+        const across = ox < oy;
+        const push = (across ? ox : oy) * 0.5 * (Math.sign(across ? dx : dy) || 1);
+        const share = b.nodes.length / (a.nodes.length + b.nodes.length);
+        for (const [zone, by] of [[a, -push * share], [b, push * (1 - share)]] as const) {
+          for (const n of zone.nodes) {
+            if (across) n.x = (n.x ?? 0) + by;
+            else n.y = (n.y ?? 0) + by;
+          }
+          if (across) zone.x += by;
+          else zone.y += by;
+        }
+      }
+  };
+  force.initialize = (nodes: SimNode[]) => {
+    const by = new Map<string, SimNode[]>();
+    for (const n of nodes) by.set(n.group, [...(by.get(n.group) ?? []), n]);
+    groups = [...by.values()];
+  };
+  return force;
+}
 
 /**
  * Anchor of each group: in rows, as many as fill a stage of this shape best,
@@ -75,22 +128,24 @@ export function createSimulation(nodes: SimNode[], edges: GraphEdge[], grouped: 
   const links: SimLink[] = edges.map((e) => ({ source: e.source, target: e.target }));
   const sameGroup = (l: SimLink) => (l.source as SimNode).group === (l.target as SimNode).group;
 
-  return forceSimulation(nodes)
+  const simulation = forceSimulation(nodes)
     .force(
       'link',
       forceLink<SimNode, SimLink>(links)
         .id((n) => n.id)
         .distance((l) => 80 + (l.source as SimNode).radius + (l.target as SimNode).radius)
         // Links across groups pull less, so clusters keep their own cell.
-        .strength((l) => (grouped && !sameGroup(l) ? 0.04 : 0.45)),
+        .strength((l) => (grouped && !sameGroup(l) ? 0.01 : 0.45)),
     )
-    .force('charge', forceManyBody<SimNode>().strength(-520).distanceMax(600))
+    .force('charge', forceManyBody<SimNode>().strength(grouped ? -260 : -520).distanceMax(grouped ? 260 : 600))
     // Labels hang under the hexagon: the collision radius leaves room for them.
     .force('collide', forceCollide<SimNode>((n) => n.radius + 50).strength(1).iterations(2))
-    .force('x', forceX<SimNode>((n) => anchors.get(n.group)?.x ?? 0).strength(grouped ? 0.12 : 0.04))
-    .force('y', forceY<SimNode>((n) => anchors.get(n.group)?.y ?? 0).strength(grouped ? 0.12 : 0.04))
+    .force('x', forceX<SimNode>((n) => anchors.get(n.group)?.x ?? 0).strength(grouped ? 0.2 : 0.04))
+    .force('y', forceY<SimNode>((n) => anchors.get(n.group)?.y ?? 0).strength(grouped ? 0.2 : 0.04))
     .alphaDecay(0.045)
     .velocityDecay(0.38);
+  if (grouped) simulation.force('zones', forceZones());
+  return simulation;
 }
 
 /**

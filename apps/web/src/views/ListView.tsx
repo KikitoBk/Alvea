@@ -116,7 +116,7 @@ function Row({
         )}
         <span className={`min-w-0 flex-1 truncate font-medium ${over ? 'text-ink-faint line-through' : ''}`}>{object.title || 'Sans titre'}</span>
         {space && <span className="shrink-0 text-[12px] text-ink-faint">{space.name}</span>}
-        <span className="flex shrink-0 items-center gap-1.5 empty:hidden max-sm:w-full max-sm:min-w-0 max-sm:flex-wrap">
+        <span className={`flex shrink-0 items-center gap-1.5 empty:hidden max-sm:w-full max-sm:min-w-0 max-sm:flex-wrap ${ticked ? '' : 'max-sm:pl-7'}`}>
           {own.map((def) => {
             const value = shownValue(object, def.key);
             const text = formatPropertyValue(def, value);

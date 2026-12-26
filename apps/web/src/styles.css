@@ -686,6 +686,9 @@ html[data-lens] .liquid.liquid-dense {
   .react-flow__panel.under-bar {
     margin-top: 128px;
   }
+  html:has([data-kept]) .react-flow__panel.under-bar {
+    margin-top: 168px;
+  }
   /* What one puts on the canvas: all of it in the width of a phone. */
   .canvas-tool {
     height: 52px;
@@ -1248,6 +1251,10 @@ html[data-theme="miel"] .tone-accent {
   box-shadow: none;
   --tw-ring-color: var(--color-ink);
 }
+/* On its own chip, which is ink too, it is honey. */
+html[data-theme="miel"] .tone-accent .dot-accent {
+  background: currentColor;
+}
 html[data-theme="miel"] .dot-accent {
   box-shadow: none;
 }
@@ -1313,7 +1320,7 @@ html[data-theme="miel"] .edge-chip {
   font-weight: 500;
 }
 html[data-theme="miel"] .graph-zone-label {
-  font-size: calc(26px * var(--reads, 1));
+  font-size: calc(21px * var(--reads, 1));
   font-weight: 800;
   letter-spacing: -0.03em;
 }

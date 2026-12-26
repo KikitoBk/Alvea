@@ -89,7 +89,7 @@ export function FilterBar({
         <Kinds kinds={seen.kinds} chosen={seen.kind?.key ?? null} all={view.renderer !== 'kanban'} onChoose={(kind) => setKind(place, kind)} className="min-w-0" />
       </div>
       {some && (
-        <div role="group" aria-label="Filtres actifs" className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <div role="group" aria-label="Filtres actifs" data-kept className={`mt-1.5 flex items-center gap-1.5 ${spatial ? 'max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&>*]:shrink-0 md:flex-wrap' : 'flex-wrap'}`}>
           {saved.map((f, i) => said(f) && (
             <span key={`${i} ${f.field}`} className={`${PILL} glass-lite !pr-1 text-ink-muted ring-line`}>
               <button type="button" onClick={onSettings} title="Réglé dans cette vue" className="flex min-w-0 items-center gap-1.5 hover:text-ink">

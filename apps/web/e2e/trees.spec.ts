@@ -220,7 +220,7 @@ test('signed in, a tree goes to the account line by line, its pictures too, and 
   const panel = page.getByTestId('context-panel');
   await expect(panel.getByTestId('tree-preview')).toContainText('1 personne');
   await panel.getByRole('button', { name: /changer d’alvéole/ }).click();
-  await page.getByRole('dialog', { name: 'Où c’est rangé' }).getByRole('button', { name: /^Alvéa/ }).first().click();
+  await page.getByRole('dialog', { name: 'Où c’est rangé' }).getByRole('group', { name: 'Déplacer vers' }).getByRole('button').first().click();
   await expect(page.getByTestId('act-toast')).toContainText('est dans');
   const after = await inSpace();
   expect(after).toHaveLength(before.length);
