@@ -27,18 +27,18 @@ export function ViewBody({
   showSpace: boolean;
   /** Where what is made on a canvas goes. */
   spaceId: Id | null;
-  onCreate(properties?: PropertyValues, typeKey?: string, placeId?: Id): Promise<Id | undefined>;
+  onCreate(properties?: PropertyValues, typeKey?: string, placeId?: Id, title?: string): Promise<Id | undefined>;
 }) {
   const { view } = props;
   switch (view.renderer) {
     case 'kanban':
-      return <KanbanView key={view.id} {...props} onCreate={(p) => void onCreate(p)} />;
+      return <KanbanView key={view.id} {...props} onCreate={(p, title) => void onCreate(p, undefined, undefined, title)} />;
     case 'canvas':
       return <CanvasView key={view.id} {...props} spaceId={spaceId} onCreate={(p, typeKey) => onCreate(p, typeKey ?? 'task', view.query.within)} />;
     case 'graph':
       return <GraphView key={view.id} {...props} />;
     case 'list':
-      return <ListView key={view.id} {...props} onCreate={(p) => void onCreate(p)} />;
+      return <ListView key={view.id} {...props} onCreate={(p, title) => void onCreate(p, undefined, undefined, title)} />;
     case 'calendar':
       return <CalendarView key={view.id} {...props} onCreate={(p, typeKey) => void onCreate(p, typeKey, view.query.within)} />;
     case 'gallery':

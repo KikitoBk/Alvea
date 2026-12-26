@@ -1,5 +1,6 @@
 import { isPage, isWritten, sinceBackup, type Space } from '@alvea/model';
-import { Archive, ArrowUp, BookOpen, ChevronDown, Cloud, Download, FolderInput, Link2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
+import { Archive, ArrowUp, BookOpen, ChevronDown, Cloud, Download, FolderInput, Link2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import { useActs } from '../data/acts';
 import { useHere } from '../data/places';
@@ -11,15 +12,9 @@ import { usePwa } from '../pwa';
 import { THEMES, useUi } from '../state/ui';
 import { Menu, MenuGroup, MenuItem } from './Menu';
 
-/** Under the alvéole's name: its settings, then the app's. A phone has no room for the name, only for the way in. */
+/** Under the alvéole's name: what is about it, and what one takes back. A phone has no room for the name, only for the way in. */
 export function AppMenu({ space, name }: { space: Space | null; /** Of where one is: it can be an alvéole in that one. */ name: string }) {
-  const theme = useUi((s) => s.theme);
   const ui = useUi.getState();
-  const mode = useAccount((s) => s.mode);
-  const openAccount = useAccount((s) => s.setDialogOpen);
-  const installed = usePwa((s) => s.installed);
-  const openInstall = usePwa((s) => s.setInstallDialog);
-  const reset = useResetDevice();
   const db = useDb();
   const { inside, path } = useHere();
   const up = path.at(-2);
@@ -30,7 +25,7 @@ export function AppMenu({ space, name }: { space: Space | null; /** Of where one
   return (
     <Menu
       label="Réglages"
-      buttonTitle="Réglages de l’alvéole et de l’app"
+      buttonTitle="Cette alvéole : réglages, annuler, corbeille"
       width={300}
       // It has the same way back in it, and the message would cover it.
       onOpen={() => useActs.setState({ said: null })}
@@ -76,7 +71,7 @@ export function AppMenu({ space, name }: { space: Space | null; /** Of where one
                 </MenuItem>
               </MenuGroup>
             )}
-            <MenuGroup title="Récupérer">
+            <MenuGroup title="Récupérer" className="!pb-0">
               {last && (
                 <MenuItem icon={<Undo2 size={16} />} hint={touch ? undefined : 'Ctrl Z'} onClick={run(() => void step(db, 'undo'))}>
                   Annuler : {last.label}
@@ -90,10 +85,34 @@ export function AppMenu({ space, name }: { space: Space | null; /** Of where one
               <MenuItem icon={<Trash size={16} />} hint={trashed > 0 ? String(trashed) : 'vide'} onClick={run(() => ui.setTrashOpen(true))}>
                 Corbeille
               </MenuItem>
-              <MenuItem icon={<Archive size={16} />} hint={sinceBackup(lastBackup(), new Date())} onClick={run(() => ui.setBackupOpen(true))}>
-                Sauvegarde
-              </MenuItem>
             </MenuGroup>
+          </>
+        );
+      }}
+    </Menu>
+  );
+}
+
+/** What is about the app, wherever one is: the last cell of the comb (decision 0052). */
+export function AppCell({ narrow, className, children }: { narrow: boolean; className: string; children: ReactNode }) {
+  const theme = useUi((s) => s.theme);
+  // Those of the alvéole one is in are under its name.
+  const { space } = useHere();
+  const ui = useUi.getState();
+  const mode = useAccount((s) => s.mode);
+  const openAccount = useAccount((s) => s.setDialogOpen);
+  const installed = usePwa((s) => s.installed);
+  const openInstall = usePwa((s) => s.setInstallDialog);
+  const reset = useResetDevice();
+  return (
+    <Menu label="L’app" buttonTitle="" side={narrow ? 'above' : 'beside'} align={narrow ? 'right' : 'left'} width={300} buttonClass={className} button={() => children}>
+      {(close) => {
+        const run = (action: () => void) => () => {
+          close();
+          action();
+        };
+        return (
+          <>
             <MenuGroup title="Apparence">
               {THEMES.map((t) => (
                 <MenuItem key={t.id} icon={<Palette size={16} />} checked={t.id === theme} hint={t.id === theme ? 'actif' : undefined} onClick={run(() => ui.setTheme(t.id))}>
@@ -102,9 +121,6 @@ export function AppMenu({ space, name }: { space: Space | null; /** Of where one
               ))}
             </MenuGroup>
             <MenuGroup title="L’app" className="!pb-0">
-              <MenuItem icon={<Search size={16} />} hint={touch ? undefined : 'Ctrl K'} onClick={run(() => ui.setPaletteOpen(true))}>
-                Rechercher
-              </MenuItem>
               {!space && (
                 <MenuItem icon={<Shapes size={16} />} onClick={run(() => ui.setTypeDialog({}))}>
                   Types et propriétés
@@ -121,7 +137,10 @@ export function AppMenu({ space, name }: { space: Space | null; /** Of where one
                 </>
               )}
               <MenuItem icon={<Link2 size={16} />} onClick={run(() => ui.setAccountsOpen(true))}>
-                Relier Google Agenda, Steam…
+                Relier Google, Steam…
+              </MenuItem>
+              <MenuItem icon={<Archive size={16} />} hint={sinceBackup(lastBackup(), new Date())} onClick={run(() => ui.setBackupOpen(true))}>
+                Sauvegarde
               </MenuItem>
               {!installed && (
                 <MenuItem icon={<Download size={16} />} onClick={run(() => openInstall(true))}>

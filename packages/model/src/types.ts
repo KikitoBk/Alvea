@@ -210,6 +210,8 @@ export interface ViewConfig {
   tab?: boolean;
   /** Canvas: laid out by the app when it was first looked at, and nothing moved since. */
   auto?: boolean;
+  /** What the alvéole is for, when one said so (decision 0052, forms.ts). Kept with the way that shows everything. */
+  form?: string;
 }
 
 export interface ViewDef {

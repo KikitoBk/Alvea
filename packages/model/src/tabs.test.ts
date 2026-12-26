@@ -27,20 +27,22 @@ const tabs = (objects: AlvObject[], { home, stored = [], placed, openId }: { hom
 
 describe('the tabs of an alvéole', () => {
   it('follow from what is in it, and it opens on the one that is about it', () => {
-    expect(tabs(many(4, 'sheet'))).toMatchObject({ shown: ['Carnet', 'Liste'], opens: 'Carnet' });
+    expect(tabs(many(4, 'sheet'))).toMatchObject({ shown: ['Pages', 'Liste'], opens: 'Pages' });
     expect(tabs(many(4, 'media_item', { media_kind: 'manga', status: 'in_progress' }))).toMatchObject({ shown: ['Galerie', 'Liste'], opens: 'Galerie' });
     expect(tabs(many(4, 'task'))).toMatchObject({ shown: ['Kanban', 'Liste'], opens: 'Kanban' });
-    expect(tabs(many(4, 'document'))).toMatchObject({ shown: ['Pages', 'Liste'], opens: 'Pages' });
+    expect(tabs(many(4, 'document'))).toMatchObject({ shown: ['Documents', 'Liste'], opens: 'Documents' });
     expect(tabs(many(4, 'link'))).toMatchObject({ shown: ['Liste'], opens: 'Liste' });
     expect(tabs(many(4, 'note'))).toMatchObject({ shown: ['Liste', 'Canvas'], opens: 'Canvas' });
     // Rows and columns of one's own, and the Kanban when there is something to choose.
     expect(tabs(many(4, 'plant'))).toMatchObject({ shown: ['Kanban', 'Liste', 'Tableau'], opens: 'Tableau' });
   });
 
-  it('leave the others one click away: none is out of reach', () => {
-    const { shown, more } = tabs(many(4, 'sheet'));
-    expect([...shown, ...more].sort()).toEqual(viewsHere([], S, 'me').map((x) => x.name).sort());
-    expect(more).toEqual(['Pages', 'Galerie', 'Kanban', 'Calendrier', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
+  it('leave the others one click away, those that would show something', () => {
+    // No pages for what is no notebook, no columns for what has no stages.
+    expect(tabs(many(4, 'sheet')).more).toEqual(['Tableau', 'Canvas', 'Graphe', 'Bilan']);
+    expect(tabs(many(4, 'media_item')).more).toEqual(['Kanban', 'Calendrier', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
+    // A task has no date yet: a calendar is where one gives it one.
+    expect(tabs(many(4, 'task')).more).toEqual(['Calendrier', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
   });
 
   it('have a calendar as soon as there is a date, but not for films already out', () => {
@@ -51,7 +53,7 @@ describe('the tabs of an alvéole', () => {
   });
 
   it('count a page for more than a line, and an agenda for nothing beside one’s own', () => {
-    expect(tabs([...many(5, 'sheet'), ...many(12, 'event', { date: '2027-05-02' })])).toMatchObject({ shown: ['Carnet', 'Liste', 'Calendrier'], opens: 'Carnet' });
+    expect(tabs([...many(5, 'sheet'), ...many(12, 'event', { date: '2027-05-02' })])).toMatchObject({ shown: ['Pages', 'Liste', 'Calendrier'], opens: 'Pages' });
     expect(tabs([o('sheet'), ...many(12, 'task')]).opens).toBe('Kanban');
     expect(tabs([o('task'), ...agenda(200)])).toMatchObject({ shown: ['Kanban', 'Liste', 'Calendrier'], opens: 'Kanban' });
     expect(tabs(agenda(200)).opens).toBe('Calendrier');

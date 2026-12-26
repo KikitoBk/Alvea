@@ -11,18 +11,22 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { cardChoices, formatWhen, mainDateKey, findOption, groupBySelect, nextState, shownValue, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
+import { canMove, cardChoices, formatWhen, mainDateKey, findOption, groupBySelect, nextState, shownValue, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { CalendarDays, Plus } from 'lucide-react';
 import { githubToken } from '../data/github';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLetGo } from '../components/Carry';
+import { QuickAdd } from '../components/QuickAdd';
 import { IssueMarks, useIssueMarks } from '../components/Issues';
 import { Badge, TypeIcon, typeColor } from '../components/ui';
 import { say } from '../data/acts';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { moveIssue } from '../data/issues';
 import { nowId, patchObject, requestGitHubChange } from '../data/repo';
+import { release, take } from '../state/carry';
 import { useUi } from '../state/ui';
+import { startsByName } from './useCreate';
 import { canAdd, defaultTypeFor, useViewObjects, viewTypes } from './viewModel';
 
 const NONE = '__none__';
@@ -50,7 +54,7 @@ export function KanbanView({
   types: TypeIndex;
   spaces: Map<string, Space>;
   showSpace: boolean;
-  onCreate: (properties: Record<string, string>) => void;
+  onCreate: (properties: Record<string, string>, title?: string) => void;
 }) {
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
@@ -60,6 +64,8 @@ export function KanbanView({
   const [dragged, setDragged] = useState<AlvObject | null>(null);
   const marks = useIssueMarks(rows);
 
+  const letGo = useLetGo();
+  const byName = startsByName(view, types);
   const sensors = useSensors(
     // A small distance keeps plain clicks (open the card) from starting a drag.
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -87,9 +93,15 @@ export function KanbanView({
   const groups = groupBySelect(rows, groupDef);
   const cards = { types, spaces, showSpace, groupKey, marks };
 
-  const onDragStart = (e: DragStartEvent) => setDragged(rows.find((o) => o.id === e.active.id) ?? null);
+  const onDragStart = (e: DragStartEvent) => {
+    const object = rows.find((o) => o.id === e.active.id) ?? null;
+    setDragged(object);
+    // What comes from GitHub stays with its repository.
+    if (object && canMove(object)) take({ id: object.id, name: object.title }, e.activatorEvent);
+  };
   const onDragEnd = (e: DragEndEvent) => {
     setDragged(null);
+    if (letGo()) return;
     // It can have got its number while it was carried.
     const id = nowId(String(e.active.id));
     const object = rows.find((o) => o.id === id);
@@ -114,7 +126,7 @@ export function KanbanView({
   };
 
   return (
-    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragged(null)}>
+    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => (setDragged(null), void release())}>
       <div className="flex h-full gap-4 overflow-x-auto" data-testid="kanban-view">
         {groups.map((g) => (
           <Column
@@ -122,14 +134,15 @@ export function KanbanView({
             group={g}
             def={groupDef}
             cards={cards}
-            onCreate={canAdd(view, types, { def: groupDef, value: g.value }) ? () => onCreate(g.value && groupDef.source !== 'github' ? { [groupKey]: g.value } : {}) : undefined}
+            byName={byName}
+            onCreate={canAdd(view, types, { def: groupDef, value: g.value }) ? (title) => onCreate(g.value && groupDef.source !== 'github' ? { [groupKey]: g.value } : {}, title) : undefined}
           />
         ))}
       </div>
       {/* Portalled to <body>: the glass panels use backdrop-filter, which would
           otherwise become the containing block of this fixed overlay and offset it. */}
       {createPortal(
-        <DragOverlay dropAnimation={{ duration: 140 }}>
+        <DragOverlay className="in-hand" dropAnimation={{ duration: 140 }}>
           {dragged && <Card object={dragged} {...cards} overlay />}
         </DragOverlay>,
         document.body,
@@ -148,7 +161,7 @@ interface Cards {
   marks: ReturnType<typeof useIssueMarks>;
 }
 
-function Column({ group, def, cards, onCreate }: { group: Group; def: PropertyDef; cards: Cards; /** Absent where nothing starts. */ onCreate?: () => void }) {
+function Column({ group, def, cards, byName, onCreate }: { group: Group; def: PropertyDef; cards: Cards; byName: boolean; /** Absent where nothing starts. */ onCreate?: (title?: string) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: group.value ?? NONE });
   return (
     <section
@@ -172,13 +185,7 @@ function Column({ group, def, cards, onCreate }: { group: Group; def: PropertyDe
         {group.objects.map((o) => (
           <DraggableCard key={o.id} object={o} {...cards} />
         ))}
-        {onCreate && <button
-          type="button"
-          onClick={onCreate}
-          className="flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-left text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted"
-        >
-          <Plus size={13} /> Ajouter
-        </button>}
+        {onCreate && <QuickAdd placeholder="Un nom, puis Entrée" onAsk={byName ? undefined : () => onCreate()} onAdd={onCreate} />}
       </div>
     </section>
   );
@@ -207,6 +214,7 @@ function Card({ object, types, spaces, showSpace, groupKey, marks, overlay = fal
   return (
     <article
       data-testid="kanban-card"
+      data-object={object.id}
       onClick={() => select(object.id)}
       data-priority={priority?.value}
       className={`glass-lite ${heavy ? 'card-heavy on-ink' : ''} cursor-grab rounded-[18px] p-3.5 transition-[border-color,box-shadow] active:cursor-grabbing ${

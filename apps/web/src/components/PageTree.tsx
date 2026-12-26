@@ -1,4 +1,4 @@
-import { DndContext, DragOverlay, MouseSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core';
+import { DndContext, DragOverlay, MouseSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent, type Modifier } from '@dnd-kit/core';
 import { PLACE_TYPE, canHold, isPage, isPlace, sortPages, type AlvObject, type Id, type PageNode, type Space } from '@alvea/model';
 import { ChevronRight, CornerLeftUp, Ellipsis, FilePlus, FolderInput, ListTree, PencilLine, Plus, Trash as TrashIcon, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -8,7 +8,9 @@ import { useDb, useSpaces, type TypeIndex } from '../data/hooks';
 import { childPages, newPage, pathOf, putPage, usePageTree, usePages, type Pages } from '../data/pages';
 import { patchObject } from '../data/repo';
 import { openThere } from '../data/places';
+import { release, take } from '../state/carry';
 import { useUi } from '../state/ui';
+import { useLetGo } from './Carry';
 import { Dialog } from './Dialog';
 import { Menu, MenuItem } from './Menu';
 import { trash } from './Trash';
@@ -91,8 +93,15 @@ export function PageTree({ spaceId, types, current = null, wanted, root = null, 
     add: (parent) => void add(parent.spaceId, parent),
   };
 
+  const letGo = useLetGo();
+  const onDragStart = ({ active, activatorEvent }: DragStartEvent) => {
+    const id = String(active.id);
+    setDragged(id);
+    take({ id, name: pages.index.get(id)?.title ?? '' }, activatorEvent);
+  };
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     setDragged(null);
+    if (letGo()) return;
     const id = String(active.id);
     const target = over ? String(over.id) : null;
     if (!target) return;
@@ -108,7 +117,7 @@ export function PageTree({ spaceId, types, current = null, wanted, root = null, 
   const held = dragged ? pages.index.get(dragged) : undefined;
   return (
     <Tree.Provider value={state}>
-      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={(e) => setDragged(String(e.active.id))} onDragEnd={onDragEnd} onDragCancel={() => setDragged(null)}>
+      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => (setDragged(null), void release())}>
         {shown.map((space) => {
           const mine = spaceId === null ? roots.filter((r) => r.object.spaceId === space.id) : roots;
           return (
@@ -119,7 +128,7 @@ export function PageTree({ spaceId, types, current = null, wanted, root = null, 
                 </h3>
               )}
               {mine.length > 0 && (
-                <ul role="tree" aria-label={spaceId === null ? `Pages de ${space.name}` : 'Pages'}>
+                <ul role="tree" aria-label={spaceId === null ? `Documents de ${space.name}` : 'Documents'}>
                   {mine.map((node) => (
                     <Branch key={node.object.id} node={node} depth={0} />
                   ))}
@@ -127,14 +136,14 @@ export function PageTree({ spaceId, types, current = null, wanted, root = null, 
               )}
               <TopZone id={top(space.id)} active={dragged !== null && ((pages.parents.get(dragged) ?? null) !== root || held?.spaceId !== space.id)}>
                 <button type="button" onClick={() => void add(space.id, null)} className="mt-0.5 flex h-9 w-full items-center gap-2 rounded-xl px-2.5 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted">
-                  <Plus size={15} /> Nouvelle page
+                  <Plus size={15} /> Nouveau document
                 </button>
               </TopZone>
             </section>
           );
         })}
         {createPortal(
-          <DragOverlay dropAnimation={null} modifiers={[underPointer]}>
+          <DragOverlay className="in-hand" dropAnimation={null} modifiers={[underPointer]}>
             {held && (
               <span className="glass-strong flex w-max max-w-64 items-center gap-2 rounded-xl px-3 py-1.5 font-medium">
                 <TypeIcon name={types.of(held)?.icon ?? 'box'} size={15} />
@@ -186,6 +195,7 @@ function Branch({ node, depth }: { node: PageNode; depth: number }) {
       <div
         ref={drop.setNodeRef}
         data-testid="page-row"
+        data-object={object.id}
         className={`group/row flex h-10 items-center gap-0.5 rounded-xl pr-1 transition-colors ${object.id === current ? 'ui-active' : 'hover:bg-ink/[0.06]'} ${drop.isOver ? 'is-drop bg-amber/15 ring-2 ring-amber ring-inset' : ''} ${drag.isDragging ? 'opacity-45' : ''}`}
         style={{ paddingLeft: 2 + Math.min(depth, 8) * 18 }}
       >
@@ -266,14 +276,14 @@ export function PagesButton({ object, types }: { object: AlvObject; types: TypeI
   return (
     <>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-9 shrink-0 items-center gap-2 rounded-full px-3 text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
-        <ListTree size={16} /> Pages
+        <ListTree size={16} /> Documents
       </button>
       {open &&
         createPortal(
           <div className="fixed inset-0 z-40" onPointerDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-            <aside aria-label="Pages de l’alvéole" className="glass-strong animate-pop absolute top-[88px] bottom-4 left-4 flex w-[360px] max-w-[calc(100vw-32px)] flex-col rounded-[22px] p-3 max-md:top-4">
+            <aside aria-label="Documents de l’alvéole" className="glass-strong animate-pop absolute top-[88px] bottom-4 left-4 flex w-[360px] max-w-[calc(100vw-32px)] flex-col rounded-[22px] p-3 max-md:top-4">
               <header className="mb-2 flex items-center justify-between pl-2">
-                <h2 className="font-display text-[20px] font-bold">Pages</h2>
+                <h2 className="font-display text-[20px] font-bold">Documents</h2>
                 <button type="button" aria-label="Fermer" onClick={() => setOpen(false)} className="rounded-full p-1.5 text-ink-muted hover:bg-ink/[0.07]">
                   <X size={18} />
                 </button>

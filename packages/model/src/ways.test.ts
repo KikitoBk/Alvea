@@ -15,7 +15,7 @@ const way = (at: typeof S | typeof P, renderer: string, stored: ViewDef[] = []) 
 describe('the ways of looking', () => {
   it('are the same in an alvéole, in one inside it, and at the Home', () => {
     const names = (at: { spaceId: string | null; placeId: string | null }) => viewsHere([], at, 'me').map((x) => x.name);
-    expect(names(S)).toEqual(['Carnet', 'Pages', 'Galerie', 'Kanban', 'Liste', 'Calendrier', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
+    expect(names(S)).toEqual(['Pages', 'Documents', 'Galerie', 'Kanban', 'Liste', 'Calendrier', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
     expect(names(P)).toEqual(names(S));
     expect(names({ spaceId: null, placeId: null })).toEqual(names(S));
   });

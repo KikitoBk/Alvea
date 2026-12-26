@@ -2,6 +2,7 @@ import { MEDIA_KINDS, formatMinutes, formatPropertyValue, groupBySelect, progres
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Cover } from '../components/Cover';
+import { useCarryObject } from '../components/MovePlace';
 import type { TypeIndex } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { useViewObjects, viewTypes } from './viewModel';
@@ -84,6 +85,7 @@ function Poster({ object, type }: { object: AlvObject; type: ObjectType | undefi
   const selected = useUi((s) => s.selectedId === object.id);
   const select = useUi((s) => s.select);
   const openPage = useUi((s) => s.openPage);
+  const carry = useCarryObject(object, type?.icon);
   const p = object.properties;
   const done = progressOf(p);
   const unit = MEDIA_KINDS.find((k) => k.kind === p.media_kind)?.unit ?? '';
@@ -96,14 +98,16 @@ function Poster({ object, type }: { object: AlvObject; type: ObjectType | undefi
   const wide = LOW.has(type?.key ?? '');
   const under = facts.length > 0 ? facts.join(', ') : typeof p.creator === 'string' ? p.creator : typeof p.site === 'string' ? p.site : (p.year ?? '');
   return (
-    <li className={wide ? 'col-span-2 self-start' : 'self-start'}>
+    <li data-object={object.id} className={`self-start transition-opacity ${wide ? 'col-span-2' : ''} ${carry.taken ? 'opacity-30' : ''}`}>
       <button
+        ref={carry.ref}
+        {...carry.listeners}
         type="button"
         data-testid="poster"
         title={[object.title, status && formatPropertyValue(status, p.status)].filter(Boolean).join(', ')}
         onClick={() => select(object.id)}
         onDoubleClick={() => openPage(object.id)}
-        className="group block w-full text-left"
+        className="group block w-full touch-manipulation text-left select-none [-webkit-touch-callout:none]"
       >
         <span className={`relative block rounded-[14px] ${selected ? 'is-picked' : ''}`}>
           <Cover object={object} type={type} className={`rounded-[14px] transition-transform duration-200 group-active:scale-[0.98] ${wide ? 'aspect-video' : 'aspect-2/3'}`} />

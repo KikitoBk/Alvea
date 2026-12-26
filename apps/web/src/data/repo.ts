@@ -80,14 +80,14 @@ import {
   inOrder,
   type RestorePlan,
   type RowChange,
-  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace } from '@alvea/model';
+  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace, FORM_WAY, formOf, viewsHere, type FormKey, type ViewPlace } from '@alvea/model';
 import { mergeContents, settleContent } from '../pages/merge';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal, rowsOf, settleActs } from './acts';
 import { currentUserId } from './user';
 import { createSpace as insertSpace } from './seed';
-import { extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation, type OutboxEntry } from './rows';
-import type { ObjectRow, ObjectTypeRow, OutboxRow, RelationRow } from './schema';
+import { extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation, toView, type OutboxEntry } from './rows';
+import type { ObjectRow, ObjectTypeRow, OutboxRow, RelationRow, ViewRow } from './schema';
 
 /**
  * Every write goes through here: one transaction per user action, always
@@ -545,8 +545,12 @@ export async function deleteRelation(db: PowerSyncDatabase, relationId: Id): Pro
 // Alvéoles and people. Not objects: no activity lines.
 // ---------------------------------------------------------------------------
 
-export async function createSpace(db: PowerSyncDatabase, name: string, kind: 'personal' | 'group'): Promise<Id> {
-  return db.writeTransaction((tx) => insertSpace(tx, kind, name.trim(), spaceGlyph(name), new Date().toISOString()));
+export async function createSpace(db: PowerSyncDatabase, name: string, kind: 'personal' | 'group', form?: FormKey): Promise<Id> {
+  return db.writeTransaction(async (tx) => {
+    const id = await insertSpace(tx, kind, name.trim(), spaceGlyph(name), new Date().toISOString());
+    if (form) await writeForm(tx, { spaceId: id, placeId: null }, form);
+    return id;
+  });
 }
 
 export async function renameSpace(db: PowerSyncDatabase, spaceId: Id, name: string): Promise<void> {
@@ -1031,6 +1035,20 @@ export async function setTab(db: PowerSyncDatabase, view: ViewDef, on: boolean, 
     const { tab: _, ...config } = view.config;
     // Whole, as when one sets it: what is stored of it may be from before it was one of them.
     await tx.execute('UPDATE views SET name = ?, query = ?, config = ? WHERE id = ?', [view.name, JSON.stringify(view.query), JSON.stringify(tab === undefined ? config : { ...config, tab }), view.id]);
+  });
+}
+
+/** What an alvéole is for (decision 0052), kept with the way of looking that shows everything in it. */
+async function writeForm(tx: Transaction, place: ViewPlace, form: FormKey) {
+  const stored = (await tx.getAll<ViewRow & { id: string }>('SELECT * FROM views WHERE space_id = ?', [place.spaceId])).map(toView);
+  const view = viewsHere(stored, place, currentUserId()).find((v) => v.renderer === FORM_WAY)!;
+  await keepWay(tx, view);
+  await tx.execute('UPDATE views SET name = ?, query = ?, config = ? WHERE id = ?', [view.name, JSON.stringify(view.query), JSON.stringify({ ...view.config, form }), view.id]);
+}
+export async function setForm(db: PowerSyncDatabase, place: ViewPlace, form: FormKey): Promise<void> {
+  await act(db, async (tx, name) => {
+    name(`type d’alvéole ${quoted(formOf(form)!.name)}`);
+    await writeForm(tx, place, form);
   });
 }
 

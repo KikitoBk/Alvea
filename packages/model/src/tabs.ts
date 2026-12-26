@@ -1,8 +1,8 @@
 /**
  * Which ways of looking are in the bar of an alvéole, and the one it opens on
  * (decision 0049). They follow from what is in it, each time it is drawn. The
- * others are one click away: an alvéole can be looked at in every way, whatever
- * it holds. Only what one added or took away is stored. Pure.
+ * others that would show something are one click away; a way with nothing to
+ * show is not offered. Only what one added or took away is stored. Pure.
  */
 import { PLACE_TYPE } from './base-types';
 import { dateFields } from './calendar';
@@ -96,7 +96,7 @@ export const staysIn = (renderer: ViewRenderer, holds: Holds): boolean => SHOWS_
 const HEAVY = new Set<ViewRenderer>(['notebook', 'pages']);
 
 /** From the one that is most about what is there. */
-function byWeight(holds: Holds): ViewRenderer[] {
+export function byWeight(holds: Holds): ViewRenderer[] {
   const weights = new Map<ViewRenderer, number>();
   // What an agenda brought only counts when there is nothing else.
   const mine = holds.kinds.some((k) => !k.quiet);
@@ -113,7 +113,7 @@ export interface Tabs {
   cells: boolean;
   /** Then these, in the order of the ways, one's own last. */
   shown: ViewDef[];
-  /** The ways that are not there: one can add them. */
+  /** The ways that are not there, and would show something: one can add them. */
   more: ViewDef[];
 }
 
@@ -122,14 +122,26 @@ export const CELLS = 'cells';
 /** Nothing there yet: one chooses what to begin with. */
 export const START = 'start';
 
-/** Shown without one having asked for it: for what is there, or for what one set in it. */
-const byItself = (v: ViewDef, holds: Holds, placed?: ReadonlySet<Id>): boolean => fits(v.renderer, holds) || !isPlainWay(v) || (v.renderer === 'canvas' && !v.config.auto && Boolean(placed?.has(v.id)));
-const isKept = (v: ViewDef, holds: Holds, placed?: ReadonlySet<Id>): boolean => !v.config.way || v.renderer === 'list' || (v.config.tab ?? byItself(v, holds, placed));
+/** What an alvéole is for, as far as its tabs go: the way it is looked at (decision 0052). */
+interface Main {
+  way?: ViewRenderer;
+}
+/** Shown without one having asked for it: for what is there or what it is for, or for what one set in it. */
+const byItself = (v: ViewDef, holds: Holds, placed?: ReadonlySet<Id>, main?: Main): boolean => (Boolean(main?.way) && main!.way === v.renderer) || fits(v.renderer, holds) || !isPlainWay(v) || (v.renderer === 'canvas' && !v.config.auto && Boolean(placed?.has(v.id)));
+const isKept = (v: ViewDef, holds: Holds, placed?: ReadonlySet<Id>, main?: Main): boolean => !v.config.way || v.renderer === 'list' || (v.config.tab ?? byItself(v, holds, placed, main));
+
+/** Any type but these has things to put on it: a calendar to drop them on, columns to choose from. */
+const NOT_DATED = new Set(['sheet', 'file', 'model3d', 'commit', 'person']);
+/** Whether to offer a way that has no tab: it would show what is there. One made for something else would only be empty (decision 0052). */
+const offers = (v: ViewDef, holds: Holds): boolean =>
+  staysIn(v.renderer, holds) || (v.renderer === 'calendar' && holds.kinds.some((k) => !NOT_DATED.has(k.type.key))) || (v.renderer === 'kanban' && holds.kinds.some((k) => chooses(k.type)));
 
 /** `placed`: the canvases where there are things. `openId`: the view that is open has its tab, whatever happens to what it shows. */
-export function tabsFor(views: readonly ViewDef[], holds: Holds, placed?: ReadonlySet<Id>, openId?: Id | null): Tabs {
-  const kept = new Set(views.filter((v) => isKept(v, holds, placed)).map((v) => v.id));
-  return { cells: holds.cells, shown: views.filter((v) => kept.has(v.id) || v.id === openId), more: views.filter((v) => !kept.has(v.id)) };
+export function tabsFor(views: readonly ViewDef[], holds: Holds, placed?: ReadonlySet<Id>, openId?: Id | null, main?: Main): Tabs {
+  const kept = new Set(views.filter((v) => isKept(v, holds, placed, main)).map((v) => v.id));
+  // Everything there is, as one: said to be that, or with alvéoles in it.
+  const cells = holds.cells || (main !== undefined && !main.way && holds.kinds.length > 0);
+  return { cells, shown: views.filter((v) => kept.has(v.id) || v.id === openId), more: views.filter((v) => !kept.has(v.id) && (offers(v, holds) || v.id === openId)) };
 }
 
 /** How it opens: through its alvéoles, else in the view that is most about what is there. */
@@ -141,6 +153,6 @@ export function opensOn(views: readonly ViewDef[], holds: Holds): typeof CELLS |
 }
 
 /** What to keep of a tab one adds or takes away: nothing when that is how it is by itself. */
-export function tabOf(view: ViewDef, on: boolean, holds: Holds, placed?: ReadonlySet<Id>): boolean | undefined {
-  return byItself(view, holds, placed) === on ? undefined : on;
+export function tabOf(view: ViewDef, on: boolean, holds: Holds, placed?: ReadonlySet<Id>, main?: Main): boolean | undefined {
+  return byItself(view, holds, placed, main) === on ? undefined : on;
 }

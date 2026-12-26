@@ -5,9 +5,9 @@ export const alveole = (page: Page, name: string | RegExp) => page.getByTestId('
 /** The ways every alvéole has (decision 0045). */
 export const views = (page: Page) => page.getByRole('navigation', { name: 'Vues' });
 
-const ADD = 'Ajouter une vue';
+const ADD = 'Options des vues';
 /**
- * Another way to look at where one is: a tab, one of those behind the + (which
+ * Another way to look at where one is: a tab, one of those behind the dots (which
  * then has its tab), or a line of the list on a phone (decision 0049).
  */
 export async function look(page: Page, way: string) {
@@ -35,6 +35,26 @@ export async function looking(page: Page, way: string) {
   await expect(views(page).or(list)).toBeVisible();
   if (await list.isVisible()) await expect(list).toContainText(way);
   else await expect(views(page).getByRole('button', { name: way, exact: true })).toHaveAttribute('aria-current', 'page');
+}
+/** The dialog that makes an alvéole, from anywhere. */
+export async function newPlace(page: Page) {
+  await page.getByRole('button', { name: 'Créer', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Alvéole', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Nouvelle alvéole' });
+}
+/** Something from the Créer menu, wherever it is in it. */
+export async function make(page: Page, what: string | RegExp) {
+  await page.getByRole('button', { name: 'Créer', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'Créer' });
+  const item = menu.getByRole('menuitem', typeof what === 'string' ? { name: what, exact: true } : { name: what }).first();
+  if (!(await item.isVisible())) await menu.getByRole('menuitem', { name: 'Tout le reste' }).click();
+  await item.click();
+}
+/** The filters, the sort, the columns of the view that is open. */
+export async function setView(page: Page) {
+  const list = page.getByRole('button', { name: 'Vues', exact: true });
+  await ((await list.isVisible()) ? list : page.getByRole('button', { name: ADD, exact: true })).click();
+  await page.getByRole('menuitem', { name: /^Régler cette vue/ }).click();
 }
 /** The settings of the alvéole one is in, wherever one looks at it from. */
 export async function openSettings(page: Page) {

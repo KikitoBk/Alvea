@@ -156,7 +156,8 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
   const type = types.of(object);
   return (
     <>
-      <TitleEditor key={object.id} object={object} type={type} />
+      {/* The page beside says it, larger. */}
+      {pageId === object.id ? <div className="h-3" /> : <TitleEditor key={object.id} object={object} type={type} />}
       {isFromGoogle(object) && <FromGoogle object={object} />}
       {isPlace(object) && !beside && <EnterPlace object={object} />}
       {pageId !== object.id && <FilePreview object={object} />}

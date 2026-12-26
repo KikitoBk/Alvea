@@ -1,5 +1,5 @@
 import { CELLS, type Kind, type Tabs as TabSet, type ViewDef, type ViewRenderer } from '@alvea/model';
-import { ChevronDown, Hexagon as HexIcon, LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Ellipsis, Hexagon as HexIcon, LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { RENDERER_ICONS } from '../views/rendererIcons';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -31,27 +31,35 @@ interface Bar extends TabSet {
   /** Puts one of the others among the tabs, and opens it. */
   onAdd(view: ViewDef): void;
   onNew(): void;
+  onSettings(): void;
 }
 
-/** The ways of looking that are not among the tabs: any alvéole can have them all. */
-function Others({ more, onAdd, onNew, close }: Pick<Bar, 'more' | 'onAdd' | 'onNew'> & { close(): void }) {
+/** What one does to the views: set the one that is open, look in another way. */
+function Settle({ more, openId, onAdd, onNew, onSettings, close }: Pick<Bar, 'more' | 'openId' | 'onAdd' | 'onNew' | 'onSettings'> & { close(): void }) {
   const run = (action: () => void) => () => {
     close();
     action();
   };
   return (
     <>
-      {more.map((v) => {
-        const Icon = iconOf(v);
-        return (
-          <MenuItem key={v.id} icon={<Icon size={16} />} hint={FOR[v.renderer]} onClick={run(() => onAdd(v))}>
-            {v.name}
-          </MenuItem>
-        );
-      })}
-      <MenuItem icon={<SlidersHorizontal size={16} />} hint="filtrée, triée" onClick={run(onNew)}>
-        Une vue à toi…
-      </MenuItem>
+      {openId !== null && (
+        <MenuItem icon={<SlidersHorizontal size={16} />} hint="filtres, tri, affichage" onClick={run(onSettings)}>
+          Régler cette vue
+        </MenuItem>
+      )}
+      <MenuGroup title="Regarder autrement" className="mt-1 !pb-0">
+        {more.map((v) => {
+          const Icon = iconOf(v);
+          return (
+            <MenuItem key={v.id} icon={<Icon size={16} />} hint={FOR[v.renderer]} onClick={run(() => onAdd(v))}>
+              {v.name}
+            </MenuItem>
+          );
+        })}
+        <MenuItem icon={<Plus size={16} />} hint="filtrée, triée" onClick={run(onNew)}>
+          Une vue à toi…
+        </MenuItem>
+      </MenuGroup>
     </>
   );
 }
@@ -59,7 +67,7 @@ function Others({ more, onAdd, onNew, close }: Pick<Bar, 'more' | 'onAdd' | 'onN
 /**
  * The ways to look at the alvéole one is in: those that have something to show
  * there (decision 0049), its alvéoles first, one's own views last. The others
- * are behind the +. The open one always says its name, the others when there is
+ * are behind the dots, with the settings of the open one. That one always says its name, the others when there is
  * room. A phone has one button for them all.
  */
 export function ViewBar(bar: Bar) {
@@ -116,9 +124,9 @@ export function ViewBar(bar: Bar) {
                   {own.map(of)}
                 </MenuGroup>
               )}
-              <MenuGroup title="Ajouter une vue" className="mt-1 !pb-0">
-                <Others {...bar} close={close} />
-              </MenuGroup>
+              <div className="mt-1.5 border-t border-line pt-1.5">
+                <Settle {...bar} close={close} />
+              </div>
             </>
           );
         }}
@@ -128,8 +136,8 @@ export function ViewBar(bar: Bar) {
   return (
     <div className="flex min-w-0 items-center">
       <Tabs views={views} cells={cells} openId={open?.id ?? CELLS} onOpen={(id) => (id === CELLS ? onCells() : onOpen(id))} />
-      <Menu label="Ajouter une vue" buttonTitle="Regarder autrement ce qu’il y a ici" width={310} buttonClass="ml-0.5 grid size-9 shrink-0 place-items-center rounded-full text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink" button={() => <Plus size={16} />}>
-        {(close) => <Others {...bar} close={close} />}
+      <Menu label="Options des vues" buttonTitle="Régler cette vue, regarder autrement" width={330} buttonClass="ml-0.5 grid size-9 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink" button={() => <Ellipsis size={18} />}>
+        {(close) => <Settle {...bar} close={close} />}
       </Menu>
     </div>
   );

@@ -27,6 +27,9 @@ interface UiState {
   /** The alvéole one is choosing a place for (behind one `door`, or anywhere), or, with `to`, about to put there. */
   movingPlace: MovingPlace | null;
   setMovingPlace(moving: MovingPlace | null): void;
+  /** What one can do with an object, where one asked for it (decision 0052). */
+  objectMenu: ObjectMenuAt | null;
+  setObjectMenu(at: ObjectMenuAt | null): void;
   /** The page one is choosing a place for. */
   movingPageId: Id | null;
   paletteOpen: boolean;
@@ -67,7 +70,7 @@ interface UiState {
   openView(spaceId: Id | null, viewId: Id): void;
   /** Elsewhere, still in the views (decision 0041). */
   openViewAt(place: Place, viewId: Id): void;
-  /** Opens an object's page (and selects it, so its properties sit beside). `spaceId`: when it is seen from another alvéole. */
+  /** Opens an object's page, by itself: its properties are beside when `PageView` or the person asks. `spaceId`: when it is seen from another alvéole. */
   openPage(id: Id, spaceId?: Id, found?: { block?: string; words: string[] }): void;
   /** Back to the page one came from, or to the view: also what the phone's own back does. */
   leavePage(): void;
@@ -141,7 +144,13 @@ export interface SheetRequest {
   tags?: readonly string[];
 }
 
-export type SpaceDialog = { mode: 'create'; kind?: SpaceKind } | { mode: 'settings'; /** Any alvéole, by itself or in another. */ id: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
+export type SpaceDialog = { mode: 'create'; kind?: SpaceKind; /** In that one, rather than where one is. */ within?: Id } | { mode: 'settings'; /** Any alvéole, by itself or in another. */ id: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
+
+export interface ObjectMenuAt {
+  id: Id;
+  x: number;
+  y: number;
+}
 
 export interface MovingPlace {
   id: Id;
@@ -238,9 +247,6 @@ function arrive(was: Nav, next: Nav) {
   arrival.way = sameNav(was, next) ? null : depth(next) >= depth(was) ? 'in' : 'out';
 }
 
-/** On a phone the panel would cover the page it goes with. */
-const beside = (pageId: Id) => ({ selectedId: window.matchMedia('(max-width: 767px)').matches ? null : pageId });
-
 /** Reloaded: still there. "?ensemble" is the shortcut of the installed app, straight to everything at once. */
 const start = navOf(window.history.state);
 {
@@ -289,9 +295,9 @@ export const useUi = create<UiState>((set, get) => ({
     if (chosen && chosen !== kind) s.setKind(placeKey(s), null);
   },
   setKind: (place, kind) => set({ kindByPlace: { ...get().kindByPlace, [place]: kind } }),
-  ...(start.pageId && beside(start.pageId)),
   movingPageId: null,
   movingPlace: null,
+  objectMenu: null,
   paletteOpen: false,
   found: null,
   spaceDialog: null,
@@ -319,7 +325,7 @@ export const useUi = create<UiState>((set, get) => ({
   openPage: (pageId, spaceId, found) => {
     const s = get();
     if (found) set({ found: { pageId, ...found } });
-    travel(spaceId && spaceId !== s.spaceId ? { ...HOME, overview: s.overview, spaceId, pageId } : { pageId }, beside(pageId));
+    travel(spaceId && spaceId !== s.spaceId ? { ...HOME, overview: s.overview, spaceId, pageId } : { pageId }, { selectedId: null });
   },
   leavePage: () => {
     if (navOf(window.history.state).pageId !== null && window.history.length > 1) window.history.back();
@@ -327,6 +333,7 @@ export const useUi = create<UiState>((set, get) => ({
   },
   showAlone: (selectedId) => travel({ pageId: null }, { selectedId }),
   setMovingPlace: (movingPlace) => set({ movingPlace }),
+  setObjectMenu: (objectMenu) => set({ objectMenu }),
   setMovingPage: (movingPageId) => set({ movingPageId }),
   select: (selectedId) => set({ selectedId }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
@@ -371,7 +378,7 @@ window.addEventListener('popstate', (e) => {
   if (!(e.state as { alvea?: unknown } | null)?.alvea) return window.history.replaceState({ alvea: pick(useUi.getState()) }, '');
   const next = navOf(e.state);
   arrive(pick(useUi.getState()), next);
-  useUi.setState({ ...next, found: stillFound(next), ...(next.pageId && beside(next.pageId)) });
+  useUi.setState({ ...next, found: stillFound(next), ...(next.pageId && { selectedId: null }) });
 });
 
 useUi.subscribe((s) => {

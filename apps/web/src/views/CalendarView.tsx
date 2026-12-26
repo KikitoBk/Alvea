@@ -2,6 +2,7 @@ import { DndContext, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useDr
 import {
   addDays,
   addMonths,
+  canMove,
   calendarItems,
   dateFields,
   dateOf,
@@ -37,6 +38,8 @@ import { saveCalendar } from '../components/WhenField';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { patchObject } from '../data/repo';
 import { useNarrow } from '../components/narrow';
+import { useLetGo } from '../components/Carry';
+import { release, take } from '../state/carry';
 import { useUi } from '../state/ui';
 import { defaultTypeFor, useViewObjects } from './viewModel';
 
@@ -135,10 +138,11 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
     if (own.length > 0 && before && after && before.allDay !== after.allDay) properties.reminders = withReminders(object.properties, key, fitReminders(own.map((r) => r.minutes), after.allDay));
     void patchObject(db, object.id, { properties }, types.of(object));
   };
+  const letGo = useLetGo();
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const what = dragged;
     setDragged(null);
-    if (!what || !over) return;
+    if (letGo() || !what || !over) return;
     const [zone, day] = String(over.id).split(' ') as [string, string];
     const object = what.kind === 'item' ? what.item.object : what.object;
     const key = what.kind === 'item' ? what.item.def.key : mainDateKey(types.of(object));
@@ -160,6 +164,8 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
   };
   const onDragStart = ({ active, activatorEvent }: DragStartEvent) => {
     const data = active.data.current as { item?: CalendarItem; object?: AlvObject; days?: string[]; node?: () => HTMLElement | null };
+    const moving = data.object ?? data.item!.object;
+    if (canMove(moving)) take({ id: moving.id, name: moving.title }, activatorEvent);
     if (data.object) return setDragged({ kind: 'object', object: data.object });
     // A long bar is held by one of its days: that one lands where it is dropped.
     const box = data.node?.()?.getBoundingClientRect();
@@ -177,7 +183,7 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
       : `${firstShown.slice(0, 7) === last.slice(0, 7) ? dateOf(firstShown).getDate() : say(firstShown, { day: 'numeric', month: narrow ? 'short' : 'long' })} – ${say(last, { day: 'numeric', month: narrow ? 'short' : 'long', year: narrow ? undefined : 'numeric' })}`;
 
   return (
-    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragged(null)}>
+    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => (setDragged(null), void release())}>
       <div className="mx-auto flex h-full max-w-[1480px] flex-col" data-testid="calendar-view" data-mode={mode}>
         <header className="flex flex-wrap items-center gap-x-2 gap-y-2 pb-3">
           <h2 className="font-display mr-auto min-w-0 truncate text-[28px] leading-none font-bold tracking-[-0.02em] first-letter:uppercase max-md:text-[21px]" aria-live="polite">
@@ -250,7 +256,7 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
         </div>
       </div>
       {createPortal(
-        <DragOverlay dropAnimation={null} zIndex={70}>
+        <DragOverlay className="in-hand" dropAnimation={null} zIndex={70}>
           {dragged && (
             <span className="calendar-chip is-floating flex h-[26px] w-48 items-center gap-1.5 truncate rounded-lg px-2 text-[13px] font-medium" style={{ '--chip': typeColor(types.of(dragged.kind === 'item' ? dragged.item.object : dragged.object)) } as React.CSSProperties}>
               {(dragged.kind === 'item' ? dragged.item.object : dragged.object).title || 'Sans titre'}

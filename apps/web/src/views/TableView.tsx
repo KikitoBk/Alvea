@@ -1,4 +1,5 @@
-import { isFromGoogle, QUIET_TYPE_KEYS, type AlvObject, type PropertyValue, type Space, type ViewDef } from '@alvea/model';
+import { useCarryObject } from '../components/MovePlace';
+import { isFromGoogle, QUIET_TYPE_KEYS, type AlvObject, type ObjectType, type PropertyValue, type Space, type ViewDef } from '@alvea/model';
 import { Plus } from 'lucide-react';
 import { PropertyEditor, TextInput } from '../components/PropertyEditor';
 import { TypeIcon, typeColor } from '../components/ui';
@@ -79,9 +80,7 @@ export function TableView({
                   className={`py-1 pr-2 pl-4 `}
                 >
                   <div className="flex items-center gap-2">
-                    <span style={{ color: typeColor(type) }} className="shrink-0 opacity-80">
-                      <TypeIcon name={type?.icon ?? 'box'} />
-                    </span>
+                    <Grip object={o} type={type} />
                     <TextInput
                       label="Titre"
                       value={o.title}
@@ -118,5 +117,15 @@ export function TableView({
       </button>}
       {rows.length === 0 && <p className="px-5 py-6 text-ink-faint">Rien ici pour l'instant. Crée une ligne pour commencer.</p>}
     </div>
+  );
+}
+
+/** Its cells are written in: a line is taken by its icon. */
+function Grip({ object, type }: { object: AlvObject; type: ObjectType | undefined }) {
+  const carry = useCarryObject(object, type?.icon);
+  return (
+    <span ref={carry.ref} {...carry.listeners} title="Glisser vers une alvéole" style={{ color: typeColor(type) }} className="-m-1.5 shrink-0 cursor-grab touch-manipulation p-1.5 opacity-80">
+      <TypeIcon name={type?.icon ?? 'box'} />
+    </span>
   );
 }

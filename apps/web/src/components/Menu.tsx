@@ -1,14 +1,62 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-/**
- * A drop-down list under its button. Drawn on the page itself, above the
- * panels, and kept inside the window. Arrows move, Escape gives the keyboard
- * back to the button.
- */
+/** A list of actions, on the page itself, above the panels. Arrows move, Escape gives the keyboard back. */
+function MenuPanel({ label, place, trigger, onClose, children }: { label: string; place: React.CSSProperties; trigger?: React.RefObject<HTMLElement | null>; onClose(): void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const items = () => [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    items()[0]?.focus({ preventScroll: true });
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!panel.current?.contains(t) && !trigger?.current?.contains(t)) close.current();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [trigger]);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      onClose();
+      trigger?.current?.focus();
+      return;
+    }
+    if (e.key === 'Tab') return onClose();
+    if ((e.target as HTMLElement).tagName === 'SELECT') return;
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = items();
+    all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length]?.focus();
+  };
+  return createPortal(
+    <div ref={panel} role="menu" aria-label={label} onKeyDown={onKeyDown} className="glass-strong animate-pop fixed z-40 overflow-y-auto overscroll-contain rounded-[22px] p-2.5" style={place}>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+/** The same, where one asked for it: under the pointer, or under the finger that waited. */
+export function MenuAt({ label, x, y, width, onClose, children }: { label: string; x: number; y: number; width: number; onClose(): void; children: ReactNode }) {
+  const w = Math.min(width, window.innerWidth - 24);
+  const left = Math.max(12, Math.min(x, window.innerWidth - w - 12));
+  // Above the point when there is little room under it.
+  const up = y > window.innerHeight * 0.62;
+  return (
+    <MenuPanel label={label} place={{ left, width: w, ...(up ? { bottom: window.innerHeight - y, maxHeight: y - 16 } : { top: y, maxHeight: window.innerHeight - y - 16 }) }} onClose={onClose}>
+      {children}
+    </MenuPanel>
+  );
+}
+
+/** A drop-down list under its button, kept inside the window; beside it for one of the comb at the side. */
 export function Menu({
   label,
   align = 'left',
+  side = 'below',
   buttonClass,
   buttonTitle,
   button,
@@ -18,6 +66,7 @@ export function Menu({
 }: {
   label: string;
   align?: 'left' | 'right';
+  side?: 'below' | 'beside' | 'above';
   buttonClass: string;
   buttonTitle?: string;
   button: (open: boolean) => ReactNode;
@@ -27,8 +76,7 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [place, setPlace] = useState<React.CSSProperties | null>(null);
   const close = useCallback(() => setOpen(false), []);
 
   useLayoutEffect(() => {
@@ -36,42 +84,14 @@ export function Menu({
     const put = () => {
       const r = trigger.current!.getBoundingClientRect();
       const w = Math.min(width, window.innerWidth - 24);
-      const left = align === 'right' ? r.right - w : r.left;
-      setPlace({ left: Math.max(12, Math.min(left, window.innerWidth - w - 12)), top: r.bottom + 12, width: w });
+      const left = side === 'beside' ? r.right + 14 : align === 'right' ? r.right - w : r.left;
+      const bottom = side === 'beside' ? Math.max(16, window.innerHeight - r.bottom) : window.innerHeight - r.top + 12;
+      setPlace({ left: Math.max(12, Math.min(left, window.innerWidth - w - 12)), width: w, ...(side === 'below' ? { top: r.bottom + 12, maxHeight: `calc(100dvh - ${r.bottom + 28}px)` } : { bottom, maxHeight: window.innerHeight - bottom - 16 }) });
     };
     put();
     window.addEventListener('resize', put);
     return () => window.removeEventListener('resize', put);
-  }, [open, align, width]);
-
-  const items = () => [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
-  const placed = place !== null;
-  useEffect(() => {
-    if (!placed) return;
-    items()[0]?.focus({ preventScroll: true });
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!panel.current?.contains(t) && !trigger.current?.contains(t)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', onDown, true);
-    return () => window.removeEventListener('pointerdown', onDown, true);
-  }, [placed]);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      setOpen(false);
-      trigger.current?.focus();
-      return;
-    }
-    if (e.key === 'Tab') return setOpen(false);
-    if ((e.target as HTMLElement).tagName === 'SELECT') return;
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const all = items();
-    all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length]?.focus();
-  };
+  }, [open, align, side, width]);
 
   return (
     <>
@@ -90,21 +110,11 @@ export function Menu({
       >
         {button(open)}
       </button>
-      {open &&
-        place &&
-        createPortal(
-          <div
-            ref={panel}
-            role="menu"
-            aria-label={label}
-            onKeyDown={onKeyDown}
-            className="glass-strong animate-pop fixed z-40 overflow-y-auto overscroll-contain rounded-[22px] p-2.5"
-            style={{ left: place.left, top: place.top, width: place.width, maxHeight: `calc(100dvh - ${place.top + 16}px)` }}
-          >
-            {children(close)}
-          </div>,
-          document.body,
-        )}
+      {open && place && (
+        <MenuPanel label={label} place={place} trigger={trigger} onClose={close}>
+          {children(close)}
+        </MenuPanel>
+      )}
     </>
   );
 }

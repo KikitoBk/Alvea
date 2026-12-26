@@ -1,5 +1,5 @@
-import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
-import { ArchiveRestore, ArrowLeft, FilePlus } from 'lucide-react';
+import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SHEET_TYPE, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
+import { ArchiveRestore, ArrowLeft, FilePlus, PanelRight } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
@@ -43,6 +43,12 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   const leavePage = useUi((s) => s.leavePage);
   const select = useUi((s) => s.select);
   const pages = usePages();
+  const detailed = useUi((s) => s.selectedId === id);
+  // What has a stage and dates has them beside; what one writes has the room for itself.
+  const kept = object ? !isWritten(object) && object.typeId !== SHEET_TYPE : false;
+  useEffect(() => {
+    if (kept && !window.matchMedia('(max-width: 767px)').matches) select(id);
+  }, [kept, id, select]);
 
   // Saving: the latest blocks wait a moment, and are flushed when the page closes.
   const pending = useRef<{ read: () => Written; mine: boolean } | null>(null);
@@ -243,6 +249,9 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
           </button>
         )}
         <People people={people} />
+        <button type="button" aria-pressed={detailed} onClick={() => select(detailed ? null : id)} title="Propriétés, relations, historique" className={`flex h-9 items-center gap-2 rounded-full px-3 transition-colors ${detailed ? 'ui-active' : 'text-ink-muted hover:bg-ink/[0.07] hover:text-ink'} ${people.length > 0 ? '' : 'ml-auto'}`}>
+          <PanelRight size={16} /> Détails
+        </button>
       </div>
 
       <TitleField

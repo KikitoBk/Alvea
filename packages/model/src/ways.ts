@@ -90,10 +90,10 @@ export function viewsHere(stored: readonly ViewDef[], { spaceId, placeId }: View
   return [...ways, ...mine.filter((v) => v.id === asked ? !taken.has(v.id) : isOwnView(v) && !taken.has(v.id))];
 }
 
-/** As it was before one set it. Whether it has a tab is not one of its settings. */
-export const plainWay = ({ renderer, config: { place, tab, auto } }: ViewDef): Pick<ViewDef, 'query' | 'config'> => ({
+/** As it was before one set it. Whether it has a tab is not one of its settings, nor what the alvéole is for. */
+export const plainWay = ({ renderer, config: { place, tab, auto, form } }: ViewDef): Pick<ViewDef, 'query' | 'config'> => ({
   query: {},
-  config: { ...wayConfig(renderer, place ?? null), ...(tab === undefined ? {} : { tab }), ...(auto ? { auto } : {}) },
+  config: { ...wayConfig(renderer, place ?? null), ...(tab === undefined ? {} : { tab }), ...(auto ? { auto } : {}), ...(form ? { form } : {}) },
 });
 export const isPlainWay = (view: ViewDef): boolean => Boolean(view.config.way) && same(plainWay(view), { query: view.query, config: view.config });
 

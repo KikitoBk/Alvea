@@ -1,4 +1,4 @@
-import { FILES_IN, PLACE_TYPE, canGoIn, idThere, isPage, isPlace, looseIn, readFileChoices, type AlvObject, type Destination, type Id, type Places, type Space, type SpaceKind } from '@alvea/model';
+import { FILES_IN, PLACE_TYPE, canGoIn, canMove, idThere, isPage, isPlace, looseIn, readFileChoices, type AlvObject, type Destination, type Id, type Places, type Space, type SpaceKind } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useUi } from '../state/ui';
 import { asOne, noteFinal, say } from './acts';
@@ -32,7 +32,9 @@ const holderOf = ({ places, inside }: Here, id: Id): Id | null => (inside && pla
 export function canMovePlace(here: Here, id: Id, to: Destination): boolean {
   const m = movedOf(here, id);
   if (!m) return false;
-  if ('alone' in to) return m.space ? m.space.kind !== to.alone : true;
+  // By itself, only an alvéole can be.
+  if ('alone' in to) return m.space ? m.space.kind !== to.alone : isPlace(m.object);
+  if (m.object && to.spaceId !== m.object.spaceId && !canMove(m.object) && !isPlace(m.object)) return false;
   if (m.space) return to.spaceId !== id && (to.parentId === null || isPlace(here.places.objects.get(to.parentId)));
   if (to.parentId !== null) return canGoIn(here.places, id, to.parentId) && holderOf(here, id) !== to.parentId;
   return to.spaceId !== m.object.spaceId || holderOf(here, id) !== null;
@@ -137,7 +139,7 @@ export function targetOf(here: Here, key: string, carried: Id): Destination | { 
   const object = here.places.objects.get(key);
   return object && isPlace(object) ? { spaceId: object.spaceId, parentId: object.id } : null;
 }
-export const canDrop = (here: Here, id: Id, target: Destination | { door: SpaceKind } | null): boolean => target !== null && canMovePlace(here, id, 'door' in target ? { alone: target.door } : target);
+export const canDrop = (here: Here, id: Id, target: Destination | { door: SpaceKind } | null): boolean => target !== null && ('door' in target ? (movedOf(here, id)?.space ? canMovePlace(here, id, { alone: target.door }) : movedOf(here, id) !== null) : canMovePlace(here, id, target));
 
 export function dropPlace(db: PowerSyncDatabase, here: Here, id: Id, target: Destination | { door: SpaceKind }) {
   if (!('door' in target)) movePlace(db, here, id, target);

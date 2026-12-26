@@ -17,7 +17,7 @@ export function PagesView({ view, objects, types }: { view: ViewDef; objects: Al
   const wanted = useCallback((o: AlvObject) => here.has(o.id) && (chosen === null || chosen.has(o.id)), [here, chosen]);
   const { inside } = useHere();
   return (
-    <div className="mx-auto h-full max-w-[820px] overflow-y-auto pb-10" data-testid="pages-view">
+    <div className="h-full max-w-[820px] overflow-y-auto pb-10" data-testid="pages-view">
       <PageTree spaceId={view.spaceId} root={inside?.id ?? null} types={types} wanted={wanted} />
     </div>
   );

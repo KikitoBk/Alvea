@@ -3,6 +3,7 @@ import { Command } from 'cmdk';
 import { Check, ChevronDown, Palette, Search } from 'lucide-react';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAllRelations, useObjectIndex, useRelationTypes, useTreePeople, type TypeIndex } from '../data/hooks';
+import { opensOnPage } from '../data/open';
 import { useHere } from '../data/places';
 import { THEMES, useUi } from '../state/ui';
 import { usePaletteActions, type PaletteCalls } from './paletteActions';
@@ -40,8 +41,6 @@ export function CommandPalette(props: Props) {
 
 const TITLES: Record<HitKind, string> = { named: 'Éléments', written: 'Dans le contenu', linked: 'Liés' };
 const SHOWN: Record<HitKind, number> = { named: 7, written: 6, linked: 4 };
-/** On their own page: writing goes straight there, anything else opens beside the view. */
-const ON_PAGE = new Set(['document', 'decision', 'diagram', 'family_tree']);
 
 function Results({ spaces, types, onFirst, ...calls }: Props & { onFirst(value: string): void }) {
   const here = useHere();
@@ -116,7 +115,7 @@ function Results({ spaces, types, onFirst, ...calls }: Props & { onFirst(value: 
         if (o.typeId === 'type.repository') select(o.id);
         return;
       }
-      if (ON_PAGE.has(types.of(o)?.key ?? '') || o.content != null) return openPage(o.id, o.spaceId);
+      if (opensOnPage(o, types.of(o))) return openPage(o.id, o.spaceId);
       goToSpace(o.spaceId);
       select(o.id);
     });

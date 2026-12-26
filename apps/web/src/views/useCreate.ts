@@ -17,12 +17,17 @@ export function libraryKind(view: ViewDef | undefined, types: TypeIndex): AddKin
   return key === 'video' || key === 'link' ? key : key === 'media_item' ? firstKind(view!) : null;
 }
 
+/** Whether a name is all it takes to make one there. */
+export function startsByName(view: ViewDef, types: TypeIndex): boolean {
+  return libraryKind(view, types) === null && !['issue', 'sheet', 'pull_request', 'note', 'file', 'model3d'].includes(defaultTypeFor(view, types)?.key ?? '');
+}
+
 /** Making something from a view: of its type, in what it shows. `made` says what to do with it once there. */
-export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; allTypes: TypeIndex; spaceId: Id | undefined; /** The alvéole one is in, in that one. */ insideId?: Id; made(id: Id, typeKey: string): void }) {
+export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; allTypes: TypeIndex; spaceId: Id | undefined; /** The alvéole one is in, in that one. */ insideId?: Id; made(id: Id, typeKey: string): void; /** Chosen on the device. Without it, there is none to make. */ files?(): void }) {
   const db = useDb();
   const latest = useRef(given);
   latest.current = given;
-  return async (properties: PropertyValues = {}, typeKey?: string, placeId?: Id): Promise<Id | undefined> => {
+  return async (properties: PropertyValues = {}, typeKey?: string, placeId?: Id, /** Named already: one goes on where one is. */ title = ''): Promise<Id | undefined> => {
     // Just opened, the app may not have read its alvéoles yet: what one asks for waits, or it would be lost without a word.
     for (const until = Date.now() + 10_000; !(latest.current.spaceId && latest.current.allTypes.byKey.size > 0) && Date.now() < until; ) await new Promise((r) => setTimeout(r, 50));
     const { view, types, allTypes, spaceId, insideId, made } = latest.current;
@@ -35,6 +40,10 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
     }
     const type = typeKey ? allTypes.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
     if (!spaceId || !type) return undefined;
+    if (type.key === 'file' || type.key === 'model3d') {
+      latest.current.files?.();
+      return undefined;
+    }
     // Written as a list, and made on GitHub: never an empty one to fill in.
     if (type.key === 'issue') {
       const { status: _, ...own } = properties;
@@ -47,12 +56,12 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
       return undefined;
     }
     // A type of one's own lives in its alvéole, wherever it is used from.
-    const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title: '', properties });
+    const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title, properties });
     // Made from a view of what is in something: it goes in it, or it would vanish.
     const holder = (typeKey ? placeId : within) ?? insideId;
     if (holder) await createRelation(db, id, holder, 'relation.belongs_to');
     useUi.getState().showMade(kindKey(type.key, properties));
-    made(id, type.key);
+    if (!title) made(id, type.key);
     return id;
   };
 }

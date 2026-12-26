@@ -1,0 +1,119 @@
+import { canMove, isPlace, statusChoices, type AlvObject, type Id } from '@alvea/model';
+import { ArrowRight, FolderInput, PanelRight, SlidersHorizontal, Trash } from 'lucide-react';
+import { useEffect } from 'react';
+import { useDb, type TypeIndex } from '../data/hooks';
+import { useHere } from '../data/places';
+import { patchObject } from '../data/repo';
+import { useCarrying } from '../state/carry';
+import { useUi } from '../state/ui';
+import { MenuAt, MenuItem } from './Menu';
+import { trash } from './Trash';
+import { Badge } from './ui';
+
+/**
+ * What one can do with an object, from any view: right click, or a finger that
+ * waits (decision 0052). What is shown for an object says so with `data-object`.
+ */
+export function ObjectMenu({ types }: { types: TypeIndex }) {
+  const at = useUi((s) => s.objectMenu);
+  const here = useHere();
+  useEffect(() => {
+    const on = (e: MouseEvent) => {
+      const target = e.target as Element;
+      const el = target.closest<HTMLElement>('[data-object]');
+      // Where one writes, the browser has its own: paste, spelling.
+      if (!el || useCarrying.getState().carried || target.closest('input:not([readonly]), textarea, a[href]') || target.closest('[contenteditable]')?.getAttribute('contenteditable') === 'true') return;
+      e.preventDefault();
+      const box = el.getBoundingClientRect();
+      // Asked for with the keyboard, it has no point.
+      const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [box.left + 24, box.top + 24];
+      useUi.getState().setObjectMenu({ id: el.dataset.object!, x, y });
+    };
+    window.addEventListener('contextmenu', on);
+    return () => window.removeEventListener('contextmenu', on);
+  }, []);
+  if (!at) return null;
+  const close = () => useUi.getState().setObjectMenu(null);
+  const space = here.spaces.find((s) => s.id === at.id);
+  const object = here.places.objects.get(at.id);
+  if (!space && (!object || object.deletedAt)) return null;
+  const name = space ? space.name : object!.title || 'Sans titre';
+  return (
+    <MenuAt key={`${at.id} ${at.x} ${at.y}`} label={name} x={at.x} y={at.y} width={272} onClose={close}>
+      <p className="truncate px-2.5 pt-1 pb-1.5 text-[13px] font-semibold text-ink-muted">{name}</p>
+      {space || isPlace(object!) ? <OfPlace id={at.id} object={object} close={close} /> : <OfObject object={object!} types={types} close={close} />}
+    </MenuAt>
+  );
+}
+
+function OfPlace({ id, object, close }: { id: Id; object: AlvObject | undefined; close(): void }) {
+  const db = useDb();
+  const ui = useUi.getState();
+  const run = (action: () => void) => () => {
+    close();
+    action();
+  };
+  return (
+    <>
+      <MenuItem icon={<ArrowRight size={16} />} onClick={run(() => (object ? ui.enter(object) : ui.goToSpace(id)))}>
+        Ouvrir
+      </MenuItem>
+      <MenuItem icon={<SlidersHorizontal size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'settings', id }))}>
+        Réglages et membres
+      </MenuItem>
+      <MenuItem icon={<FolderInput size={16} />} onClick={run(() => ui.setMovingPlace({ id }))}>
+        Déplacer…
+      </MenuItem>
+      {object && (
+        <MenuItem icon={<Trash size={16} />} onClick={run(() => void trash(db, object))}>
+          Mettre à la corbeille
+        </MenuItem>
+      )}
+    </>
+  );
+}
+
+function OfObject({ object, types, close }: { object: AlvObject; types: TypeIndex; close(): void }) {
+  const db = useDb();
+  const ui = useUi.getState();
+  const type = types.of(object);
+  const choices = statusChoices(type);
+  const run = (action: () => void) => () => {
+    close();
+    action();
+  };
+  return (
+    <>
+      <MenuItem icon={<ArrowRight size={16} />} onClick={run(() => ui.openPage(object.id, object.spaceId))}>
+        Ouvrir
+      </MenuItem>
+      <MenuItem icon={<PanelRight size={16} />} onClick={run(() => ui.select(object.id))}>
+        Détails
+      </MenuItem>
+      {choices.length > 0 && (
+        <div role="group" aria-label="Statut" className="my-1.5 flex flex-wrap gap-1.5 border-y border-line px-2.5 py-2.5">
+          {choices.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={object.properties.status === o.value}
+              onClick={run(() => void patchObject(db, object.id, { properties: { status: o.value } }, type))}
+              className={`rounded-full outline-none focus-visible:ring-2 focus-visible:ring-amber ${object.properties.status === o.value ? 'ring-2 ring-ink/50' : 'opacity-75 hover:opacity-100'}`}
+            >
+              <Badge tone={o.tone}>{o.label}</Badge>
+            </button>
+          ))}
+        </div>
+      )}
+      {canMove(object) && (
+        <MenuItem icon={<FolderInput size={16} />} onClick={run(() => ui.setMovingPlace({ id: object.id }))}>
+          Déplacer vers une alvéole…
+        </MenuItem>
+      )}
+      <MenuItem icon={<Trash size={16} />} onClick={run(() => void trash(db, object))}>
+        Mettre à la corbeille
+      </MenuItem>
+    </>
+  );
+}

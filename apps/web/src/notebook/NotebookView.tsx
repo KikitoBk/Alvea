@@ -1,4 +1,4 @@
-import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragStartEvent } from '@dnd-kit/core';
 import { KEPT_AT, SHEET, readSheetBlocks, withTags, type AlvObject, type Id, type ViewDef } from '@alvea/model';
 import { BookOpen, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { useHere } from '../data/places';
 import { movePage, shelf, useNotebook, usePageLayouts } from '../data/sheets';
+import { useLetGo } from '../components/Carry';
+import { release, take } from '../state/carry';
 import { useUi } from '../state/ui';
 import { ExportPdf } from './ExportPdf';
 import { TemplateGrid } from './NewSheet';
@@ -30,6 +32,7 @@ export default function NotebookView({ view, objects, types, spaceId }: { view: 
   const list = useRef<HTMLUListElement>(null);
   const width = useColumn(list, shown.length);
 
+  const letGo = useLetGo();
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }), useSensor(KeyboardSensor));
 
   if (!pages) return null;
@@ -51,6 +54,11 @@ export default function NotebookView({ view, objects, types, spaceId }: { view: 
     const rest = pages.filter((p) => p.id !== moved);
     const i = rest.findIndex((p) => p.id === over);
     void movePage(db, view, layouts, pages, moved, later ? over : (rest[i - 1]?.id ?? null));
+  };
+  const pick = ({ active, activatorEvent }: DragStartEvent) => {
+    const id = String(active.id);
+    setCarried(id);
+    take({ id, name: pages.find((p) => p.id === id)?.title || 'Page' }, activatorEvent);
   };
   const held = carried ? pages.find((p) => p.id === carried) : undefined;
 
@@ -74,7 +82,7 @@ export default function NotebookView({ view, objects, types, spaceId }: { view: 
         )}
         <ExportPdf pages={shown} name={[name, ...chosen].join(', ')} />
       </div>
-      <DndContext sensors={sensors} onDragStart={(e) => setCarried(String(e.active.id))} onDragCancel={() => setCarried(null)} onDragEnd={(e) => (setCarried(null), e.over && drop(String(e.active.id), String(e.over.id)))}>
+      <DndContext sensors={sensors} onDragStart={pick} onDragCancel={() => (setCarried(null), void release())} onDragEnd={(e) => (setCarried(null), !letGo() && e.over && drop(String(e.active.id), String(e.over.id)))}>
         <ul ref={list} className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(176px,1fr))] content-start gap-x-5 gap-y-6 overflow-y-auto px-1 pt-1 pb-10 max-sm:grid-cols-2 max-sm:gap-x-4">
           {shown.map((p) => (
             <Leaf key={p.id} page={p} number={pages.indexOf(p) + 1} width={width} carried={carried} later={carried !== null && at(carried) < at(p.id)} onOpen={() => openPage(p.id)} />
@@ -85,7 +93,7 @@ export default function NotebookView({ view, objects, types, spaceId }: { view: 
             </button>
           </li>
         </ul>
-        {createPortal(<DragOverlay dropAnimation={{ duration: 160 }}>{held && <Sheet page={held} width={width} className="rotate-2 shadow-2xl" />}</DragOverlay>, document.body)}
+        {createPortal(<DragOverlay className="in-hand" dropAnimation={{ duration: 160 }}>{held && <Sheet page={held} width={width} className="rotate-2 shadow-2xl" />}</DragOverlay>, document.body)}
       </DndContext>
     </div>
   );
@@ -129,7 +137,7 @@ function Leaf({ page, number, width, carried, later, onOpen }: { page: AlvObject
   const { setNodeRef: setDrop, isOver } = useDroppable({ id: page.id });
   const mine = carried === page.id;
   return (
-    <li ref={setDrop} className="relative self-start" style={{ contentVisibility: 'auto', containIntrinsicSize: `${width}px ${Math.round((width * SHEET.height) / SHEET.width) + 48}px` }} data-testid="leaf">
+    <li ref={setDrop} data-object={page.id} className="relative self-start" style={{ contentVisibility: 'auto', containIntrinsicSize: `${width}px ${Math.round((width * SHEET.height) / SHEET.width) + 48}px` }} data-testid="leaf">
       {isOver && !mine && <span aria-hidden className={`sheet-drop absolute top-0 z-10 w-[3px] rounded-full ${later ? '-right-[11px]' : '-left-[11px]'}`} style={{ height: (width * SHEET.height) / SHEET.width }} />}
       <button ref={setNodeRef} {...listeners} {...attributes} type="button" onClick={onOpen} aria-label={`Page ${number}, ${page.title || 'sans titre'}`} className={`block w-full touch-manipulation text-left transition-opacity ${mine ? 'opacity-25' : ''}`}>
         <Sheet page={page} width={width} />

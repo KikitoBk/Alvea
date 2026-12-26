@@ -1,43 +1,36 @@
-import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useDndContext, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type Modifier } from '@dnd-kit/core';
-import { placeRows, type Destination, type Id, type Space, type SpaceKind } from '@alvea/model';
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useSensor, useSensors, type Modifier } from '@dnd-kit/core';
+import { canMove, placeRows, type AlvObject, type Destination, type Id, type Space, type SpaceKind } from '@alvea/model';
 import { UserRound, UsersRound } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDb, useMembers, type TypeIndex } from '../data/hooks';
-import { canDrop, canMovePlace, dropPlace, movePlace, movedOf, nameOfMoved, nestSpace, raisePlace, targetOf, type Moved } from '../data/placeMoves';
-import { DOOR_NAMES, glyphOf, useHere } from '../data/places';
+import { canMovePlace, movePlace, movedOf, nameOfMoved, nestSpace, raisePlace, type Moved } from '../data/placeMoves';
+import { DOOR_NAMES, useHere } from '../data/places';
 import { currentUserId } from '../data/user';
+import { release, take } from '../state/carry';
 import { useUi, type MovingPlace } from '../state/ui';
+import { useLetGo } from './Carry';
 import { Dialog } from './Dialog';
-import { Glyph, Hexagon } from './ui';
+import { Glyph, Hexagon, TypeIcon } from './ui';
 
 /**
- * Alvéoles change place (decision 0039): one takes a cell and lets it go on
- * another, on the way above or on the comb at the side; or one chooses where,
- * from a list.
+ * Things change place (decisions 0039, 0052): one takes any of them and lets it
+ * go on an alvéole, or one chooses where, from a list.
  */
 
-interface Carried {
+interface Held {
   id: Id;
   name: string;
   glyph: ReactNode;
 }
-const useCarried = () => useDndContext().active?.data.current as Carried | undefined;
 
+/** What can be taken from where it is listed: a cell, a line, a cover. */
 export function useCarry(item: { key: string; name: string; glyph: ReactNode; movable?: boolean }) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id: `take:${item.key}`, data: { id: item.key, name: item.name, glyph: item.glyph } satisfies Carried, disabled: !item.movable });
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: useId(), data: { id: item.key, name: item.name, glyph: item.glyph } satisfies Held, disabled: !item.movable });
   return { ref: setNodeRef, listeners, taken: isDragging };
 }
-
-/** `key`: of a cell or a step, whatever it stands for. The state is undefined while nothing is carried. */
-export function usePlaceDrop(where: 'cell' | 'way' | 'dock', key: string) {
-  const here = useHere();
-  const carried = useCarried();
-  const target = carried ? targetOf(here, key, carried.id) : null;
-  const fits = Boolean(carried) && canDrop(here, carried!.id, target);
-  const { setNodeRef, isOver } = useDroppable({ id: `${where}:${key}`, disabled: !fits, data: { target, key } });
-  return { ref: setNodeRef, state: carried ? (fits ? (isOver ? ('over' as const) : ('yes' as const)) : ('no' as const)) : undefined };
-}
+/** The same, for a line about an object. */
+export const useCarryObject = (object: AlvObject, icon: string | undefined) => useCarry({ key: object.id, name: object.title || 'Sans titre', glyph: <TypeIcon name={icon ?? 'box'} size={24} />, movable: canMove(object) });
 
 const R = 48;
 const W = Math.sqrt(3) * R;
@@ -48,54 +41,42 @@ const byTheMiddle: Modifier = ({ activatorEvent: e, draggingNodeRect: r, transfo
 };
 
 const SAY = {
-  onDragStart: ({ active }: { active: { data: { current?: Record<string, unknown> } } }) => `${String(active.data.current?.name ?? '')} : prise. Lâche-la sur une autre alvéole.`,
+  onDragStart: ({ active }: { active: { data: { current?: Record<string, unknown> } } }) => `${String(active.data.current?.name ?? '')} : pris. À lâcher sur une alvéole.`,
   onDragOver: () => undefined,
   onDragEnd: () => undefined,
-  onDragCancel: () => 'Remise où elle était.',
+  onDragCancel: () => 'Remis où c’était.',
 };
 
-/** What one is about to put it in: the carried cell hides its name. */
-function Into() {
-  const here = useHere();
-  const key = useDndContext().over?.data.current?.key as string | undefined;
-  if (!key) return null;
-  const name = here.doors.find((d) => d.key === key)?.name ?? here.spaces.find((s) => s.id === key)?.name ?? here.places.objects.get(key)?.title;
-  return <span className="glass-strong absolute top-full left-1/2 mt-1.5 w-max max-w-56 -translate-x-1/2 truncate rounded-full px-3 py-1 text-[13px] font-medium">dans {name || 'Sans titre'}</span>;
-}
-
 export function CarryPlaces({ children }: { children: ReactNode }) {
-  const db = useDb();
-  const here = useHere();
-  const [carried, setCarried] = useState<Carried | null>(null);
-  // A finger that moves at once scrolls; one that waits takes the cell.
+  const letGo = useLetGo();
+  const [held, setHeld] = useState<Held | null>(null);
+  // A finger that moves at once scrolls; one that waits takes it.
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 8 } }), useSensor(TouchSensor, { activationConstraint: { delay: 260, tolerance: 8 } }));
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    setCarried(null);
-    const target = over?.data.current?.target as Destination | { door: SpaceKind } | null | undefined;
-    if (target) dropPlace(db, here, (active.data.current as Carried).id, target);
-  };
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={pointerWithin}
       accessibility={{ announcements: SAY }}
       onDragStart={(e) => {
-        setCarried(e.active.data.current as Carried);
-        if (e.activatorEvent.type === 'touchstart') navigator.vibrate?.(12);
+        const it = e.active.data.current as Held;
+        setHeld(it);
+        take(it, e.activatorEvent);
       }}
-      onDragEnd={onDragEnd}
-      onDragCancel={() => setCarried(null)}
+      onDragEnd={() => {
+        setHeld(null);
+        letGo();
+      }}
+      onDragCancel={() => {
+        setHeld(null);
+        release();
+      }}
     >
       {children}
       {createPortal(
         <DragOverlay dropAnimation={null} modifiers={[byTheMiddle]} zIndex={60}>
-          {carried && (
-            <div className="relative" style={{ width: W, height: 2 * R }}>
-              <div className="alveole comb-cell flex size-full flex-col items-center justify-center px-2 text-center" style={{ background: 'var(--cell-carried)' }}>
-                <span className="mb-0.5 text-(--cell-glyph)">{carried.glyph}</span>
-                <span className="font-display line-clamp-2 max-w-full text-[13px] leading-[1.1] font-bold [overflow-wrap:anywhere]">{carried.name}</span>
-              </div>
-              <Into />
+          {held && (
+            <div className="alveole comb-cell flex flex-col items-center justify-center px-2 text-center" style={{ width: W, height: 2 * R, background: 'var(--cell-carried)' }}>
+              <span className="mb-0.5 text-(--cell-glyph)">{held.glyph}</span>
+              <span className="font-display line-clamp-2 max-w-full text-[13px] leading-[1.1] font-bold [overflow-wrap:anywhere]">{held.name}</span>
             </div>
           )}
         </DragOverlay>,
@@ -153,10 +134,12 @@ function Choose({ moving, moved, types }: { moving: MovingPlace; moved: Moved; t
                     <li key={space.id}>
                       <button type="button" disabled={!fits} onClick={() => put(top)} className={`${LINE} pl-2`}>
                         <span className="grid w-6 shrink-0 place-items-center">
-                          <Hexagon size={22}>{space.icon}</Hexagon>
+                          <Hexagon size={22}>
+                            <Glyph of={here.step(space).glyph} size={12} />
+                          </Hexagon>
                         </span>
                         <span className="min-w-0 flex-1 truncate font-medium">{space.name}</span>
-                        {!fits && <span className="shrink-0 text-[13px]">elle y est</span>}
+                        {!fits && <span className="shrink-0 text-[13px]">déjà là</span>}
                       </button>
                       {rows.map(({ object: o, depth }) => {
                         const to: Destination = { spaceId: space.id, parentId: o.id };
@@ -165,11 +148,11 @@ function Choose({ moving, moved, types }: { moving: MovingPlace; moved: Moved; t
                           <button key={o.id} type="button" disabled={!can} onClick={() => put(to)} className={LINE} style={{ paddingLeft: 32 + depth * 22 }}>
                             <span className="grid w-6 shrink-0 place-items-center">
                               <Hexagon size={20}>
-                                <Glyph of={glyphOf(o, types.of(o)?.icon ?? 'box')} size={11} />
+                                <Glyph of={here.glyph(o)} size={11} />
                               </Hexagon>
                             </span>
                             <span className="min-w-0 flex-1 truncate">{o.title || 'Sans titre'}</span>
-                            {!can && <span className="shrink-0 text-[13px]">elle y est</span>}
+                            {!can && <span className="shrink-0 text-[13px]">déjà là</span>}
                           </button>
                         );
                       })}

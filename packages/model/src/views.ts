@@ -16,8 +16,8 @@ export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   dashboard: 'Bilan',
   gallery: 'Galerie',
   calendar: 'Calendrier',
-  pages: 'Pages',
-  notebook: 'Carnet',
+  pages: 'Documents',
+  notebook: 'Pages',
 };
 
 /**

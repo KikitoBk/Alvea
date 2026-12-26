@@ -179,6 +179,12 @@ export function useActivity(objectId: Id | null, limit = 12) {
   return useMemo(() => data.map(toActivity), [data]);
 }
 
+/** What one worked on last, on any device, the latest first. */
+export function useMyRecent(limit = 40): Id[] {
+  const { data } = useQuery<{ object_id: string }>('SELECT object_id FROM activity WHERE user_id = ? GROUP BY object_id ORDER BY max(at) DESC LIMIT ?', [currentUserId(), limit]);
+  return useMemo(() => data.map((r) => r.object_id), [data]);
+}
+
 export interface NoticeLine {
   id: string;
   objectId: Id;

@@ -1,4 +1,4 @@
-import { CELLS, START, dayOf, holdsIn, insideOf, kindsIn, opensOn, ownIn, withIssues, type AlvObject, type Holds, type Id, type Kind, type ViewDef } from '@alvea/model';
+import { CELLS, START, dayOf, formOpens, holdsIn, insideOf, kindsIn, opensOn, ownIn, withIssues, type AlvObject, type Form, type Holds, type Id, type Kind, type ViewDef } from '@alvea/model';
 import { useQuery } from '@powersync/react';
 import { useMemo, useState } from 'react';
 import type { Place } from '../state/ui';
@@ -42,11 +42,12 @@ export function usePlaced(): ReadonlySet<Id> {
  * adds to it: a view never changes under one's hands. Next time, it opens by
  * what is there then.
  */
-export function useOpening(place: string, views: readonly ViewDef[], holds: Holds): string {
-  const natural = useMemo(() => opensOn(views, holds), [views, holds]);
-  const [held, setHeld] = useState({ place, opens: natural });
-  const holding = held.place === place && held.opens !== START && (held.opens === CELLS ? holds.through : views.some((v) => v.id === held.opens && v.config.tab !== false));
+export function useOpening(place: string, views: readonly ViewDef[], holds: Holds, form: Form | undefined): string {
+  const natural = useMemo(() => formOpens(form, views, holds) ?? opensOn(views, holds), [form, views, holds]);
+  const [held, setHeld] = useState({ place, form, opens: natural });
+  // Said to be for something else: it opens as that at once.
+  const holding = held.place === place && held.form === form && held.opens !== START && (held.opens === CELLS ? holds.through || form !== undefined : views.some((v) => v.id === held.opens && v.config.tab !== false));
   const opens = holding ? held.opens : natural;
-  if (held.place !== place || held.opens !== opens) setHeld({ place, opens });
+  if (held.place !== place || held.form !== form || held.opens !== opens) setHeld({ place, form, opens });
   return opens;
 }

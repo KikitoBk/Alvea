@@ -1,17 +1,20 @@
-import { QUIET_TYPE_KEYS, SHEET_TYPE, TREE_TYPE, addDays, calendarItems, contentOf, coverOf, dayOf, formatWhen, insideOf, isAgendaOnly, isPage, isPlace, isWritten, kindsIn, seeThrough, tellInside, type AlvObject, type Id, type PropertyValues, type Space, type SpaceKind, type ViewRenderer } from '@alvea/model';
-import { ArrowRight, CalendarDays, ChevronRight, Clapperboard, FileText, Hexagon as HexIcon, NotebookText, Paperclip, Plus, SlidersHorizontal, SquareCheck, StickyNote } from 'lucide-react';
+import { FORMS, SHEET_TYPE, TREE_TYPE, addDays, calendarItems, contentOf, coverOf, dayOf, formatWhen, insideOf, isAgendaOnly, isPage, isPlace, isWritten, kindsIn, seeThrough, type AlvObject, type Form, type FormKey, type Id, type PropertyValues, type Space, type SpaceKind, type ViewRenderer } from '@alvea/model';
+import { ArrowRight, CalendarDays, ChevronRight, FileText, Hexagon as HexIcon, Plus, SlidersHorizontal } from 'lucide-react';
 import { Suspense, useCallback, useMemo, type ReactNode } from 'react';
-import { DOOR_NAMES, doorStep, glyphOf, spaceStep, useHere, type Here, type Step } from '../data/places';
-import { useViews, type TypeIndex } from '../data/hooks';
+import { DOOR_NAMES, useHere, type Here, type Step } from '../data/places';
+import { useDb, useViews, type TypeIndex } from '../data/hooks';
+import { setForm } from '../data/repo';
 import { useUi } from '../state/ui';
 import { libraryKind } from '../views/useCreate';
 import { ViewBody } from '../views/ViewBody';
 import { defaultTypeFor } from '../views/viewModel';
 import { Arrive, Comb, type CombItem } from './Comb';
 import { Covers } from './Cover';
-import { usePlaceDrop } from './MovePlace';
+import { usePlaceDrop } from './Carry';
+import { SCROLL, cellSize, count, quietIn, tell, useSpaceContent } from './cells';
+import { HomeScreen } from './HomeScreen';
 import { PageTree } from './PageTree';
-import { Glyph, Hexagon, TypeIcon } from './ui';
+import { Glyph, TypeIcon } from './ui';
 
 /**
  * Going through one's alvéoles (decision 0038): the Home and its two, then any
@@ -24,75 +27,21 @@ export function PlaceScreen({ empty, types, onCreate, onMake, onFiles }: { empty
   if (here.space && empty) return <Beginning key={here.inside?.id ?? here.space.id} here={here} space={here.space} onCreate={onCreate} onMake={onMake} onFiles={onFiles} />;
   if (here.space) return <Inside key={here.inside?.id ?? here.space.id} here={here} space={here.space} types={types} onCreate={onCreate} onMake={onMake} />;
   if (here.door) return <Door key={here.door} here={here} kind={here.door} types={types} />;
-  return <Home here={here} types={types} />;
+  return <HomeScreen here={here} types={types} />;
 }
 interface Making {
-  onCreate(properties?: PropertyValues, typeKey?: string): Promise<Id | undefined>;
+  onCreate(properties?: PropertyValues, typeKey?: string, placeId?: Id, title?: string): Promise<Id | undefined>;
   /** Makes one and opens it where it is worked on. */
   onMake(typeKey: string): void;
   onFiles(): void;
 }
-
-// Room for a cell to grow under the pointer.
-const SCROLL = '-ml-3 h-[calc(100%+12px)] -mt-3 overflow-x-hidden overflow-y-auto pt-3 pr-3 pb-10 pl-3';
-const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
-
-const small = (children: ReactNode, key: string) => (
-  <Hexagon key={key} size={30}>
-    {children}
-  </Hexagon>
-);
-/** At most five, then how many more. */
-const some = (nodes: ReactNode[]) => (nodes.length > 5 ? [...nodes.slice(0, 4), small(<span className="text-[12px] tabular-nums">+{nodes.length - 4}</span>, 'more')] : nodes);
-
-const quietIn = (types: TypeIndex) => (o: AlvObject) => QUIET_TYPE_KEYS.has(types.of(o)?.key ?? '') || o.typeId === 'type.component';
-/** What a cell says, and shows, of what is in it. */
-function tell(types: TypeIndex, places: readonly AlvObject[], objects: readonly AlvObject[]): Pick<CombItem, 'hint' | 'inside'> {
-  return {
-    hint: tellInside(places.length, kindsIn(objects, (o) => types.of(o))),
-    inside: some(places.map((o) => small(<Glyph of={glyphOf(o, types.of(o)?.icon ?? 'box')} size={13} />, o.id))),
-  };
-}
-
-function useSpaceContent(here: Here, types: TypeIndex) {
-  return useMemo(() => {
-    const quiet = quietIn(types);
-    return new Map(here.spaces.map((s) => [s.id, tell(types, contentOf(here.places, s.id, null, quiet).places, [...here.places.objects.values()].filter((o) => o.spaceId === s.id && !o.deletedAt && !isPlace(o)))]));
-  }, [here.spaces, here.places, types]);
-}
-
-function Home({ here, types }: { here: Here; types: TypeIndex }) {
-  const content = useSpaceContent(here, types);
-  const items = (['personal', 'group'] as const).map((kind): CombItem => {
-    const step = doorStep(kind, here.spaces);
-    const spaces = here.spaces.filter((s) => s.kind === kind);
-    // Through the door of the only one, one sees what is in it.
-    const alone = spaces[0] && step.key === spaces[0].id ? content.get(spaces[0].id)! : null;
-    return {
-      key: step.key,
-      name: step.name,
-      hint: spaces.length > 0 ? count(spaces.length, 'alvéole', 'alvéoles') : 'vide',
-      inside: some(spaces.map((s) => small(<span className="font-display text-[13px] font-bold">{s.icon}</span>, s.id))),
-      ...alone,
-      glyph: <Glyph of={{ door: kind }} size={34} />,
-      onClick: step.go,
-    };
-  });
-  return (
-    <Arrive className="grid h-full place-items-center overflow-y-auto" >
-      <Comb label="Alvéoles" centered items={items} size={(w) => (w < 620 ? Math.min(132, (w - 12) / 2.6) : Math.min(196, (window.innerHeight - 210) / 2, (w - 20) / 3.6))} />
-    </Arrive>
-  );
-}
-
-const cellSize = (w: number) => (w < 620 ? Math.min(92, (w - 24) / 4.33) : 100);
 
 function Door({ here, kind, types }: { here: Here; kind: SpaceKind; types: TypeIndex }) {
   const content = useSpaceContent(here, types);
   const setSpaceDialog = useUi((s) => s.setSpaceDialog);
   const items = here.spaces
     .filter((s) => s.kind === kind)
-    .map((s): CombItem => ({ key: s.id, name: s.name, ...content.get(s.id)!, glyph: <Glyph of={spaceStep(s).glyph} size={30} />, movable: true, onClick: () => useUi.getState().goToSpace(s.id) }));
+    .map((s): CombItem => ({ key: s.id, name: s.name, ...content.get(s.id)!, glyph: <Glyph of={here.step(s).glyph} size={30} />, movable: true, onClick: () => useUi.getState().goToSpace(s.id) }));
   items.push({ key: 'new', name: 'Nouvelle alvéole', glyph: <Plus size={26} />, empty: true, onClick: () => setSpaceDialog({ mode: 'create', kind }) });
   return (
     <Arrive className={SCROLL}>
@@ -126,26 +75,38 @@ function Heading({ here, id }: { here: Here; id: Id }) {
 }
 
 /**
- * Nothing in it yet. What one begins with is the first thing in it, and so how
- * it is looked at from then on (decision 0049): nothing else is settled by it.
+ * Nothing in it yet: what it will be for (decision 0052). Chosen here, it is
+ * said once and for all, and the first thing is started; it can hold anything
+ * all the same, and be turned into something else.
  */
 function Beginning({ here, space, onCreate, onMake, onFiles }: { here: Here; space: Space } & Making) {
+  const db = useDb();
   const { setSpaceDialog, setAddDialog, setSheetDialog } = useUi.getState();
   const placeId = here.inside?.id;
+  const first: Record<FormKey, () => void> = {
+    free: () => setSpaceDialog({ mode: 'create' }),
+    notebook: () => setSheetDialog({ spaceId: space.id, placeId }),
+    tasks: () => undefined,
+    library: () => setAddDialog({ spaceId: space.id, placeId }),
+    documents: () => onMake('document'),
+    agenda: () => void onCreate({ date: dayOf(new Date()) }, 'event'),
+    board: () => onMake('note'),
+    files: onFiles,
+  };
+  const begin = (form: Form) => {
+    if (form.key !== 'free') void setForm(db, { spaceId: space.id, placeId: placeId ?? null }, form.key);
+    first[form.key]();
+  };
   return (
     <Arrive className={SCROLL}>
       <Heading here={here} id={placeId ?? space.id} />
       <section aria-label="Par quoi commencer" className="max-w-[860px] px-1 pt-1">
-        <p className="mb-5 text-[17px] text-ink-muted">Par quoi veux-tu commencer ? Tu pourras tout mélanger ensuite.</p>
+        <p className="mb-5 text-[17px] text-ink-muted">À quoi va-t-elle servir ? Ce choix se change, et tu pourras tout mélanger.</p>
         <div className="grid gap-2.5 sm:grid-cols-2">
-          <Start icon={<NotebookText size={20} />} name="Un carnet" more="Recettes, voyage, artbook : des pages à composer" onClick={() => setSheetDialog({ spaceId: space.id, placeId })} />
-          <Start icon={<SquareCheck size={20} />} name="Des tâches" more="À faire, en cours, fait" onClick={() => onMake('task')} />
-          <Start icon={<Clapperboard size={20} />} name="Des jeux, films, livres" more="Leurs couvertures, et où tu en es" onClick={() => setAddDialog({ spaceId: space.id, placeId })} />
-          <Start icon={<FileText size={20} />} name="Une page" more="Du texte, comme un document" onClick={() => onMake('document')} />
-          <Start icon={<CalendarDays size={20} />} name="Un événement" more="Sur un calendrier" onClick={() => void onCreate({ date: dayOf(new Date()) }, 'event')} />
-          <Start icon={<StickyNote size={20} />} name="Des notes" more="Posées où tu veux sur un canvas" onClick={() => onMake('note')} />
-          <Start icon={<Paperclip size={20} />} name="Des fichiers" more="Images, PDF, modèles 3D" onClick={onFiles} />
-          <Start icon={<HexIcon size={20} />} name="Une alvéole" more="Pour ranger à l’intérieur" onClick={() => setSpaceDialog({ mode: 'create' })} />
+          {FORMS.filter((f) => f.key !== 'free').map((f) => (
+            <Start key={f.key} icon={<TypeIcon name={f.icon!} size={20} />} name={f.name} more={f.more} onClick={() => begin(f)} />
+          ))}
+          <Start icon={<HexIcon size={20} />} name="D’autres alvéoles" more="Pour ranger à l’intérieur" onClick={() => begin(FORMS[0]!)} />
         </div>
       </section>
     </Arrive>
@@ -169,7 +130,7 @@ function Inside({ here, space, types, onCreate, onMake }: { here: Here; space: S
       key: o.id,
       name: o.title || 'Sans titre',
       hint: tell(types, held.filter(isPlace), held.filter((x) => !isPlace(x))).hint,
-      glyph: covers.length > 0 ? null : <Glyph of={glyphOf(o, types.of(o)?.icon ?? 'box')} size={26} />,
+      glyph: covers.length > 0 ? null : <Glyph of={here.glyph(o)} size={26} />,
       picture: covers.length > 0 ? <Covers urls={covers.slice(0, covers.length > 3 ? 4 : covers.length > 1 ? 2 : 1)} /> : undefined,
       movable: true,
       onClick: () => useUi.getState().enter(o),
@@ -215,7 +176,7 @@ function Inside({ here, space, types, onCreate, onMake }: { here: Here; space: S
         <Comb label={`Alvéoles de ${here.name}`} items={items} size={cellSize} />
       </div>
       {sheets.length > 0 && (
-        <section aria-label="Carnet" className="mb-6">
+        <section aria-label="Pages" className="mb-6">
           <Suspense fallback={null}>
             <ViewBody view={wayTo('notebook')} objects={sheets} {...view} onCreate={onCreate} />
           </Suspense>
@@ -230,8 +191,8 @@ function Inside({ here, space, types, onCreate, onMake }: { here: Here; space: S
       )}
       <div className={`grid gap-x-10 gap-y-8 ${beside ? 'lg:grid-cols-2' : 'max-w-[820px]'}`}>
         {content.pages.length > 0 && (
-          <section aria-label="Pages" className="min-w-0">
-            <h2 className="font-display mb-2 px-2 text-[20px] font-bold">Pages</h2>
+          <section aria-label="Documents" className="min-w-0">
+            <h2 className="font-display mb-2 px-2 text-[20px] font-bold">Documents</h2>
             <PageTree spaceId={space.id} root={inside?.id ?? null} types={types} wanted={wanted} />
           </section>
         )}
@@ -260,7 +221,7 @@ function Inside({ here, space, types, onCreate, onMake }: { here: Here; space: S
               {kindsOf(rest).length === 1 ? kindsOf(rest)[0]!.label : 'Aussi ici'} <span className="text-[14px] font-medium text-ink-faint tabular-nums">{rest.length}</span>
             </h2>
             <Suspense fallback={null}>
-              <ViewBody view={lines} objects={rest.slice(0, OTHERS)} {...view} onCreate={(p) => onCreate(p, defaultTypeFor(lines, types)?.key)} />
+              <ViewBody view={lines} objects={rest.slice(0, OTHERS)} {...view} onCreate={(p, _type, _place, title) => onCreate(p, defaultTypeFor(lines, types)?.key, undefined, title)} />
             </Suspense>
             {rest.length > OTHERS && (
               <button
@@ -280,7 +241,7 @@ function Inside({ here, space, types, onCreate, onMake }: { here: Here; space: S
       {/* What there is none of yet is one line away. */}
       {content.pages.length === 0 && (
         <button type="button" onClick={() => onMake('document')} className={`mt-2 ${MORE_LINE}`}>
-          <FileText size={16} /> Nouvelle page
+          <FileText size={16} /> Nouveau document
         </button>
       )}
     </Arrive>
@@ -305,9 +266,8 @@ const MEDIA = new Set(['type.media_item', 'type.video', 'type.link']);
 
 /** One step up: a way there, and a place to let go what one carries. */
 function Crumb({ step }: { step: Pick<Step, 'key' | 'name' | 'go'> }) {
-  const drop = usePlaceDrop('way', step.key);
   return (
-    <button ref={drop.ref} data-drop={drop.state} type="button" onClick={step.go} className="crumb max-w-48 truncate rounded-lg px-1.5 py-1 text-[15px] text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
+    <button {...usePlaceDrop(step.key)} type="button" onClick={step.go} className="crumb max-w-48 truncate rounded-lg px-1.5 py-1 text-[15px] text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
       {step.name}
     </button>
   );
