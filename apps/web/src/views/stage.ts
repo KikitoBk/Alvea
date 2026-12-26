@@ -15,7 +15,14 @@ export function stagePadding() {
     : ({ top: `${top}px`, left: '150px', right: '48px', bottom: '80px' } as const);
 }
 
+/** How wide what is left is, for its height. */
+export function stageAspect(box: Element | null): number {
+  const { top, left, right, bottom } = stagePadding();
+  const [w, h] = [(box?.clientWidth ?? 1200) - parseFloat(left) - parseFloat(right), (box?.clientHeight ?? 800) - parseFloat(top) - parseFloat(bottom)];
+  return w > 0 && h > 0 ? w / h : 1.6;
+}
+
 /** Offsets for panels placed inside a full-bleed view. */
-export const UNDER_BAR = { marginTop: 84 } as const;
+export const UNDER_BAR = 'under-bar';
 /** Bottom-left panels: right of the comb dock, or above it on narrow screens (see .beside-dock). */
 export const BESIDE_DOCK = 'beside-dock';

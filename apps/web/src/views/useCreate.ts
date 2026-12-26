@@ -1,4 +1,4 @@
-import { kindKey, matchesFilter, startsWith, type AlvObject, type Id, type PropertyValues, type ViewDef } from '@alvea/model';
+import { kindKey, matchesFilter, startsAs, startsWith, type AlvObject, type Id, type PropertyValues, type ViewDef } from '@alvea/model';
 import { useRef } from 'react';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { createObject, createRelation } from '../data/repo';
@@ -57,7 +57,7 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
     }
     // Made among what one keeps to: it has what they all have, or it would vanish as it comes.
     const filters = view?.query.filters ?? [];
-    const own = { ...startsWith(filters, type), ...properties };
+    const own = { ...startsAs(type), ...startsWith(filters, type), ...properties };
     // A type of one's own lives in its alvéole, wherever it is used from.
     const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title, properties: own });
     // Made from a view of what is in something: it goes in it, or it would vanish.

@@ -89,6 +89,29 @@ export interface PageEditorProps {
   onCreateTarget(title: string): Promise<string | undefined>;
 }
 
+/** What each block is for, in fewer words than the editor's own. */
+const SAID: Record<string, string> = {
+  heading: 'Une grande partie',
+  heading_2: 'Une partie',
+  heading_3: 'Une petite partie',
+  toggle_heading: 'Une partie qui se replie',
+  toggle_heading_2: 'Une partie qui se replie',
+  toggle_heading_3: 'Une partie qui se replie',
+  quote: 'Un passage de quelqu’un',
+  toggle_list: 'Des lignes à déplier',
+  numbered_list: 'Un, deux, trois',
+  bullet_list: 'Des points, sans ordre',
+  check_list: 'Des cases à cocher',
+  paragraph: 'Du texte, tout simplement',
+  code_block: 'Du code, avec ses couleurs',
+  divider: 'Un trait entre deux parties',
+  table: 'Des cases à remplir',
+  image: 'Une photo, un dessin',
+  video: 'Un film à lire ici',
+  audio: 'Un son à écouter ici',
+  file: 'Un fichier joint',
+  emoji: 'Un emoji',
+};
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr');
 /** What starts by what one types comes before what only holds it, or is said to be like it. */
 function nearest<T extends DefaultReactSuggestionItem>(items: T[], query: string): T[] {
@@ -213,7 +236,7 @@ export default function PageEditor({ pageId, content, me, onPeople, targets, ins
 
   const getSlashItems = useMemo(
     () => async (query: string) => {
-      const items = getDefaultReactSlashMenuItems(editor);
+      const items = getDefaultReactSlashMenuItems(editor).map((i) => ({ ...i, subtext: ('key' in i && SAID[i.key as string]) || i.subtext }));
       const code = items.findIndex((i) => 'key' in i && i.key === 'code_block');
       items.splice(code < 0 ? items.length : code + 1, 0, {
         title: 'Diagramme PlantUML',

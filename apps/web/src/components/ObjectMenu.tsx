@@ -1,11 +1,13 @@
-import { canMove, isPlace, isTags, statusChoices, tagsOf, type AlvObject, type Id } from '@alvea/model';
-import { ArrowRight, FolderInput, Hash, PanelRight, SlidersHorizontal, Trash } from 'lucide-react';
+import { canMove, isPlace, isTags, parseGitHubObjectId, splitList, statusChoices, tagsOf, type AlvObject, type Id } from '@alvea/model';
+import { ArrowRight, FolderInput, Hash, PanelRight, SlidersHorizontal, Tag, Trash } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { useHere } from '../data/places';
 import { patchObject } from '../data/repo';
 import { useCarrying } from '../state/carry';
 import { useUi } from '../state/ui';
+import { LabelPicker } from './GitHubLists';
+import { useGitHub } from './githubShared';
 import { MenuAt, MenuItem } from './Menu';
 import { TagPicker } from './Tags';
 import { trash } from './Trash';
@@ -85,6 +87,10 @@ function OfObject({ object, types, close }: { object: AlvObject; types: TypeInde
   const held = tagsOf(object);
   const [tagging, setTagging] = useState(false);
   if (tagging && tags) return <TagPicker label={tags.label} value={held} spaceId={object.spaceId} onChange={(next) => void patchObject(db, object.id, { properties: { tags: next.length > 0 ? next : null } }, type)} />;
+  // An issue or a pull request has GitHub's labels: the same gesture.
+  const token = useGitHub((s) => s.token);
+  const labels = token && type?.properties.some((d) => d.key === 'labels') && parseGitHubObjectId(object.id) ? splitList(object.properties.labels) : null;
+  if (tagging && labels) return <LabelPicker object={object} />;
   const run = (action: () => void) => () => {
     close();
     action();
@@ -116,6 +122,11 @@ function OfObject({ object, types, close }: { object: AlvObject; types: TypeInde
       {tags && (
         <MenuItem icon={<Hash size={16} />} hint={held.length > 0 ? held.map((t) => `#${t}`).join(' ') : undefined} onClick={() => setTagging(true)}>
           Tags
+        </MenuItem>
+      )}
+      {labels && (
+        <MenuItem icon={<Tag size={16} />} hint={labels.length > 0 ? labels.join(', ') : undefined} onClick={() => setTagging(true)}>
+          Étiquettes
         </MenuItem>
       )}
       {canMove(object) && (

@@ -110,7 +110,7 @@ function Poster({ object, type }: { object: AlvObject; type: ObjectType | undefi
         className="group block w-full touch-manipulation text-left select-none [-webkit-touch-callout:none]"
       >
         <span className={`relative block rounded-[14px] ${selected ? 'is-picked' : ''}`}>
-          <Cover object={object} type={type} className={`rounded-[14px] transition-transform duration-200 group-active:scale-[0.98] ${wide ? 'aspect-video' : 'aspect-2/3'}`} />
+          <Cover object={object} type={type} named className={`rounded-[14px] transition-transform duration-200 group-active:scale-[0.98] ${wide ? 'aspect-video' : 'aspect-2/3'}`} />
           {done !== null && done < 1 && (
             <span className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-black/55" aria-hidden>
               <span className="block h-full rounded-full bg-amber" style={{ width: `${done * 100}%` }} />

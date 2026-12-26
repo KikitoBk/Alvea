@@ -53,7 +53,7 @@ describe('filters', () => {
     const issue = obj('issue', { labels: 'bug, ui' });
     expect(matchesFilter(issue, { field: 'labels', op: 'in', value: ['ui'] })).toBe(true);
     expect(matchesFilter(issue, { field: 'labels', op: 'in', value: ['u'] })).toBe(false);
-    expect(filterFields([issue, obj('issue', {})], typeOf).find((f) => f.key === 'labels')!.values.map((v) => v.label)).toEqual(['bug', 'ui', 'Sans étiquettes']);
+    expect(filterFields([issue, obj('issue', {})], typeOf).find((f) => f.key === 'labels')!.values.map((v) => v.label)).toEqual(['bug', 'ui', 'Sans étiquette']);
   });
 
   it('are said in words', () => {

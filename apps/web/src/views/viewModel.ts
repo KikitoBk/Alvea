@@ -1,4 +1,4 @@
-import { QUIET_TYPE_KEYS, insideOf, isPlace, runQuery, tagsOf, type AlvObject, type ObjectType, type PropertyDef, type ViewDef, type ViewRenderer } from '@alvea/model';
+import { QUIET_TYPE_KEYS, insideOf, isPlace, isEmptyValue, runQuery, type AlvObject, type ObjectType, type PropertyDef, type ViewDef, type ViewRenderer } from '@alvea/model';
 import { useMemo } from 'react';
 import { useMembersOf, type TypeIndex } from '../data/hooks';
 import { useHere } from '../data/places';
@@ -45,11 +45,16 @@ export function propertyColumns(view: ViewDef, types: TypeIndex, rows: readonly 
     const shared = (d: PropertyDef) => shown.length === 1 || COMMON.has(d.key);
     // Only games: it goes without saying on each line.
     const said = view.query.filters?.find((f) => f.op === 'eq' && f.field === 'media_kind')?.field;
-    const used = (d: PropertyDef) => !d.implied || (d.key === 'tags' && rows.some((o) => tagsOf(o).length > 0));
-    return [...defs.values()].filter((d) => used(d) && d.key !== said && shared(d));
+    const filled = (d: PropertyDef) => rows.some((o) => !isEmptyValue(o.properties[d.key]));
+    // What everything has, and what only GitHub writes: once there is some.
+    const used = (d: PropertyDef) => (d.implied ? d.key === 'tags' && filled(d) : !(d.source === 'github' && d.key !== 'labels' && d.key !== 'assignees') || (d.kind !== 'url' && filled(d)));
+    return [...defs.values()].filter((d) => used(d) && d.key !== said && shared(d) && (view.renderer !== 'list' || reads(d)));
   }
   return wanted.map((k) => defs.get(k)).filter((d): d is PropertyDef => !!d);
 }
+
+/** On a line without headings, a bare number, an address or a branch says nothing until one asks for it. */
+const reads = (d: PropertyDef) => !d.multiline && d.kind !== 'url' && (d.kind !== 'number' || !!d.unit || !!d.owner) && !(d.source === 'github' && d.kind === 'text' && d.key !== 'labels');
 
 /** Columns that say something about things of several types. */
 const COMMON = new Set(['status', 'priority', 'due', 'tags']);

@@ -520,6 +520,10 @@ html[data-theme="miel"] .space-title[data-behind] {
 }
 
 /* Table rows as floating slats of resin. */
+html {
+  --slat-solid: linear-gradient(180deg, #2b1c11, #1a110a);
+  --slat-solid-on: linear-gradient(180deg, #59341a, #38200f);
+}
 .alv-slat > td {
   background: linear-gradient(180deg, rgb(48 32 19 / 0.62), rgb(30 20 12 / 0.7));
   box-shadow: inset 0 1px 0 rgb(255 243 224 / 0.09), inset 0 -1px 0 rgb(0 0 0 / 0.3);
@@ -537,6 +541,18 @@ html[data-theme="miel"] .space-title[data-behind] {
 .alv-slat.is-selected > td {
   background: linear-gradient(180deg, rgb(110 64 22 / 0.55), rgb(60 34 12 / 0.65));
   box-shadow: inset 0 1px 0 rgb(255 220 160 / 0.35), inset 0 -1px 0 rgb(255 181 71 / 0.25);
+}
+/* On a phone the name stays while the rest goes by: solid, or it would be read through. */
+@media (max-width: 639px) {
+  .alv-slat.alv-slat.alv-slat > td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--slat-solid);
+  }
+  .alv-slat.alv-slat.alv-slat.is-selected > td:first-child {
+    background: var(--slat-solid-on);
+  }
 }
 
 /* A liquid slab that carries text: same lens, denser body so what passes behind stays a glow. */
@@ -655,8 +671,27 @@ html[data-lens] .liquid.liquid-dense {
   box-shadow: inset 0 0 0 1px rgb(255 181 71 / 0.4);
 }
 .graph-zone-label {
-  font-size: 16px;
+  font-size: calc(16px * var(--reads, 1));
   font-weight: 600;
+}
+/* Top panels of full-bleed views: under the lens bar and, on a phone, under what one keeps to. */
+.react-flow__panel.under-bar {
+  margin-top: 84px;
+}
+@media (max-width: 767px) {
+  .react-flow__panel.under-bar {
+    margin-top: 128px;
+  }
+  /* What one puts on the canvas: all of it in the width of a phone. */
+  .canvas-tool {
+    height: 52px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding-inline: 10px;
+    font-size: 12px;
+    line-height: 1.1;
+  }
 }
 /* Bottom-left panels of full-bleed views: clear of the comb dock. */
 .react-flow__panel.beside-dock {
@@ -1274,9 +1309,13 @@ html[data-theme="miel"] .edge-chip {
   font-weight: 500;
 }
 html[data-theme="miel"] .graph-zone-label {
-  font-size: 26px;
+  font-size: calc(26px * var(--reads, 1));
   font-weight: 800;
   letter-spacing: -0.03em;
+}
+html[data-theme="miel"] {
+  --slat-solid: linear-gradient(180deg, #fff3dc, #ffe6bf);
+  --slat-solid-on: linear-gradient(180deg, #2e1706, #160a02);
 }
 html[data-theme="miel"] .alv-slat > td {
   background: linear-gradient(180deg, rgb(255 250 240 / 0.62), rgb(255 238 208 / 0.5));

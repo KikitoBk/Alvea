@@ -338,7 +338,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
             <MoreTypes types={types} onPick={(key) => void createAt(key, ...middle())} />
           </div>
         </Panel>
-        <Panel position="top-right" style={UNDER_BAR}>
+        <Panel position="top-right" className={UNDER_BAR}>
           <button
             type="button"
             onClick={() => void fitView({ padding: stagePadding(), duration: 400, maxZoom: 1 })}
@@ -367,7 +367,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
 
 function Tool({ label, title, onClick, children }: { label: string; title: string; onClick(): void; children: ReactNode }) {
   return (
-    <button type="button" title={title} onClick={onClick} className="flex h-10 items-center gap-2 rounded-xl px-3.5 font-medium text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink">
+    <button type="button" title={title} onClick={onClick} className="canvas-tool flex h-10 items-center gap-2 rounded-xl px-3.5 font-medium text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink">
       {children} {label}
     </button>
   );

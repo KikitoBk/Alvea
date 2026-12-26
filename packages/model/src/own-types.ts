@@ -291,9 +291,9 @@ export function cardChoices(object: Pick<AlvObject, 'properties'>, type: ObjectT
 }
 
 /** What one looks for first in anything: always there, even empty. */
-const FIRST = new Set(['status', 'priority', 'due', 'date', 'assignee', 'tags', 'rating']);
+const FIRST = new Set(['status', 'priority', 'due', 'date', 'assignee', 'tags', 'rating', 'labels', 'assignees']);
 /** Brought by something else: with nothing in it, there is nothing one could write. */
-const BROUGHT = new Set(['steam', 'catalog', 'google']);
+const BROUGHT = new Set(['steam', 'catalog', 'google', 'github']);
 
 /** What the panel of an object shows (decision 0053): what it has, what comes first and what one added oneself; the other empty ones wait together. */
 export function foldFields(defs: readonly PropertyDef[], properties: PropertyValues): { shown: PropertyDef[]; folded: PropertyDef[] } {
@@ -302,7 +302,7 @@ export function foldFields(defs: readonly PropertyDef[], properties: PropertyVal
     if (d.hidden) return false;
     const empty = properties[d.key] === null || properties[d.key] === undefined;
     // The date everything has says nothing beside a due date.
-    return !(empty && ((d.source !== undefined && BROUGHT.has(d.source)) || (d.implied && d.key === 'date' && dated)));
+    return !(empty && ((d.source !== undefined && BROUGHT.has(d.source) && !FIRST.has(d.key)) || (d.implied && d.key === 'date' && dated)));
   });
   const waits = there.filter((d) => isEmptyValue(properties[d.key]) && !FIRST.has(d.key) && !d.owner);
   // One or two are quicker to read than to open.

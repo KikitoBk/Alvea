@@ -1,5 +1,6 @@
 import { findOption, formatPropertyValue, groupBySelect, isTags, shownValue, tagsOf, tickOf, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { useCarryObject } from '../components/MovePlace';
+import { Marked } from '../components/Marked';
 import { QuickAdd } from '../components/QuickAdd';
 import { FileThumb } from '../components/Files';
 import { TagChip } from '../components/Tags';
@@ -42,7 +43,7 @@ export function ListView({
   const groups: Group[] = groupDef ? groupBySelect(rows, groupDef).filter((g) => g.objects.length > 0) : [{ value: null, option: null, objects: rows }];
 
   const byName = startsByName(view, types);
-  const at = (g: Group): Record<string, string> => (groupDef && groupDef.source !== 'github' && g.value ? { [groupDef.key]: g.value } : {});
+  const at = (g: Group): Record<string, string> => (groupDef && groupDef.source !== 'github' ? { [groupDef.key]: g.value ?? '' } : {});
 
   return (
     <div className="h-full max-w-[920px] overflow-y-auto pb-8" data-testid="list-view">
@@ -92,7 +93,7 @@ function Row({
   const over = ticked && object.properties.status === tickOf(type)!.done;
 
   return (
-    <li data-object={object.id} className={`flex items-center rounded-xl transition-colors ${selected ? 'ui-active' : 'hover:bg-ink/[0.06]'} ${carry.taken ? 'opacity-40' : ''}`}>
+    <li data-object={object.id} className={`flex items-center rounded-xl transition-colors ${selected ? 'ui-active on-ink' : 'hover:bg-ink/[0.06]'} ${carry.taken ? 'opacity-40' : ''}`}>
       {ticked && (
         <span className="shrink-0 pl-3">
           <Tick object={object} type={type} />
@@ -105,17 +106,17 @@ function Row({
         data-testid="list-row"
         onClick={() => select(object.id)}
         onDoubleClick={() => openPage(object.id)}
-        className="flex min-w-0 flex-1 touch-manipulation items-center gap-3 px-3 py-2.5 text-left select-none [-webkit-touch-callout:none]"
+        className="flex min-w-0 flex-1 touch-manipulation items-center gap-x-3 gap-y-1.5 px-3 max-sm:flex-wrap py-2.5 text-left select-none [-webkit-touch-callout:none]"
       >
         {!ticked && (
-          <span className="relative -my-1 grid size-7 shrink-0 place-items-center overflow-hidden rounded-md" style={{ color: typeColor(type) }}>
+          <span className="relative -mx-1.5 -my-1 grid size-7 shrink-0 place-items-center overflow-hidden rounded-md" style={{ color: typeColor(type) }}>
             <TypeIcon name={type?.icon ?? 'box'} size={16} />
             <FileThumb object={object} className="absolute inset-0 size-full" />
           </span>
         )}
         <span className={`min-w-0 flex-1 truncate font-medium ${over ? 'text-ink-faint line-through' : ''}`}>{object.title || 'Sans titre'}</span>
         {space && <span className="shrink-0 text-[12px] text-ink-faint">{space.name}</span>}
-        <span className="flex shrink-0 items-center gap-1.5 max-sm:hidden">
+        <span className="flex shrink-0 items-center gap-1.5 empty:hidden max-sm:w-full max-sm:min-w-0 max-sm:flex-wrap">
           {own.map((def) => {
             const value = shownValue(object, def.key);
             const text = formatPropertyValue(def, value);
@@ -126,13 +127,16 @@ function Row({
                   {text}
                 </Badge>
               );
+            if (def.key === 'tags' || def.key === 'labels') return null;
             if (isTags(def)) return tagsOf(object, def.key).slice(0, 3).map((t) => <TagChip key={`${def.key} ${t}`}>{t}</TagChip>);
             return (
               <span key={def.key} className="text-[12.5px] text-ink-muted tabular-nums">
+                {def.kind === 'number' && !def.unit && <span className="text-ink-faint">{def.label} </span>}
                 {text}
               </span>
             );
           })}
+          <Marked object={object} />
         </span>
       </button>
     </li>

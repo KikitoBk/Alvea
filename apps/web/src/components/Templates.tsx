@@ -228,7 +228,6 @@ export function TemplateMenu({ object, types, settle }: { object: AlvObject; typ
         <>
           <MenuItem
             icon={<LayoutTemplate size={16} />}
-            hint="d’autres le suivront"
             onClick={() => {
               close();
               void patchObject(db, object.id, { properties: { template: true } }, types.of(object));
@@ -252,6 +251,7 @@ export function TemplateMenu({ object, types, settle }: { object: AlvObject; typ
               ))}
             </MenuGroup>
           )}
+          <p className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-[12.5px] leading-snug text-ink-faint">Les documents qui suivent un modèle changent avec lui, sauf là où ils ont été réécrits.</p>
         </>
       )}
     </Menu>

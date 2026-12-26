@@ -2,6 +2,7 @@ import { useCarryObject } from '../components/MovePlace';
 import { isFromGoogle, nextSort, QUIET_TYPE_KEYS, type AlvObject, type ObjectType, type PropertyValue, type Sort, type Space, type ViewDef } from '@alvea/model';
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
 import { AddProperty } from '../components/AddProperty';
+import { GitHubList } from '../components/GitHubLists';
 import { PropertyEditor, TextInput } from '../components/PropertyEditor';
 import { QuickAdd } from '../components/QuickAdd';
 import { TypeIcon, typeColor } from '../components/ui';
@@ -59,7 +60,7 @@ export function TableView({
       <table className="w-full min-w-[720px] border-separate border-spacing-x-0 border-spacing-y-1.5" data-testid="table-view">
         <thead className="sticky top-0 z-10">
           <tr className="text-left text-[12px] text-ink-faint">
-            <th aria-sort={order('title')} className="w-[38%] min-w-52 px-5 py-3 font-medium">
+            <th aria-sort={order('title')} className="w-[38%] min-w-52 px-5 py-3 font-medium max-sm:min-w-44 max-sm:px-3">
               {head('title', 'Titre')}
             </th>
             {showType && <th className="px-2 py-3 font-medium">Type</th>}
@@ -97,7 +98,7 @@ export function TableView({
                 className={`alv-slat group cursor-default ${selected ? 'is-selected on-ink' : ''}`}
               >
                 <td
-                  className={`py-1 pr-2 pl-4 `}
+                  className="py-1 pr-2 pl-4 max-sm:pl-3"
                 >
                   <div className="flex items-center gap-2">
                     <Grip object={o} type={type} />
@@ -117,8 +118,8 @@ export function TableView({
                   // Edit with the object's own definition: two types may share a key.
                   const def = type?.properties.find((d) => d.key === c.key);
                   return (
-                    <td key={c.key} className="px-2 py-0.5" onClick={(e) => def && e.stopPropagation()}>
-                      {def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} properties={o.properties} onPatch={(properties) => void patchObject(db, o.id, { properties }, type)} spaceId={o.spaceId} tight onAddChoice={def.owner && type ? (label) => void addChoice(db, o.id, type, c.key, label) : undefined} />}
+                    <td key={c.key} className={`px-2 py-0.5 ${def?.source === 'github' && def.key === 'labels' ? 'min-w-44' : ''}`} onClick={(e) => def && e.stopPropagation()}>
+                      {def?.source === 'github' && (def.key === 'labels' || def.key === 'assignees') ? <GitHubList object={o} def={def} /> : def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} properties={o.properties} onPatch={(properties) => void patchObject(db, o.id, { properties }, type)} spaceId={o.spaceId} tight onAddChoice={def.owner && type ? (label) => void addChoice(db, o.id, type, c.key, label) : undefined} />}
                     </td>
                   );
                 })}

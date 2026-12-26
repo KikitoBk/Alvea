@@ -87,6 +87,25 @@ export function GitHubPick({ repo, kind, held, onChange, add }: { repo: RepoRef;
   );
 }
 
+/** The labels of an issue, from its menu. */
+export function LabelPicker({ object }: { object: AlvObject }) {
+  const db = useDb();
+  const [json, setJson] = useAhead(JSON.stringify(splitList(object.properties.labels)));
+  const repo = parseGitHubObjectId(object.id)?.repo;
+  if (!repo) return null;
+  return (
+    <Offer
+      repo={repo}
+      kind="labels"
+      held={JSON.parse(json) as string[]}
+      onChange={(labels) => {
+        setJson(JSON.stringify(labels));
+        void requestGitHubChange(db, object.id, { kind: 'labels', labels });
+      }}
+    />
+  );
+}
+
 function Offer({ repo, kind, held, onChange }: { repo: RepoRef; kind: Kind; held: readonly string[]; onChange(next: string[]): void }) {
   const { catalog, loading, error } = useCatalog(repo);
   const choices: Choice[] =

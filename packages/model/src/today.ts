@@ -3,7 +3,7 @@
  * Pure: read from the objects, never stored.
  */
 import { calendarItems, isDone, type CalendarItem } from './calendar';
-import type { AlvObject, ObjectType, SelectOption } from './types';
+import type { AlvObject, ObjectType, PropertyValues, SelectOption } from './types';
 import { dayOf } from './when';
 
 const statusOf = (type: ObjectType | undefined) => type?.properties.find((d) => d.key === 'status' && d.kind === 'select' && !d.source);
@@ -18,6 +18,12 @@ export function tickOf(type: ObjectType | undefined): { done: string; back: stri
   const done = options.find((o) => o.tone === 'success');
   const back = options[0];
   return done && back && done !== back ? { done: done.value, back: back.value } : null;
+}
+
+/** What one has to do is still to do as one writes it, wherever that is. */
+export function startsAs(type: ObjectType | undefined): PropertyValues {
+  const tick = tickOf(type);
+  return tick ? { status: tick.back } : {};
 }
 
 export interface TodayItem extends CalendarItem {

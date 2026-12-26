@@ -58,8 +58,10 @@ export function PickList({
   const id = useId();
   const { choices: shown, made } = offer(text);
   const adds = onMake ? made : null;
-  // What one typed comes first: that is what Enter makes.
-  const lines: ({ make: string } | Choice)[] = [...(adds ? [{ make: adds }] : []), ...shown];
+  // One that starts so is most often the one meant; else what one typed comes first, and Enter makes it.
+  const meant = shown.some((c) => read(c.label).startsWith(read(text)));
+  const making = adds ? [{ make: adds }] : [];
+  const lines: ({ make: string } | Choice)[] = meant ? [...shown, ...making] : [...making, ...shown];
   const first = !several && held.length > 0 && !text ? shown.findIndex((c) => held.includes(c.value)) : -1;
   const on = Math.min(at ?? (text ? 0 : first), lines.length - 1);
 
@@ -91,7 +93,14 @@ export function PickList({
   };
 
   return (
-    <div ref={box} tabIndex={-1} onKeyDown={onKeyDown} className="outline-none">
+    <div
+      ref={box}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      // A click on a line leaves the hands where they were: one goes on writing.
+      onMouseDown={(e) => !(e.target instanceof HTMLInputElement) && e.preventDefault()}
+      className="outline-none"
+    >
       {search !== undefined && (
         <input
           autoFocus={types}
@@ -118,7 +127,7 @@ export function PickList({
                 <button type="button" id={`${id}-${i}`} role="option" aria-selected={false} tabIndex={-1} onClick={() => take(line)} className={look}>
                   <Plus size={15} className="shrink-0 text-amber" />
                   <span className="min-w-0 flex-1 truncate font-medium">{make(line.make)}</span>
-                  <span className="shrink-0 text-[12px] text-ink-faint pointer-coarse:hidden">Entrée</span>
+                  {i === on && <span className="shrink-0 text-[12px] text-ink-faint pointer-coarse:hidden">Entrée</span>}
                 </button>
               </li>
             );

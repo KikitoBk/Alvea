@@ -5,13 +5,18 @@ import { FileThumb } from './Files';
 import { TypeIcon, typeColor } from './ui';
 
 /** The picture of an object: its cover, its thumbnail, or its name on its colour. */
-export function Cover({ object, type, className = '' }: { object: AlvObject; type: ObjectType | undefined; className?: string }) {
+export function Cover({ object, type, named, className = '' }: { object: AlvObject; type: ObjectType | undefined; /** Its name is written beside it already. */ named?: boolean; className?: string }) {
   const url = coverOf(object);
   const [broken, setBroken] = useState<string | null>(null);
   const shown = url && broken !== url;
   return (
     <span className={`cover relative block overflow-hidden ${className}`} style={{ '--cover-tone': typeColor(type) } as React.CSSProperties}>
-      {!shown && (
+      {!shown && named && (
+        <span className="absolute inset-0 grid place-items-center" aria-hidden>
+          <TypeIcon name={type?.icon ?? 'box'} size={30} />
+        </span>
+      )}
+      {!shown && !named && (
         <span className="absolute inset-0 flex flex-col justify-between p-2.5" aria-hidden>
           <TypeIcon name={type?.icon ?? 'box'} size={18} />
           <span className="font-display line-clamp-4 text-[15px] leading-[1.1] font-bold [overflow-wrap:anywhere]">{object.title || 'Sans titre'}</span>

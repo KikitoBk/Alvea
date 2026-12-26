@@ -1,4 +1,4 @@
-import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isTags, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SHEET_TYPE, SUBPAGE, tagsOf, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
+import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isTags, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SHEET_TYPE, startsAs, SUBPAGE, tagsOf, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
 import { ArchiveRestore, ArrowLeft, FilePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
@@ -113,7 +113,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
     async (title: string) => {
       const task = types.byKey.get('task');
       if (!object || !task) return undefined;
-      return createObject(db, { spaceId: object.spaceId, type: task, title, properties: {} });
+      return createObject(db, { spaceId: object.spaceId, type: task, title, properties: startsAs(task), within: useUi.getState().insideId ?? undefined });
     },
     [db, object, types],
   );

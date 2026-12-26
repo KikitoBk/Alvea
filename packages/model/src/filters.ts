@@ -109,6 +109,7 @@ export function filterFields(objects: readonly AlvObject[], typeOf: (o: AlvObjec
 export function without(def: Pick<PropertyDef, 'key' | 'label' | 'kind'>): string {
   if (def.kind === 'checkbox') return 'Non';
   if (def.key === 'tags') return 'Sans tag';
+  if (def.key === 'labels') return 'Sans étiquette';
   if (def.key === 'assignee' || def.key === 'assignees') return 'À personne';
   return `Sans ${def.label.toLocaleLowerCase('fr')}`;
 }

@@ -49,12 +49,23 @@ export function makeRepo() {
     offline: false,
     /** The next issue is made, and its answer lost on the way. */
     loseAnswer: false,
+    /** The labels the repository already has. */
+    labels: [] as Array<{ name: string; color: string }>,
     /** GitHub asks to slow down, once. */
     tooFast: false,
     /** How long making an issue takes. */
     slow: 0,
     /** Reads count: an import that reads the issues while one is being made. */
     noWrite: false,
+  };
+
+  /** Labels and people, sent by name and answered whole; a label it has not seen yet is made. */
+  const lists = ({ labels, assignees }: { labels?: unknown; assignees?: unknown }) => {
+    for (const name of (labels ?? []) as string[]) if (!state.labels.some((l) => l.name === name)) state.labels.push({ name, color: 'ededed' });
+    return {
+      ...(labels ? { labels: (labels as string[]).map((name) => state.labels.find((l) => l.name === name)) } : {}),
+      ...(assignees ? { assignees: (assignees as string[]).map((login) => ({ login })) } : {}),
+    };
   };
 
   const handle = async (route: Route) => {
@@ -67,7 +78,8 @@ export function makeRepo() {
       if (path === '') return json({ full_name: 'KikitoBk/Alvea', html_url: 'https://github.com/KikitoBk/Alvea', description: null, private: false, default_branch: 'main' });
       if (path === '/issues') return json([...issues.values()]);
       if (path === '/pulls') return json([...pulls.values()].map((p) => p.json));
-      if (path === '/labels' || path === '/assignees') return json([]);
+      if (path === '/labels') return json(state.labels);
+      if (path === '/assignees') return json([{ login: 'kikitobk' }, { login: 'a-friend' }]);
       if (state.codeForbidden) return json({ message: 'Resource not accessible by personal access token' }, 403);
       if (path === '/branches') return json([...branches].map(([name, list]) => ({ name, commit: { sha: list.at(-1)!.sha } })));
       if (path === '/commits') return json([...(branches.get(url.searchParams.get('sha')!) ?? [])].reverse());
@@ -99,7 +111,7 @@ export function makeRepo() {
     }
     if (path === '/issues') {
       const number = issues.size + 1;
-      issues.set(number, item(number, body.title!, { body: body.body }));
+      issues.set(number, item(number, body.title!, { body: body.body, ...lists(body) }));
       if (state.slow) await new Promise((r) => setTimeout(r, state.slow));
       if (state.loseAnswer) {
         state.loseAnswer = false;
@@ -109,7 +121,7 @@ export function makeRepo() {
     }
     let m = path.match(/^\/(?:issues|pulls)\/(\d+)$/);
     if (m && req.method() === 'PATCH') {
-      for (const json of [issues.get(Number(m[1])), pulls.get(Number(m[1]))?.json]) if (json) Object.assign(json, body);
+      for (const json of [issues.get(Number(m[1])), pulls.get(Number(m[1]))?.json]) if (json) Object.assign(json, body, lists(body));
       return json(issues.get(Number(m[1])));
     }
     m = path.match(/^\/pulls\/(\d+)\/merge$/);

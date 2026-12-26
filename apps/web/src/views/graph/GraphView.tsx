@@ -12,6 +12,7 @@ import {
   getStraightPath,
   useNodesState,
   useReactFlow,
+  useViewport,
   type Edge,
   type EdgeProps,
   type Node,
@@ -26,7 +27,7 @@ import { useAllRelations, useRelationTypes, type TypeIndex } from '../../data/ho
 import { useUi } from '../../state/ui';
 import { FLOW_WORDS } from '../flowWords';
 import { useViewObjects } from '../viewModel';
-import { BESIDE_DOCK, stagePadding, UNDER_BAR } from '../stage';
+import { BESIDE_DOCK, stageAspect, stagePadding, UNDER_BAR } from '../stage';
 import { createSimulation, enclosing, radiusFor, type SimNode } from './forces';
 
 type GroupBy = 'space' | 'type' | 'none';
@@ -103,6 +104,8 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
   /** Someone has moved, zoomed or picked: the frame is theirs. */
   const framed = useRef(false);
   const area = useRef<HTMLDivElement>(null);
+  /** Seen from afar, the names keep the size one can read. */
+  const reads = Math.round(Math.min(2, Math.max(1, 1 / useViewport().zoom)) * 10) / 10;
 
   const groupOf = useCallback(
     (o: AlvObject, by: GroupBy) => (by === 'space' ? o.spaceId : by === 'type' ? (types.of(o)?.key ?? '?') : 'all'),
@@ -197,10 +200,10 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
       render();
       return setSettled(false);
     }
-    const sim = createSimulation([...next.values()], graph.edges, groupBy !== 'none');
+    const sim = createSimulation([...next.values()], graph.edges, groupBy !== 'none', stageAspect(area.current));
     let ticks = 0;
     setSettled(false);
-    const fit = () => void fitView({ padding: { ...stagePadding(), top: '140px' }, duration: 800 }); // zone labels sit above the cells
+    const fit = () => void fitView({ padding: framePadding(), duration: 800 });
     sim.on('end', () => {
       setSettled(true);
       // The first fit may have come before everything was read or measured.
@@ -260,7 +263,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
 
   return (
     <Focus.Provider value={focus}>
-      <div ref={area} className="h-full" data-testid="graph-view" data-settled={settled}>
+      <div ref={area} className="h-full" data-testid="graph-view" data-settled={settled} style={{ '--reads': reads } as React.CSSProperties}>
         <ReactFlow<GraphNode, RelationEdge>
           nodes={nodes}
           edges={edges}
@@ -304,7 +307,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
         >
           <Background variant={BackgroundVariant.Dots} gap={28} size={1} />
           <Controls showInteractive={false} position="bottom-right" />
-          <Panel position="top-right" style={UNDER_BAR}>
+          <Panel position="top-right" className={UNDER_BAR}>
             <div className="glass-strong flex items-center gap-1 rounded-xl p-1">
               <span className="px-2 text-[12px] text-ink-faint">Regrouper</span>
               {(
@@ -330,7 +333,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
                 type="button"
                 aria-label="Recentrer"
                 title="Recentrer"
-                onClick={() => void fitView({ padding: stagePadding(), duration: 500 })}
+                onClick={() => void fitView({ padding: framePadding(), duration: 500 })}
                 className="ml-1 rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink"
               >
                 <Crosshair size={14} />
@@ -353,6 +356,12 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
       </div>
     </Focus.Provider>
   );
+}
+
+/** The name of a cell is above it. */
+function framePadding() {
+  const p = stagePadding();
+  return { ...p, top: `${parseFloat(p.top) + 40}px` as const };
 }
 
 function ObjectNodeView({ id, data }: NodeProps<ObjectNode>) {
@@ -417,7 +426,7 @@ function ObjectNodeView({ id, data }: NodeProps<ObjectNode>) {
         />
       )}
       <span
-        className={`pointer-events-none absolute top-full left-1/2 mt-1.5 line-clamp-2 w-40 -translate-x-1/2 text-center text-[11.5px] leading-tight [text-shadow:var(--node-label-halo)] ${
+        className={`pointer-events-none absolute top-full left-1/2 mt-1.5 line-clamp-2 w-44 -translate-x-1/2 text-center text-[calc(11.5px*var(--reads,1))] leading-tight [text-shadow:var(--node-label-halo)] ${
           selected ? 'font-semibold text-(--node-label-sel)' : 'text-ink-muted'
         }`}
       >

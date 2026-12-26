@@ -69,7 +69,7 @@ export function FilterBar({
 
   if (!can && !some && seen.kinds.length < 2) return null;
   return (
-    <div className={spatial ? 'pointer-events-none absolute top-[80px] right-[132px] left-[132px] z-10 max-md:right-4 max-md:left-4 [&>*]:pointer-events-auto' : 'mb-3 shrink-0 px-1'} data-testid="filter-bar">
+    <div className={spatial ? `pointer-events-none absolute top-[80px] left-[132px] z-10 max-md:right-4 max-md:left-4 [&>*]:pointer-events-auto ${view.renderer === 'graph' ? 'right-[380px]' : 'right-[132px]'}` : 'mb-3 shrink-0 px-1'} data-testid="filter-bar">
       <div className="flex w-fit max-w-full items-center gap-1.5">
         {can && (
           <Popover

@@ -17,6 +17,7 @@ import { githubToken } from '../data/github';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLetGo } from '../components/Carry';
+import { isMarked, Marked } from '../components/Marked';
 import { QuickAdd } from '../components/QuickAdd';
 import { IssueMarks, useIssueMarks } from '../components/Issues';
 import { Badge, TypeIcon, typeColor } from '../components/ui';
@@ -135,7 +136,7 @@ export function KanbanView({
             def={groupDef}
             cards={cards}
             byName={byName}
-            onCreate={canAdd(view, types, { def: groupDef, value: g.value }) ? (title) => onCreate(g.value && groupDef.source !== 'github' ? { [groupKey]: g.value } : {}, title) : undefined}
+            onCreate={canAdd(view, types, { def: groupDef, value: g.value }) ? (title) => onCreate(groupDef.source !== 'github' ? { [groupKey]: g.value ?? '' } : {}, title) : undefined}
           />
         ))}
       </div>
@@ -227,7 +228,7 @@ function Card({ object, types, spaces, showSpace, groupKey, marks, overlay = fal
         </span>
         <p className="leading-snug font-medium">{object.title || <span className="text-ink-faint">Sans titre</span>}</p>
       </div>
-      {(priority || due || showSpace || choices.length > 0 || type?.key === 'issue') && (
+      {(priority || due || showSpace || choices.length > 0 || type?.key === 'issue' || isMarked(object)) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-5.5 text-[12px] text-ink-muted">
           {type?.key === 'issue' && <IssueMarks issue={object} marks={marks.get(object.id)} />}
           {priority && <Badge tone={priority.tone}>{priority.label}</Badge>}
@@ -241,6 +242,7 @@ function Card({ object, types, spaces, showSpace, groupKey, marks, overlay = fal
               <CalendarDays size={12} /> {formatWhen(due)}
             </span>
           )}
+          <Marked object={object} />
           {showSpace && <span className="text-ink-faint">{spaces.get(object.spaceId)?.name}</span>}
         </div>
       )}
