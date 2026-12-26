@@ -345,7 +345,7 @@ function TitleField({ value, isNew, fixed, onSave }: { value: string; isNew: boo
           text?.focus();
         }
       }}
-      className="font-display field-sizing-content mb-2 w-full resize-none bg-transparent px-[54px] max-md:px-[18px] text-[44px] leading-[1.1] font-extrabold tracking-[-0.03em] outline-none placeholder:text-ink-faint/60"
+      className="font-display field-sizing-content mb-2 w-full resize-none bg-transparent px-[54px] max-md:px-[18px] text-[44px] max-md:text-[31px] leading-[1.1] font-extrabold tracking-[-0.03em] outline-none placeholder:text-ink-faint/60"
     />
   );
 }

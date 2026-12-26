@@ -84,7 +84,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
   const graph = useMemo(() => buildGraph(rows, relations), [rows, relations]);
   const select = useUi((s) => s.select);
   const selectedId = useUi((s) => s.selectedId);
-  const { fitView } = useReactFlow();
+  const { fitView, getViewport } = useReactFlow();
 
   const [groupBy, setGroupBy] = useState<GroupBy>(showSpace ? 'space' : 'type');
   const [hovered, setHovered] = useState<Id | null>(null);
@@ -99,6 +99,9 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
   latest.current = { graph, types, spaces, groupBy };
   /** Fit the view once the layout has roughly settled (first time, then after a regroup). */
   const fitPending = useRef(true);
+  /** Someone has moved, zoomed or picked: the frame is theirs. */
+  const framed = useRef(false);
+  const area = useRef<HTMLDivElement>(null);
 
   const groupOf = useCallback(
     (o: AlvObject, by: GroupBy) => (by === 'space' ? o.spaceId : by === 'type' ? (types.of(o)?.key ?? '?') : 'all'),
@@ -188,16 +191,33 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
     simNodes.current = next;
 
     simulation.current?.stop();
+    // Not read yet: framing nothing would frame the first objects as they appear, all in one spot.
+    if (next.size === 0) {
+      render();
+      return setSettled(false);
+    }
     const sim = createSimulation([...next.values()], graph.edges, groupBy !== 'none');
     let ticks = 0;
     setSettled(false);
-    sim.on('end', () => setSettled(true));
+    const fit = () => void fitView({ padding: { ...stagePadding(), top: '140px' }, duration: 800 }); // zone labels sit above the cells
+    sim.on('end', () => {
+      setSettled(true);
+      // The first fit may have come before everything was read or measured.
+      const box = area.current;
+      if (framed.current || !box) return;
+      const { x, y, zoom } = getViewport();
+      const inside = (n: SimNode) => {
+        const [left, top] = [(n.x ?? 0) * zoom + x, (n.y ?? 0) * zoom + y];
+        return left > 0 && top > 0 && left < box.clientWidth && top < box.clientHeight;
+      };
+      if (![...next.values()].every(inside)) fit();
+    });
     sim.on('tick', () => {
       for (const n of next.values()) positions.current.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
       render();
       if (fitPending.current && ++ticks === 45) {
         fitPending.current = false;
-        void fitView({ padding: { ...stagePadding(), top: '140px' }, duration: 800 }); // zone labels sit above the cells
+        fit();
       }
     });
     simulation.current = sim as unknown as Simulation<SimNode, undefined>;
@@ -225,6 +245,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
 
   const regroup = (by: GroupBy) => {
     fitPending.current = true;
+    framed.current = false;
     setGroupBy(by);
   };
 
@@ -238,7 +259,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
 
   return (
     <Focus.Provider value={focus}>
-      <div className="h-full" data-testid="graph-view" data-settled={settled}>
+      <div ref={area} className="h-full" data-testid="graph-view" data-settled={settled}>
         <ReactFlow<GraphNode, RelationEdge>
           nodes={nodes}
           edges={edges}
@@ -249,10 +270,15 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
           nodesConnectable={false}
           minZoom={0.2}
           maxZoom={2.5}
-          onNodeClick={(_, n) => n.type === 'object' && select(n.id)}
+          onMoveStart={(e) => e && (framed.current = true)}
+          onNodeClick={(_, n) => {
+            framed.current = true;
+            if (n.type === 'object') select(n.id);
+          }}
           onNodeMouseEnter={(_, n) => n.type === 'object' && setHovered(n.id)}
           onNodeMouseLeave={() => setHovered(null)}
           onNodeDragStart={(_, n) => {
+            framed.current = true;
             const s = simNodes.current.get(n.id);
             if (!s) return;
             s.fx = n.position.x;

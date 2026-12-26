@@ -37,5 +37,5 @@ En essayant les carnets : « c'est une vue et pas un type ? ». On créait une a
 
 - Ce qui vient de GitHub ou de Google ne change pas d'alvéole principale : son dépôt ou son agenda le remettrait.
 - Dans un tableau, une ligne se prend par son icône : le reste s'écrit.
-- Un canvas garde son propre glisser. Pour changer un objet d'alvéole depuis un canvas, passer par « Détails ».
+- Un canvas et un graphe gardent leur propre glisser. Là, on change un objet d'alvéole par le clic droit (ou le doigt posé), « Déplacer vers une alvéole… ».
 - Le type vaut pour tous les membres de l'alvéole.
