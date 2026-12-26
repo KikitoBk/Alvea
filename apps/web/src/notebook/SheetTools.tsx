@@ -288,14 +288,13 @@ function Slide({ label, min, max, value, onChange }: { label: string; min: numbe
 
 /** From the device, or one of the pictures the alvéole has already: that one is not copied. */
 function Pictures({ object, onChoose }: { object: AlvObject; onChoose(p: Partial<SheetElement>): void }) {
-  const db = useDb();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const there = useObjects(object.spaceId).filter((o) => fileOf(o)?.kind === 'image' && !coverOf(o));
   const add = async (file: File | undefined) => {
     if (!file) return;
     try {
-      onChoose({ ...(await addPicture(db, file)), object: undefined });
+      onChoose({ ...(await addPicture(file)), object: undefined });
     } catch {
       setError('Cette image n’a pas pu être lue.');
     }

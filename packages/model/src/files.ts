@@ -123,6 +123,36 @@ export function parsePlace(value: unknown): GitHubPlace | null {
   return { owner: m[1]!, name: m[2]!, path: m[3]! };
 }
 
+/**
+ * Where files that are not objects are: the pictures of a page, the photos of a
+ * family tree. One line each on the object that shows them, `<start of the
+ * hash> github:owner/name:path`. Those without a line are on the account.
+ */
+export const KEPT_AT = 'kept_at';
+const mark = (hash: string) => hash.slice(0, 16);
+
+export function keptPlaces(kept: unknown): Map<string, GitHubPlace> {
+  const out = new Map<string, GitHubPlace>();
+  for (const line of typeof kept === 'string' ? kept.split('\n') : []) {
+    const place = parsePlace(line.slice(17));
+    if (place && /^[0-9a-f]{16} /.test(line)) out.set(line.slice(0, 16), place);
+  }
+  return out;
+}
+export const keptPlace = (kept: unknown, hash: string): GitHubPlace | null => keptPlaces(kept).get(mark(hash)) ?? null;
+
+/** With one more, or the new place of one that had one. */
+export function withPlace(kept: unknown, hash: string, place: GitHubPlace): string {
+  return [...keptPlaces(kept).set(mark(hash), place)].map(([m, p]) => `${m} ${formatPlace(p)}`).join('\n');
+}
+
+/** What a file that has no name of its own is called in a repository: after what shows it. */
+export function mediaName(title: string, mime: string): string {
+  const [, sub = ''] = mime.toLowerCase().match(/^[a-z]+\/([a-z0-9]+)/) ?? [];
+  const ext = sub === 'jpeg' ? 'jpg' : sub === 'octet' || sub.length > 5 ? '' : sub;
+  return `${title.trim().replaceAll('.', ' ') || 'image'}${ext ? `.${ext}` : ''}`;
+}
+
 /** Files of a repository worth showing in Alvéa, from its tree: what the app can open. */
 export function openableFiles(tree: unknown): Array<{ path: string; size: number; kind: FileKind }> {
   if (!Array.isArray(tree)) return [];

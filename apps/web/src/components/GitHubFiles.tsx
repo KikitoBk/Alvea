@@ -2,7 +2,7 @@ import { formatBytes, openableFiles, parseRepo, type AlvObject, type Id } from '
 import { Box, FileText, HardDrive, Image, LoaderCircle, Search } from 'lucide-react';
 import { useState } from 'react';
 import { createRepository, fetchTree, getRepositoryFile, linkRepository } from '../data/github';
-import { useFiles } from '../data/files';
+import { sendFiles, useFiles } from '../data/files';
 import { useDb, useObjects, useObjectTypes, useSpaces } from '../data/hooks';
 import { setFileRepository } from '../data/repo';
 import { useUi } from '../state/ui';
@@ -11,8 +11,12 @@ import { CHIP, FIELD, useGitHub } from './githubShared';
 
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** In an alvéole's settings: where its files are kept online (decision 0017). */
-export function FileStorage({ spaceId }: { spaceId: Id }) {
+/**
+ * In an alvéole's settings: where its files and pictures are kept online
+ * (decisions 0017, 0050). `inner`: in those of one that is in it, for which it
+ * is the same choice.
+ */
+export function FileStorage({ spaceId, inner = false }: { spaceId: Id; inner?: boolean }) {
   const db = useDb();
   const types = useObjectTypes().byKey;
   const space = useSpaces().find((s) => s.id === spaceId);
@@ -22,7 +26,10 @@ export function FileStorage({ spaceId }: { spaceId: Id }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chosen = repos.find((r) => r.properties.stores_files === true);
+  const open = chosen?.properties.is_private === false;
 
+  // What waited for a place leaves at once.
+  const choose = (id: Id | null) => setFileRepository(db, spaceId, id).then(() => sendFiles(db));
   const make = async () => {
     setBusy(true);
     setError(null);
@@ -30,7 +37,7 @@ export function FileStorage({ spaceId }: { spaceId: Id }) {
       const slug = (space?.name ?? 'alvea').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').toLowerCase();
       const fullName = await createRepository({ name: `${slug}-fichiers`, description: `Fichiers de l’alvéole ${space?.name ?? ''}, rangés par Alvéa`, isPrivate: true });
       const { repositoryId } = await linkRepository(db, spaceId, fullName, types);
-      await setFileRepository(db, spaceId, repositoryId);
+      await choose(repositoryId);
     } catch (e) {
       setError(say(e));
     }
@@ -38,15 +45,15 @@ export function FileStorage({ spaceId }: { spaceId: Id }) {
   };
 
   return (
-    <div className="mt-4 border-t border-line pt-4" data-testid="file-storage">
+    <div className={inner ? '' : 'mt-4 border-t border-line pt-4'} data-testid="file-storage">
       <label className="flex items-center gap-2 text-[13px] text-ink-muted">
         <HardDrive size={14} className="shrink-0" />
-        <span className="shrink-0">Ranger les fichiers dans</span>
+        <span className="shrink-0">{inner ? 'Dans' : 'Ranger images et fichiers dans'}</span>
         <select
-          aria-label="Où ranger les fichiers"
+          aria-label="Où ranger les images et les fichiers"
           value={chosen?.id ?? ''}
           disabled={busy}
-          onChange={(e) => (e.target.value === 'new' ? void make() : void setFileRepository(db, spaceId, e.target.value || null))}
+          onChange={(e) => (e.target.value === 'new' ? void make() : void choose(e.target.value || null))}
           className="h-9 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-line ring-inset"
         >
           <option value="">Alvéa (1 Go en tout)</option>
@@ -59,10 +66,24 @@ export function FileStorage({ spaceId }: { spaceId: Id }) {
         </select>
       </label>
       <p className="mt-1.5 text-[12.5px] text-ink-faint">
-        {chosen
-          ? 'Les nouveaux fichiers et modèles 3D y sont ajoutés (100 Mo par fichier). Qui voit le dépôt voit les fichiers ; les membres de l’alvéole doivent y avoir accès pour les ouvrir.'
-          : 'Un dépôt GitHub laisse plus de place : 100 Mo par fichier, et plusieurs Go en tout.'}
+        {!chosen
+          ? 'Un dépôt GitHub laisse plus de place : 100 Mo par fichier, et plusieurs Go en tout.'
+          : open
+            ? 'Les nouveaux fichiers et modèles 3D y sont ajoutés (100 Mo par fichier).'
+            : 'Tout ce qui s’ajoute y va : images des carnets, photos, fichiers, modèles 3D (100 Mo par fichier). Les membres de l’alvéole doivent avoir accès au dépôt pour les voir. Ce qui est déjà en ligne reste où c’est.'}
+        {inner && space ? ` Le choix vaut pour tout ${space.name}.` : ''}
       </p>
+      {open && (
+        <p className="mt-1.5 text-[13px]">
+          Ce dépôt est public : tout le monde voit ce qui y est rangé. Les images des carnets et les photos des arbres restent donc sur Alvéa ; un dépôt privé les prendrait aussi.
+        </p>
+      )}
+      {chosen && !token && <p className="mt-1.5 text-[13px]">GitHub n’est pas connecté sur cet appareil : d’ici, les images des carnets et les photos des arbres vont sur Alvéa, et les fichiers attendent.</p>}
+      {inner && !token && (
+        <button type="button" onClick={() => useUi.getState().setSpaceDialog({ mode: 'github', spaceId })} className={`${CHIP} mt-2.5`}>
+          {chosen ? 'Connecter GitHub' : 'Choisir ou créer un dépôt'}
+        </button>
+      )}
       {(error ?? (chosen && githubError)) && (
         <p className="mt-1.5 text-[13px] text-danger" role="alert">
           {error ?? githubError}

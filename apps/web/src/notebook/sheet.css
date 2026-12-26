@@ -92,6 +92,11 @@
   color: color-mix(in srgb, currentColor 55%, transparent);
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
+.sheet-empty-picture p {
+  margin: 0;
+  padding: 0 4mm;
+  text-align: center;
+}
 .sheet-list {
   display: grid;
   gap: 0.34em;

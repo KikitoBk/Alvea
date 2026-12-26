@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addElement, readSheet, writeSheet } from '../../../packages/model/src/sheet-doc';
-import { goInto, look } from './nav';
+import { fakeBackend, signIn } from './fake-backend';
+import { accountStorage, fileRepository, forgetBytes } from './fake-files';
+import { goInto, look, openSettings } from './nav';
 
 /** Notebooks (decision 0048). */
 
@@ -192,4 +194,81 @@ test('someone else changes the same page: what each did stays', async ({ page })
   await page.reload();
   await expect(on(page, 'shape')).toHaveCount(2);
   await expect(on(page, 'text')).toHaveCount(2);
+});
+
+/** A picture drawn by the browser, put on the page one is changing. */
+async function putPicture(page: Page, slot = on(page, 'picture').first()) {
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [640, 480];
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#7a9';
+    g.fillRect(0, 0, 640, 480);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  await slot.click();
+  const device = screen(page).getByRole('button', { name: 'Depuis l’appareil' });
+  if (!(await device.isVisible())) await screen(page).getByRole('button', { name: 'Choisir l’image' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await device.click();
+  await (await chooser).setFiles([{ name: 'IMG_2041.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }]);
+  await expect(slot.locator('img')).toBeVisible();
+}
+const drawn = (page: Page, where = screen(page)) => where.locator('.sheet-picture img').first().evaluate((i: HTMLImageElement) => i.naturalWidth);
+
+test('the pictures of a page go to the repository of the alvéole, and come back from there', async ({ page }) => {
+  const { stored, messages } = await fileRepository(page);
+  await notebook(page);
+  await openSettings(page);
+  const storage = page.getByTestId('file-storage');
+  await storage.getByLabel('Où ranger les images et les fichiers').selectOption({ label: 'un nouveau dépôt GitHub privé…' });
+  await expect(storage).toContainText('images des carnets');
+  await page.keyboard.press('Escape');
+
+  await make(page, 'Recette', 'Tarte aux pommes');
+  await putPicture(page);
+  await expect.poll(() => stored.size, { timeout: 15_000 }).toBe(2);
+  const [path, thumb] = [...stored.keys()];
+  expect(path).toMatch(/^fichiers\/Tarte-aux-pommes-[0-9a-f]{8}\.png$/);
+  expect(thumb).toMatch(/^fichiers\/\.vignettes\/[0-9a-f]{64}\.webp$/);
+  expect(messages[0]).toBe('Ajoute une image de Tarte aux pommes [skip ci]');
+  await back(page);
+  await expect(leaves(page)).toHaveCount(1);
+
+  // Another device: the page is there, not the bytes. The small one first, then the large one.
+  type Db = { getAll<T>(sql: string): Promise<T[]> };
+  const kept = () => page.evaluate(async () => (await (window as unknown as { alveaTestDb: Db }).alveaTestDb.getAll<{ properties: string }>("SELECT properties FROM objects WHERE type_id = 'type.sheet'")).map((r) => (JSON.parse(r.properties) as { kept_at?: string }).kept_at ?? ''));
+  await expect.poll(kept).toEqual([expect.stringContaining(`github:kilian/alvea-fichiers:${path}`)]);
+  await forgetBytes(page);
+  await page.reload();
+  await expect.poll(() => drawn(page, leaves(page).first())).toBe(480);
+  await page.getByRole('button', { name: /Tarte aux pommes/ }).click();
+  await expect.poll(() => drawn(page)).toBe(640);
+
+  // Without access to the repository, one is told what is missing.
+  await page.addInitScript(() => localStorage.removeItem('alvea.github.token'));
+  await page.route('https://api.github.com/**', (route) => route.fulfill({ status: 404, json: { message: 'Not Found' } }));
+  await forgetBytes(page);
+  await page.reload();
+  await expect(on(page, 'picture').first()).toContainText('Ce fichier est dans le dépôt kilian/alvea-fichiers');
+});
+
+test('they stay on the account when the repository is one everyone can read', async ({ page }) => {
+  await fakeBackend(page);
+  const online = await accountStorage(page);
+  const { stored } = await fileRepository(page, { isPrivate: false });
+  await notebook(page);
+  await signIn(page);
+  await openSettings(page);
+  const storage = page.getByTestId('file-storage');
+  await storage.getByLabel('Où ranger les images et les fichiers').selectOption({ label: 'un nouveau dépôt GitHub privé…' });
+  await expect(storage).toContainText('Ce dépôt est public');
+  await page.keyboard.press('Escape');
+
+  await make(page, 'Recette', 'Tarte aux pommes');
+  await putPicture(page);
+  // At once, not the next time the app is opened.
+  await expect.poll(() => online.size, { timeout: 15_000 }).toBe(2);
+  for (const path of online.keys()) expect(path).toMatch(/^[\w-]+\/[0-9a-f]{64}(\.thumb)?$/);
+  expect(stored.size).toBe(0);
 });

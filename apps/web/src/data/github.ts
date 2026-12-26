@@ -335,7 +335,7 @@ async function importNow(db: PowerSyncDatabase, repository: AlvObject, types: Re
     codeError = e instanceof Error ? e.message : String(e);
   }
   await applyGitHubImport(db, repository.spaceId, plan, types);
-  await setGitHubFields(db, repository.id, { url: info.url, description: info.description, default_branch: info.defaultBranch, synced_at: startedAt });
+  await setGitHubFields(db, repository.id, { url: info.url, description: info.description, default_branch: info.defaultBranch, is_private: info.isPrivate, synced_at: startedAt });
   return { ...counts, commits, codeError };
 }
 

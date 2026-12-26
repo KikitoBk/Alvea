@@ -1,4 +1,5 @@
 import {
+  KEPT_AT,
   PAPERS,
   SHEET,
   aligned,
@@ -262,6 +263,7 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
               sheet={sheet}
               title={object.title}
               spaceId={object.spaceId}
+              kept={object.properties[KEPT_AT]}
               width={width}
               hands={{
                 writing,

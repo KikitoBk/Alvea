@@ -1,7 +1,7 @@
 # 0017 — Ranger les fichiers dans GitHub
 
 - Statut : adoptée
-- Date : 2026-12-22
+- Date : 2026-12-22. Vaut aussi pour les images des carnets et des arbres : 0050.
 
 ## Contexte
 

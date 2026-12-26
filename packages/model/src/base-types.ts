@@ -1,3 +1,4 @@
+import { KEPT_AT } from './files';
 import type { Id, ObjectType, PropertyDef, RelationType, SelectOption } from './types';
 
 /** An alvéole in another one. */
@@ -74,6 +75,9 @@ const fileProperties: PropertyDef[] = [
   // Set once the bytes are in a GitHub repository (decision 0017).
   { key: 'stored', label: 'Rangé dans', kind: 'text', source: 'file', hidden: true },
 ];
+
+/** The same for files that are not objects: which are in a repository, and where (`keptPlaces`). */
+const keptAt: PropertyDef = { key: KEPT_AT, label: 'Images rangées dans', kind: 'text', source: 'file', hidden: true };
 
 const tags: PropertyDef = { key: 'tags', label: 'Tags', kind: 'multiSelect', options: [] };
 
@@ -204,7 +208,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     pluralName: 'Pages de carnet',
     icon: 'notebook',
     renderer: 'sheet',
-    properties: [tags],
+    properties: [keptAt, tags],
   }),
   // Hestia (decision 0037): the people and their links are rows of its own, the pictures are files.
   define({
@@ -217,6 +221,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'people', label: 'Personnes', kind: 'number', source: 'file' },
       { key: 'media', label: 'Documents', kind: 'text', source: 'file', hidden: true },
       { key: 'origin', label: 'Repris de', kind: 'text', source: 'file', hidden: true },
+      keptAt,
       tags,
     ],
   }),
@@ -244,6 +249,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'url', label: 'URL', kind: 'url', source: 'github' },
       { key: 'description', label: 'Description', kind: 'text', source: 'github' },
       { key: 'default_branch', label: 'Branche principale', kind: 'text', source: 'github' },
+      { key: 'is_private', label: 'Privé', kind: 'checkbox', source: 'github' },
       // The files added to the alvéole are kept in this repository.
       { key: 'stores_files', label: 'Range les fichiers', kind: 'checkbox', hidden: true },
       { key: 'synced_at', label: 'Mis à jour depuis GitHub', kind: 'date', source: 'github' },

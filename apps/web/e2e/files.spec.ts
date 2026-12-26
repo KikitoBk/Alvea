@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { crc32 } from 'node:zlib';
 import { fakeBackend, signIn } from './fake-backend';
+import { fileRepository } from './fake-files';
 import { enter, look } from './nav';
 
 /** A 20 mm cube, as a slicer writes it: binary STL. */
@@ -229,31 +230,11 @@ test('an EPUB is read here, and opens again where it was left', async ({ page })
 test('files are kept in a GitHub repository, and come from one', async ({ page }) => {
   // Without a graphics card, drawing a model freezes the page for a while.
   test.setTimeout(180_000);
-  const stored = new Map<string, Buffer>();
-  const messages: string[] = [];
-  const repo = { full_name: 'kilian/alvea-fichiers', name: 'alvea-fichiers', private: true, default_branch: 'main', html_url: 'https://github.com/kilian/alvea-fichiers', pushed_at: '2026-12-21T10:00:00Z' };
-  await page.route('https://api.github.com/**', (route) => {
-    const req = route.request();
-    const path = decodeURIComponent(new URL(req.url()).pathname);
-    if (path === '/user') return route.fulfill({ json: { login: 'kilian' } });
-    if (path === '/user/repos' && req.method() === 'POST') return route.fulfill({ status: 201, json: repo });
-    if (path === '/repos/kilian/alvea-fichiers') return route.fulfill({ json: repo });
-    const file = path.match(/\/contents\/(.+)$/)?.[1];
-    if (file && req.method() === 'PUT') {
-      const body = req.postDataJSON() as { content: string; message: string };
-      stored.set(file, Buffer.from(body.content, 'base64'));
-      messages.push(body.message);
-      return route.fulfill({ status: 201, json: {} });
-    }
-    if (file) return stored.has(file) ? route.fulfill({ body: stored.get(file)!, contentType: 'application/octet-stream' }) : route.fulfill({ status: 404, json: {} });
-    if (path.includes('/git/trees/')) return route.fulfill({ json: { tree: [{ type: 'blob', path: 'pieces/roue.stl', size: 684 }, { type: 'blob', path: 'README.md', size: 3 }] } });
-    return route.fulfill({ json: [] });
-  });
-  await page.addInitScript(() => localStorage.setItem('alvea.github.token', 'jeton-de-test'));
+  const { stored, messages } = await fileRepository(page);
   await openAlveole(page);
   await palette(page, 'réglages', /Réglages et membres/);
-  await page.getByLabel('Où ranger les fichiers').selectOption({ label: 'un nouveau dépôt GitHub privé…' });
-  await expect(page.getByTestId('file-storage')).toContainText('Les nouveaux fichiers et modèles 3D y sont ajoutés');
+  await page.getByLabel('Où ranger les images et les fichiers').selectOption({ label: 'un nouveau dépôt GitHub privé…' });
+  await expect(page.getByTestId('file-storage')).toContainText('Tout ce qui s’ajoute y va');
   await page.keyboard.press('Escape');
 
   const cube = cubeStl();

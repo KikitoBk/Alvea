@@ -1,5 +1,5 @@
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
-import { SHEET, readSheetBlocks, withTags, type AlvObject, type Id, type ViewDef } from '@alvea/model';
+import { KEPT_AT, SHEET, readSheetBlocks, withTags, type AlvObject, type Id, type ViewDef } from '@alvea/model';
 import { BookOpen, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -115,7 +115,7 @@ function Sheet({ page, width, className = '' }: { page: AlvObject; width: number
   const sheet = useMemo(() => readSheetBlocks(page.content), [page.content]);
   return (
     <div className={`sheet-lying ${className}`} inert>
-      <Paper sheet={sheet} title={page.title} spaceId={page.spaceId} width={width} small />
+      <Paper sheet={sheet} title={page.title} spaceId={page.spaceId} kept={page.properties[KEPT_AT]} width={width} small />
     </div>
   );
 }

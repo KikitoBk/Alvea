@@ -1,5 +1,5 @@
-import { NOTE_COLORS, PAPERS, SHEET, SHEET_COLORS, flows, inkOn, rankBetween, thumbKey, type Frame, type Id, type Sheet, type SheetElement, type SheetItem } from '@alvea/model';
-import { Check, ImagePlus } from 'lucide-react';
+import { NOTE_COLORS, PAPERS, SHEET, SHEET_COLORS, flows, inkOn, keptPlace, rankBetween, thumbKey, thumbPath, type Frame, type Id, type Sheet, type SheetElement, type SheetItem } from '@alvea/model';
+import { Check, ImageOff, ImagePlus } from 'lucide-react';
 import { memo, useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useBlob, useBlobUrl } from '../data/files';
 import { FONTS } from './fonts';
@@ -25,20 +25,20 @@ export interface PaperHands {
  * A page as it is: small in a notebook, large to be read or changed. `width` in
  * pixels. `bare`: without the marks of what is still to be filled in.
  */
-export const Paper = memo(function Paper({ sheet, title, spaceId, width, small = false, bare = false, hands = {} }: { sheet: Sheet; title: string; spaceId: Id; width: number; small?: boolean; bare?: boolean; hands?: PaperHands }) {
+export const Paper = memo(function Paper({ sheet, title, spaceId, kept, width, small = false, bare = false, hands = {} }: { sheet: Sheet; title: string; spaceId: Id; /** Which of its pictures are in a repository (`keptPlaces`). */ kept?: unknown; width: number; small?: boolean; bare?: boolean; hands?: PaperHands }) {
   const ground = PAPERS[sheet.paper];
   return (
     <div className="sheet" style={{ width, height: (width * SHEET.height) / SHEET.width, background: ground }}>
       <div className="sheet-body" style={{ width: SHEET.width * MM, height: SHEET.height * MM, transform: `scale(${width / (SHEET.width * MM)})`, color: inkOn(ground) }}>
         {sheet.elements.map((e) => (
-          <Element key={e.id} e={hands.held?.has(e.id) ? { ...e, ...hands.held.get(e.id) } : e} ground={ground} title={title} spaceId={spaceId} small={small} bare={bare} hands={hands} />
+          <Element key={e.id} e={hands.held?.has(e.id) ? { ...e, ...hands.held.get(e.id) } : e} ground={ground} title={title} spaceId={spaceId} kept={kept} small={small} bare={bare} hands={hands} />
         ))}
       </div>
     </div>
   );
 });
 
-function Element({ e, ground, title, spaceId, small, bare, hands }: { e: SheetElement; ground: string; title: string; spaceId: Id; small: boolean; bare: boolean; hands: PaperHands }) {
+function Element({ e, ground, title, spaceId, kept, small, bare, hands }: { e: SheetElement; ground: string; title: string; spaceId: Id; kept: unknown; small: boolean; bare: boolean; hands: PaperHands }) {
   const font = FONTS[e.font ?? 'plain'];
   const behind = e.kind === 'note' ? noteColor(e.fill) : e.kind === 'shape' && e.shape !== 'line' ? fillColor(e.fill) : null;
   const style: CSSProperties = {
@@ -63,7 +63,7 @@ function Element({ e, ground, title, spaceId, small, bare, hands }: { e: SheetEl
   if (e.kind === 'text') inside = words(e.bind === 'title' ? 'Titre' : 'Texte');
   else if (e.kind === 'note') inside = <NotePaper color={noteColor(e.fill)}>{words('Note')}</NotePaper>;
   else if (e.kind === 'shape') inside = <Shape e={e}>{(text || writing) && words('')}</Shape>;
-  else if (e.kind === 'picture') inside = <Picture e={e} spaceId={spaceId} small={small} bare={bare} />;
+  else if (e.kind === 'picture') inside = <Picture e={e} spaceId={spaceId} kept={kept} small={small} bare={bare} />;
   else inside = <Checklist e={e} writing={writing} bare={bare} ground={ground} hands={hands} />;
   return (
     <div ref={(el) => hands.register?.(e.id, el)} data-element={e.id} data-kind={e.kind} className="sheet-element" style={style}>
@@ -148,10 +148,12 @@ function Shape({ e, children }: { e: SheetElement; children: ReactNode }) {
   );
 }
 
-function Picture({ e, spaceId, small, bare }: { e: SheetElement; spaceId: Id; small: boolean; bare: boolean }) {
+function Picture({ e, spaceId, kept, small, bare }: { e: SheetElement; spaceId: Id; kept: unknown; small: boolean; bare: boolean }) {
+  const place = e.hash ? keptPlace(kept, e.hash) : null;
   // Seen small, the small one is enough; the large one takes its place when it is there.
-  const thumb = useBlobUrl(useBlob(spaceId, e.hash ? thumbKey(e.hash) : null, { quiet: true }).blob);
-  const whole = useBlobUrl(useBlob(spaceId, small ? null : (e.hash ?? null), { quiet: true }).blob);
+  const thumb = useBlobUrl(useBlob(spaceId, e.hash ? thumbKey(e.hash) : null, { quiet: true, place: place && { ...place, path: thumbPath(e.hash!) } }).blob);
+  const { blob, error } = useBlob(spaceId, small ? null : (e.hash ?? null), { place });
+  const whole = useBlobUrl(blob);
   const url = whole ?? thumb;
   const ratio = (e.ratio ?? 1) / (e.w / (e.h ?? 1));
   const zoom = e.zoom ?? 1;
@@ -165,6 +167,12 @@ function Picture({ e, spaceId, small, bare }: { e: SheetElement; spaceId: Id; sm
     );
   return (
     <div className="sheet-picture" style={{ borderRadius: `${e.round ?? 0}mm` }}>
+      {!url && error && (
+        <div className="sheet-empty-picture">
+          <ImageOff size={Math.min(30, (e.h ?? 30) * MM * 0.3)} strokeWidth={1.5} />
+          {(e.h ?? 0) > 34 && e.w > 50 && <p>{error}</p>}
+        </div>
+      )}
       {url && <img src={url} alt="" draggable={false} decoding="async" style={{ width: `${w * 100}%`, height: `${h * 100}%`, left: `${(1 - w) * (e.cx ?? 0.5) * 100}%`, top: `${(1 - h) * (e.cy ?? 0.5) * 100}%` }} />}
     </div>
   );

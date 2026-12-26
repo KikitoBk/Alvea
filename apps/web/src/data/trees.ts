@@ -3,7 +3,7 @@ import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect } from 'react';
 import { useUi } from '../state/ui';
 import { putBlob } from './blobs';
-import { hashOf, loadBlob, sendFiles } from './files';
+import { hashOf, loadBlob, placeOf, sendFiles } from './files';
 import type { TypeIndex } from './hooks';
 import { createObject, patchObject, saveTree, setParent } from './repo';
 import { toObject } from './rows';
@@ -101,15 +101,11 @@ export function hostTree(db: PowerSyncDatabase, object: AlvObject, type: ObjectT
   const stop = db.onChangeWithCallback({ onChange: async () => void (loaded && (await look(), await lookAtOthers())) }, { tables: ['view_items'], throttleMs: 400 });
 
   const spaceNow = async () => (await db.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [id]))?.space_id ?? object.spaceId;
-  /** Its own alvéole first, then those of the trees shown with it. */
+  /** Where this tree has it first, then where those shown with it do. */
   const file = async (key: string) => {
-    const spaces = new Set([await spaceNow()]);
-    for (const tree of others.keys()) {
-      const at = await db.getOptional<{ space_id: string }>('SELECT space_id FROM objects WHERE id = ?', [tree]);
-      if (at) spaces.add(at.space_id);
-    }
-    for (const space of spaces) {
-      const blob = await loadBlob(space, key).catch(() => null);
+    for (const tree of [id, ...others.keys()]) {
+      const row = await db.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [tree]);
+      const blob = row && (await loadBlob(row.space_id ?? object.spaceId, key, placeOf(toObject(row), key)).catch(() => null));
       if (blob) return blob;
     }
     return null;

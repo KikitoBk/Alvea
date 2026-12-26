@@ -1,9 +1,9 @@
-import { BACKUP_TABLES, compareBackup, designMediaPath, designOf, fileOf, makeBackup, newId, planRestore, readBackup, withDesignId, type AlvObject, type Backup, type GitHubPlace, type Id, type Row, type SpaceDiff, type TableRows } from '@alvea/model';
+import { BACKUP_TABLES, compareBackup, designOf, fileOf, makeBackup, newId, planRestore, readBackup, withDesignId, type AlvObject, type Backup, type Id, type Row, type SpaceDiff, type TableRows } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useAccount } from './account';
 import { getBlob, putBlob } from './blobs';
 import { keepAllDesigns, pack, unpack } from './designs';
-import { blobsOf, hashOf, loadBlob, mediaOf, sendFiles } from './files';
+import { blobsOf, hashOf, loadBlob, mediaOf, placeOf, sendFiles } from './files';
 import { noteBackup } from './lastBackup';
 import { applyRestore } from './repo';
 import { toObject } from './rows';
@@ -64,13 +64,6 @@ export interface Made {
   files: number;
   /** Files that are neither here nor online for this device. */
   missing: string[];
-}
-
-/** Where a blob of an object is, when a repository keeps it. */
-function placeOf(o: AlvObject, key: string): GitHubPlace | null {
-  const design = designOf(o);
-  if (!design) return fileOf(o)?.stored ?? null;
-  return design.stored && (key === design.hash ? design.stored : { ...design.stored, path: designMediaPath(key) });
 }
 
 export async function makeArchive(db: PowerSyncDatabase, spaces: ReadonlySet<Id>, withFiles: boolean, progress: (p: Progress) => void): Promise<Made> {

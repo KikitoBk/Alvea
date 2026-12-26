@@ -1,4 +1,4 @@
-import type { AlvObject, Id } from '@alvea/model';
+import { KEPT_AT, type AlvObject, type Id } from '@alvea/model';
 import { patchItem } from '@alvea/model/sheet-doc';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
@@ -42,7 +42,7 @@ const Leaf = memo(function Leaf({ object, width, here, foot }: { object: AlvObje
   const untick = () => edit((doc) => sheet.elements.forEach((e) => e.items?.forEach((i) => i.done && patchItem(doc, e.id, i.id, { done: false }))));
   return (
     <>
-      <Paper sheet={sheet} title={object.title} spaceId={object.spaceId} width={width} bare hands={hands} />
+      <Paper sheet={sheet} title={object.title} spaceId={object.spaceId} kept={object.properties[KEPT_AT]} width={width} bare hands={hands} />
       {ticked &&
         foot &&
         createPortal(

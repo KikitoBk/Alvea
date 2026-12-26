@@ -10,6 +10,7 @@ import { DOOR_NAMES, useHere, type Here } from '../data/places';
 import { createInvite, createObject, createRelation, createSpace, patchObject, removeMember, renameSpace, revokeInvite, setSpaceKind } from '../data/repo';
 import { currentUserId } from '../data/user';
 import { GitHubSection } from './GitHub';
+import { FileStorage } from './GitHubFiles';
 import { GitHubProjects } from './GitHubProjects';
 import { trash } from './Trash';
 import { useUi } from '../state/ui';
@@ -338,6 +339,10 @@ function InnerSettings({ here, object, onClose }: { here: Here; object: AlvObjec
               <UserPlus size={15} /> Lui donner ses propres membres
             </button>
           </div>
+        </section>
+        <section>
+          <h3 className="mb-2 text-[13px] font-semibold text-ink-muted">Où vont les images et les fichiers</h3>
+          <FileStorage spaceId={space.id} inner />
         </section>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={run(() => select(object.id))} className={PLAIN}>

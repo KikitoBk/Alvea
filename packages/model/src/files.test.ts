@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_OBJECT_TYPES, convertObject, describeFile, extensionOf, fileKind, fileOf, formatBytes, formatPlace, openableFiles, parsePlace, repositoryPath, joinNote, splitNote, viewFields, type AlvObject } from './index';
+import { BASE_OBJECT_TYPES, convertObject, describeFile, extensionOf, fileKind, fileOf, formatBytes, formatPlace, keptPlace, keptPlaces, mediaName, openableFiles, parsePlace, repositoryPath, joinNote, splitNote, viewFields, withPlace, type AlvObject } from './index';
 
 const HASH = 'a'.repeat(64);
 
@@ -75,6 +75,26 @@ describe('files in a GitHub repository', () => {
     expect(parsePlace(formatPlace(place))).toEqual(place);
     expect(parsePlace('github:kiki/pieces:../autre')).toBeNull();
     expect(parsePlace(null)).toBeNull();
+  });
+  it('says for each picture of a page where it is', () => {
+    const [a, b] = ['a'.repeat(64), `b${'0'.repeat(63)}`];
+    const at = (path: string) => ({ owner: 'kiki', name: 'photos', path });
+    const kept = withPlace(withPlace(undefined, a, at('fichiers/Tarte aaaa.jpg')), b, at('fichiers/plage.jpg'));
+    expect(keptPlace(kept, a)).toEqual(at('fichiers/Tarte aaaa.jpg'));
+    expect(keptPlace(kept, b)).toEqual(at('fichiers/plage.jpg'));
+    expect(keptPlace(kept, 'c'.repeat(64))).toBeNull();
+    // Another repository since: the last one said is the one.
+    expect(keptPlaces(withPlace(kept, b, { ...at('x.jpg'), name: 'autre' })).size).toBe(2);
+    expect(keptPlace(withPlace(kept, b, { ...at('x.jpg'), name: 'autre' }), b)?.name).toBe('autre');
+    // Never a way out of the repository, never a reason to stop.
+    expect(keptPlaces(`${a.slice(0, 16)} github:kiki/photos:../../x\nn’importe quoi\n`).size).toBe(0);
+    expect(keptPlaces(3).size).toBe(0);
+  });
+  it('names a picture after what shows it', () => {
+    expect(repositoryPath(mediaName('Tarte aux pommes n. 2', 'image/jpeg'), HASH)).toBe('fichiers/Tarte-aux-pommes-n-2-aaaaaaaa.jpg');
+    expect(mediaName('', 'image/webp')).toBe('image.webp');
+    expect(mediaName('Dessin', 'image/svg+xml')).toBe('Dessin.svg');
+    expect(mediaName('Acte', 'application/octet-stream')).toBe('Acte');
   });
   it('lists what can be opened, 3D first', () => {
     const tree = [

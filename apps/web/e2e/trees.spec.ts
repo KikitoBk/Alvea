@@ -2,7 +2,8 @@ import { expect, test, type FrameLocator, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fakeBackend, signIn } from './fake-backend';
-import { alveole, goInto, look } from './nav';
+import { fileRepository, forgetBytes } from './fake-files';
+import { alveole, goInto, look, openSettings } from './nav';
 
 // Hestia is built apart (pnpm hestia): without it there is nothing to open.
 test.skip(!existsSync(fileURLToPath(new URL('../public/hestia/index.html', import.meta.url))), 'pnpm hestia n’a pas été lancé');
@@ -224,6 +225,29 @@ test('signed in, a tree goes to the account line by line, its pictures too, and 
   const after = await inSpace();
   expect(after).toHaveLength(before.length);
   for (const r of after) expect([r.row, r.row === before[0]!.tree]).toEqual([r.tree, false]);
+});
+
+test('its photos go to the private repository of the alvéole, and come back from there', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { stored } = await fileRepository(page);
+  await start(page);
+  await goInto(page, 'Personnel');
+  await openSettings(page);
+  await page.getByLabel('Où ranger les images et les fichiers').selectOption({ label: 'un nouveau dépôt GitHub privé…' });
+  await expect(page.getByTestId('file-storage')).toContainText('photos');
+  await page.keyboard.press('Escape');
+  const tree = await newTree(page);
+  await tree.getByRole('button', { name: 'Première personne' }).click();
+  await person(tree, 'Louise');
+  await card(tree, 'Louise').click();
+  await paste(page);
+  await page.keyboard.press('Control+v');
+  await expect(tree.getByRole('button', { name: 'Voir l’image' })).toBeVisible();
+  await expect.poll(() => [...stored.keys()].map((k) => k.replace(/[0-9a-f]{8,}/, '#')), { timeout: 15_000 }).toEqual([expect.stringMatching(/^fichiers\/[^/]+-#\.\w+$/), 'fichiers/.vignettes/#.webp']);
+  await page.keyboard.press('Escape');
+  await forgetBytes(page);
+  await page.reload();
+  await expect.poll(() => card(hestia(page), 'Louise').locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(100);
 });
 
 test('a tree has its cell where it is kept, and is made in the project one is in', async ({ page }) => {

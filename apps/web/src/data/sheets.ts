@@ -1,4 +1,4 @@
-import { SHEET_TYPE, inTheirOrder, ranksToMove, thumbKey, type AlvObject, type Id, type ViewDef } from '@alvea/model';
+import { SHEET_TYPE, inTheirOrder, ranksToMove, sheetFiles, thumbKey, type AlvObject, type Id, type ViewDef } from '@alvea/model';
 import { absorbSheet, readSheet, sheetOf, sheetRoots, writeSheet } from '@alvea/model/sheet-doc';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -66,12 +66,18 @@ export function useSheet(object: AlvObject) {
   const known = useRef(object.content);
   const timer = useRef<number | undefined>(undefined);
   const dirty = useRef(false);
+  const pictures = useRef(sheetFiles(object.content).join());
 
   const flush = useCallback(() => {
     window.clearTimeout(timer.current);
     if (!dirty.current) return;
     dirty.current = false;
-    void saveSheet(db, id, writeSheet(doc), known.current);
+    const content = writeSheet(doc);
+    const now = sheetFiles(content).join();
+    const some = now !== pictures.current;
+    pictures.current = now;
+    // A picture leaves once a page says that it has it.
+    void saveSheet(db, id, content, known.current).then(() => (some ? sendFiles(db) : undefined));
   }, [db, id, doc]);
 
   useEffect(() => {
@@ -118,7 +124,7 @@ export function useSheet(object: AlvObject) {
 /** A5 at 300 dots an inch: a photo from a phone holds four times that, for nothing one would see. */
 const SHARP = 2480;
 /** A picture for a page: brought to the size it is useful at, kept like any file (decision 0016). */
-export async function addPicture(db: PowerSyncDatabase, file: File): Promise<{ hash: string; ratio: number }> {
+export async function addPicture(file: File): Promise<{ hash: string; ratio: number }> {
   const url = URL.createObjectURL(typed(file, file.name));
   try {
     const img = new Image();
@@ -138,7 +144,6 @@ export async function addPicture(db: PowerSyncDatabase, file: File): Promise<{ h
     const hash = await hashOf(kept);
     await putBlob(hash, kept);
     await putBlob(thumbKey(hash), await imageThumb(kept, file.name));
-    void sendFiles(db);
     return { hash, ratio: w / h };
   } finally {
     URL.revokeObjectURL(url);

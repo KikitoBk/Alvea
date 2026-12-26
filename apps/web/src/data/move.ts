@@ -1,9 +1,9 @@
-import { designOf, fileOf, idThere, movesWith, parseRepo, repoSlug, TREE_TYPE, type AlvObject, type Id } from '@alvea/model';
+import { idThere, movesWith, parseRepo, repoSlug, type AlvObject, type Id } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { noteFinal, say } from './acts';
 import { useAccount } from './account';
 import { getBlob } from './blobs';
-import { blobsOf, filesMoved, forgetFiles, loadBlob, removeSpaceFiles } from './files';
+import { blobsOf, filesMoved, forgetFiles, loadBlob, placeOf, removeSpaceFiles } from './files';
 import { deleteSpace, moveObjects } from './repo';
 import { toObject, toRelation } from './rows';
 import type { ObjectRow, RelationRow } from './schema';
@@ -51,12 +51,12 @@ async function checkRepositories(db: PowerSyncDatabase, going: readonly AlvObjec
 async function bringHere(objects: readonly AlvObject[]): Promise<AlvObject[]> {
   const out: AlvObject[] = [];
   for (const o of objects) {
-    const main = designOf(o) ?? fileOf(o);
-    // A repository keeps it under its own address: it does not move.
-    if (o.typeId !== TREE_TYPE && (!main || main.stored)) continue;
+    const keys = blobsOf(o);
+    // A repository keeps them under its own address: they do not move.
+    if (keys.every((key) => placeOf(o, key))) continue;
     let whole = true;
-    for (const key of blobsOf(o)) {
-      if (await getBlob(key)) continue;
+    for (const key of keys) {
+      if (placeOf(o, key) || (await getBlob(key))) continue;
       if (useAccount.getState().mode === 'account' && !navigator.onLine) throw new Error('Il faut le réseau pour déplacer cet élément : ses fichiers ne sont pas sur cet appareil.');
       await loadBlob(o.spaceId, key).catch(() => (whole &&= key.endsWith('.thumb')));
     }

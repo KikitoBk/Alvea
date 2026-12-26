@@ -19,7 +19,7 @@ Aucune table, aucune colonne : rien à relancer dans Supabase.
 | Ses carnets | Des relations « appartient à ». Une page dans deux carnets reste une seule page. |
 | Son ordre | Une ligne de `view_items` par page et par carnet (`layout.rank`) : la même page peut être première ici et dernière là. Déplacer une page n'écrit que son rang. |
 | Ce qu'il y a dessus | `objects.content`, un bloc par élément, en millimètres sur 148 × 210. |
-| Les images | L'empreinte sur l'élément, les octets comme tout fichier (0016). |
+| Les images | L'empreinte sur l'élément, les octets comme tout fichier (0016), ou dans le dépôt GitHub de l'alvéole (0050). |
 
 - **La recherche** (0040) lit déjà `content` bloc par bloc : chaque texte, chaque ligne à cocher se trouve sans rien y ajouter.
 - **À deux sur une page** : comme pour les pages écrites (0033), l'état Yjs est sur le premier bloc. Il va élément par élément : position, taille et rotation ensemble, texte lettre par lettre, chaque ligne à cocher à part. L'un déplace la photo, l'autre corrige une étape : les deux restent. Au même instant sur la même position, la dernière gagne.

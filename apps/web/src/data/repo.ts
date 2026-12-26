@@ -79,7 +79,7 @@ import {
   inOrder,
   type RestorePlan,
   type RowChange,
-  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef } from '@alvea/model';
+  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace } from '@alvea/model';
 import { mergeContents, settleContent } from '../pages/merge';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal, rowsOf, settleActs } from './acts';
@@ -1694,6 +1694,16 @@ export async function setFilePlace(db: PowerSyncDatabase, id: Id, place: string)
   await db.writeTransaction(async (tx) => {
     const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
     if (row) await tx.execute('UPDATE objects SET properties = ? WHERE id = ?', [JSON.stringify({ ...(JSON.parse(row.properties ?? '{}') as PropertyValues), stored: place }), id]);
+  });
+}
+
+/** The same for a file that is not an object: a picture of a page, a photo of a tree. */
+export async function setKeptPlace(db: PowerSyncDatabase, id: Id, hash: string, place: GitHubPlace): Promise<void> {
+  await db.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ properties: string | null }>('SELECT properties FROM objects WHERE id = ?', [id]);
+    if (!row) return;
+    const properties = JSON.parse(row.properties ?? '{}') as PropertyValues;
+    await tx.execute('UPDATE objects SET properties = ? WHERE id = ?', [JSON.stringify({ ...properties, [KEPT_AT]: withPlace(properties[KEPT_AT], hash, place) }), id]);
   });
 }
 
