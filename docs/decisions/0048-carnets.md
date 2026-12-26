@@ -4,8 +4,8 @@ Date : 2026-12-26. **Proposée, à valider.** Rien n'est sur `main`. Suit 0045 :
 
 ## Ce que ça donne
 
-- Toute alvéole a une vue de plus, « Carnet » : ses pages en miniature, dans l'ordre qu'on leur donne en les glissant. Des tags n'en gardent que certaines.
-- Une page s'ouvre en lecture, sur tout l'écran : on tourne en glissant, avec les flèches ou les boutons, l'écran reste allumé, les cases se cochent. Sur téléphone, un double appui sur les ingrédients les amène à la largeur de l'écran.
+- Toute alvéole a une vue de plus, « Carnet » : ses pages en miniature, dans l'ordre qu'on leur donne en les glissant. Des tags n'en gardent que certaines. Elle ne montre que des pages de carnet ; le reste de l'alvéole se voit dans les autres vues, où les pages apparaissent aussi.
+- Une page s'ouvre en lecture, sur tout l'écran : la page se tourne comme du papier et suit le doigt, avec les flèches ou les boutons aussi (sans mouvement si l'appareil en demande moins), l'écran reste allumé, les cases se cochent. Sur téléphone, un double appui sur les ingrédients les amène à la largeur de l'écran.
 - « Modifier » montre les outils sur la même page, au même endroit. Une seule barre, en bas : sans rien de choisi elle ajoute (texte, image, forme, note, liste, papier) ; avec un élément choisi, elle le règle.
 - Une nouvelle page part d'un modèle : Page blanche, Recette, Journée, Planche, Pleine image, À cocher.
 
@@ -40,7 +40,7 @@ Fait sur l'appareil, sans service : `@cantoo/pdf-lib` et `fontkit` (libres, MIT)
 
 ## Ce que la branche fait déjà, et pas encore
 
-Fait : la vue, l'ordre, les tags, l'éditeur, la lecture, les modèles, la réunion de deux versions, la recherche, l'envoi des images et leur place dans la sauvegarde.
+Fait : la vue, l'ordre, les tags, l'éditeur, la lecture et la page qui se tourne, les modèles, la réunion de deux versions, la recherche, l'envoi des images et leur place dans la sauvegarde.
 
 Pas encore :
 

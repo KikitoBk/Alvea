@@ -1,6 +1,9 @@
 import { SHEET, type Point } from '@alvea/model';
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
 
+/** A round button of the bars over a page. */
+export const ROUND = 'grid size-11 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink disabled:opacity-35';
+
 /** Room around the page, for what floats over it. */
 export interface Room {
   top: number;

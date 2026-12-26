@@ -57,12 +57,14 @@ export const usePageLayouts = (view: ViewDef) => useViewLayouts<PageLayout>(view
 const SAVE_DELAY_MS = 500;
 const ME = Symbol('me');
 const SAVED = Symbol('saved');
+/** Pages on the screen. From reading to changing, the same one goes on: what was just done to it is not written yet. */
+const living = new Map<Id, Y.Doc>();
 
 /** A page being read or changed: what is on it, a way to change it, and to go back. */
 export function useSheet(object: AlvObject) {
   const db = useDb();
   const { id } = object;
-  const [doc] = useState(() => readSheet(object.content, id));
+  const [doc] = useState(() => living.get(id) ?? readSheet(object.content, id));
   const [undo] = useState(() => new Y.UndoManager(sheetRoots(doc), { trackedOrigins: new Set([ME]), captureTimeout: 700 }));
   const [sheet, setSheet] = useState(() => sheetOf(doc));
   const [, tell] = useState(0);
@@ -86,18 +88,20 @@ export function useSheet(object: AlvObject) {
       timer.current = window.setTimeout(flush, SAVE_DELAY_MS);
     };
     const onStack = () => tell((n) => n + 1);
+    living.set(id, doc);
     doc.on('update', onUpdate);
     undo.on('stack-item-added', onStack);
     undo.on('stack-item-popped', onStack);
     window.addEventListener('pagehide', flush);
     return () => {
+      if (living.get(id) === doc) living.delete(id);
       doc.off('update', onUpdate);
       undo.off('stack-item-added', onStack);
       undo.off('stack-item-popped', onStack);
       window.removeEventListener('pagehide', flush);
       flush();
     };
-  }, [doc, undo, flush]);
+  }, [id, doc, undo, flush]);
 
   // Someone else changed it, or this is what one just saved: it knows then all it says.
   useEffect(() => {

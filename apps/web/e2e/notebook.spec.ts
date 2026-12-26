@@ -121,6 +121,37 @@ test('pages take the order one gives them, of this notebook, and tags keep some'
   await page.keyboard.press('ArrowRight');
   await expect(screen(page)).toContainText('2 sur 2');
   await expect(screen(page)).toHaveAttribute('aria-label', 'Une');
+
+  // Turned by hand: let go too early it falls back, taken further it goes over.
+  const strips = page.getByTestId('sheet-turning').locator('.sheet-strip');
+  await expect(strips).toHaveCount(0);
+  const stage = (await page.getByTestId('sheet-stage').boundingBox())!;
+  const [x, y] = [stage.x + stage.width / 2, stage.y + stage.height / 2];
+  const pull = async (dx: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 6 });
+    await expect(strips.first()).toBeAttached();
+    // Held still: it is not thrown.
+    await page.waitForTimeout(150);
+    await page.mouse.up();
+    await expect(strips).toHaveCount(0);
+  };
+  await pull(40);
+  await expect(screen(page)).toContainText('2 sur 2');
+  await pull(330);
+  await expect(screen(page)).toContainText('1 sur 2');
+  await expect(screen(page)).toHaveAttribute('aria-label', 'Trois');
+  // Two in a hurry: the first lands, the second goes.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  await expect(strips).toHaveCount(0);
+  await expect(screen(page)).toContainText('1 sur 2');
+  // Whoever asks their device for less movement sees the next page at once.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press('ArrowRight');
+  await expect(screen(page)).toContainText('2 sur 2');
+  await expect(strips).toHaveCount(0);
 });
 
 test('someone else changes the same page: what each did stays', async ({ page }) => {

@@ -150,3 +150,42 @@
   text-decoration: line-through;
   text-decoration-thickness: 0.06em;
 }
+
+/* A page being turned: strips hinged one to the next, each with its two sides (turning.ts). */
+.sheet-turning {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  perspective-origin: 50% 50%;
+  pointer-events: none;
+}
+.sheet-strip {
+  position: absolute;
+  top: 0;
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+}
+.sheet-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+.sheet-face-back {
+  transform: rotateY(180deg);
+}
+.sheet-dim {
+  position: absolute;
+  inset: 0;
+}
+/* What the page in the air takes of the light, on the one it uncovers. */
+.sheet-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, rgb(26 13 4 / 0.5), rgb(26 13 4 / 0.16) 45%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
