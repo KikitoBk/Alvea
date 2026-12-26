@@ -5,7 +5,7 @@
 import { isEmptyValue } from './properties';
 import { fieldValue } from './query';
 import { addDays, lastDay } from './when';
-import type { AlvObject, FilterOperator, Id, ObjectType, PropertyDef, PropertyKind, SelectOption, ViewDef, ViewRenderer } from './types';
+import type { AlvObject, FilterOperator, Id, ObjectType, PropertyDef, PropertyKind, SelectOption, Sort, ViewDef, ViewRenderer } from './types';
 
 export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   table: 'Tableau',
@@ -63,9 +63,9 @@ const OPERATORS: Record<PropertyKind, FilterOperator[]> = {
   number: ['eq', 'gt', 'lt', 'isEmpty', 'isNotEmpty'],
   rating: ['eq', 'gt', 'lt', 'isEmpty', 'isNotEmpty'],
   checkbox: ['eq'],
-  date: ['lt', 'gt', 'eq', 'isEmpty', 'isNotEmpty'],
-  select: ['eq', 'neq', 'in', 'isEmpty', 'isNotEmpty'],
-  multiSelect: ['eq', 'neq', 'isEmpty', 'isNotEmpty'],
+  date: ['when', 'lt', 'gt', 'eq', 'isEmpty', 'isNotEmpty'],
+  select: ['in', 'eq', 'neq', 'isEmpty', 'isNotEmpty'],
+  multiSelect: ['in', 'eq', 'neq', 'isEmpty', 'isNotEmpty'],
 };
 
 /** Operators that make sense for a kind of property, most useful first. */
@@ -90,6 +90,8 @@ export function operatorLabel(op: FilterOperator, kind: PropertyKind): string {
       return dated ? 'après le' : 'plus de';
     case 'lt':
       return dated ? 'avant le' : 'moins de';
+    case 'when':
+      return 'est';
     case 'isEmpty':
       return 'est vide';
     case 'isNotEmpty':
@@ -100,6 +102,12 @@ export function operatorLabel(op: FilterOperator, kind: PropertyKind): string {
 /** Operators that need no value. */
 export function operatorTakesValue(op: FilterOperator): boolean {
   return op !== 'isEmpty' && op !== 'isNotEmpty';
+}
+
+/** What clicking the head of a column does: sorted by it, then the other way round, then as before. */
+export function nextSort(sorts: readonly Sort[], field: string): Sort[] {
+  const now = sorts[0]?.field === field ? sorts[0].direction : null;
+  return now === 'desc' ? [] : [{ field, direction: now === 'asc' ? 'desc' : 'asc' }];
 }
 
 /** Kanban and list group by a single-choice property: the candidates, status first. */
@@ -178,7 +186,9 @@ export function summarize(
       for (const opt of def?.options ?? []) if (!options.some((x) => x.value === opt.value)) options.push(opt);
     }
     for (const opt of options) byGroup.push({ item: opt, count: objects.filter((o) => fieldValue(o, groupBy) === opt.value).length });
-    const none = objects.filter((o) => isEmptyValue(fieldValue(o, groupBy)) || !options.some((x) => x.value === fieldValue(o, groupBy))).length;
+    // A file has no status at all: it is not one that lacks it.
+    const can = objects.filter((o) => typesById.get(o.typeId)?.properties.some((d) => d.key === groupBy));
+    const none = can.filter((o) => isEmptyValue(fieldValue(o, groupBy)) || !options.some((x) => x.value === fieldValue(o, groupBy))).length;
     if (none > 0) byGroup.push({ item: null, count: none });
   }
 

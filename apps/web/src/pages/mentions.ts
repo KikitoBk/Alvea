@@ -7,6 +7,8 @@ export interface MentionTarget {
   typeName: string;
   /** Shown under the title: type and alvéole. */
   context: string;
+  icon: string;
+  color: string;
 }
 
 /**

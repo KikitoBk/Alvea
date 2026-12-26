@@ -66,6 +66,8 @@ import {
   isGitHubCommitId,
   parseGitHubObjectId,
   parseRepo,
+  splitList,
+  retag,
   reversal,
   subpagesUnder,
   typesIn,
@@ -83,7 +85,7 @@ import {
   type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace, FORM_WAY, formOf, viewsHere, type FormKey, type ViewPlace } from '@alvea/model';
 import { mergeContents, settleContent } from '../pages/merge';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
-import { act, asOne, noteFinal, rowsOf, settleActs } from './acts';
+import { act, asOne, noteFinal, rowsOf, say, settleActs } from './acts';
 import { currentUserId } from './user';
 import { createSpace as insertSpace } from './seed';
 import { extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation, toView, type OutboxEntry } from './rows';
@@ -1301,7 +1303,7 @@ export async function requestGitHubChange(
  * do, and each is made on GitHub as soon as it can be. `inside`: the alvéole
  * one is in, when the repository is not in it.
  */
-export async function createIssues(db: PowerSyncDatabase, { repositoryId, titles, inside, properties = {} }: { repositoryId: Id; titles: readonly string[]; inside?: Id; properties?: PropertyValues }): Promise<Id[]> {
+export async function createIssues(db: PowerSyncDatabase, { repositoryId, titles, inside, labels = [], properties = {} }: { repositoryId: Id; titles: readonly string[]; inside?: Id; /** Put on each of them. */ labels?: readonly string[]; properties?: PropertyValues }): Promise<Id[]> {
   const start = Date.now();
   const ids: Id[] = [];
   await db.writeTransaction(async (tx) => {
@@ -1314,13 +1316,13 @@ export async function createIssues(db: PowerSyncDatabase, { repositoryId, titles
       const at = new Date(start + i).toISOString();
       const id = draftIssueId(spaceId, repo, newId());
       ids.push(id);
-      await tx.execute('INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)', [id, spaceId, 'type.issue', title, JSON.stringify({ ...properties, status: 'todo', state: 'open' }), at, at]);
+      await tx.execute('INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)', [id, spaceId, 'type.issue', title, JSON.stringify({ ...properties, ...(labels.length > 0 ? { labels: labels.join(', ') } : {}), status: 'todo', state: 'open' }), at, at]);
       await logActivity(tx, id, 'create', { title: [null, title] }, at);
       for (const holder of new Set([repositoryId, ...(inside ? [inside] : [])])) {
         await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), spaceId, id, holder, 'relation.belongs_to', at]);
         await logActivity(tx, id, 'relate', { 'relation.relation.belongs_to': [null, holder] }, at);
       }
-      await enqueueGitHub(tx, { spaceId, objectId: id, repositoryId, repo, number: null, itemKind: 'issue', change: { kind: 'create_issue', title, body: '' }, before: null }, at);
+      await enqueueGitHub(tx, { spaceId, objectId: id, repositoryId, repo, number: null, itemKind: 'issue', change: { kind: 'create_issue', title, body: '', ...(labels.length > 0 ? { labels: [...labels] } : {}) }, before: null }, at);
     }
   });
   if (ids.length > 0) noteFinal(ids.length === 1 ? `création de l’issue ${quoted(titles[0]!)}` : `création de ${ids.length} issues`, 'Elles partent sur GitHub, où une issue ne s’efface pas : ferme-les plutôt.');
@@ -1331,10 +1333,11 @@ export async function createIssues(db: PowerSyncDatabase, { repositoryId, titles
 export async function sendDraftIssue(db: PowerSyncDatabase, id: Id): Promise<void> {
   await db.writeTransaction(async (tx) => {
     const draft = parseDraftIssueId(id);
-    const row = await tx.getOptional<{ title: string | null }>('SELECT title FROM objects WHERE id = ?', [id]);
+    const row = await tx.getOptional<{ title: string | null; labels: string | null }>("SELECT title, json_extract(properties, '$.labels') AS labels FROM objects WHERE id = ?", [id]);
     if (!draft || !row?.title?.trim()) return;
+    const labels = splitList(row.labels);
     const held = await tx.getOptional<{ id: string }>("SELECT o.id FROM relations r JOIN objects o ON o.id = r.to_id WHERE r.from_id = ? AND r.type_id = 'relation.belongs_to' AND o.type_id = 'type.repository'", [id]);
-    await enqueueGitHub(tx, { ...draft, objectId: id, repositoryId: held?.id ?? null, number: null, itemKind: 'issue', change: { kind: 'create_issue', title: row.title.trim(), body: '' }, before: null }, nowIso());
+    await enqueueGitHub(tx, { ...draft, objectId: id, repositoryId: held?.id ?? null, number: null, itemKind: 'issue', change: { kind: 'create_issue', title: row.title.trim(), body: '', ...(labels.length > 0 ? { labels } : {}) }, before: null }, nowIso());
   });
 }
 
@@ -1652,6 +1655,26 @@ export async function addChoice(db: PowerSyncDatabase, objectId: Id, type: Objec
     await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(patched.object.properties), at, objectId]);
     if (Object.keys(patched.diff).length > 0) await logActivity(tx, objectId, 'update', patched.diff, at);
   });
+}
+
+/** Another word for a tag, on everything that has it in the alvéole; `null` takes it off (decision 0053). */
+export async function renameTag(db: PowerSyncDatabase, spaceId: Id, key: string, from: string, to: string | null): Promise<void> {
+  const at = nowIso();
+  let count = 0;
+  await act(db, async (tx, name) => {
+    name(to ? `tag ${quoted(from)} renommé ${quoted(to)}` : `tag ${quoted(from)} retiré partout`);
+    // Those in the trash too: they would bring it back with them.
+    for (const row of await tx.getAll<ObjectRow & { id: string }>('SELECT * FROM objects WHERE space_id = ? AND properties LIKE ?', [spaceId, `%${JSON.stringify(from).slice(1, -1).replace(/[%_]/g, '_')}%`])) {
+      const object = toObject(row);
+      const before = object.properties[key];
+      if (!Array.isArray(before) || !before.includes(from)) continue;
+      const after = retag(before, from, to);
+      if (!object.deletedAt) count++;
+      await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify({ ...object.properties, [key]: after }), at, row.id]);
+      await logActivity(tx, row.id, 'update', { [`properties.${key}`]: [before, after] }, at);
+    }
+  });
+  if (!to && count > 0) say(`Tag ${quoted(from)} retiré de ${count} élément${count > 1 ? 's' : ''}`, 'undo');
 }
 
 /**

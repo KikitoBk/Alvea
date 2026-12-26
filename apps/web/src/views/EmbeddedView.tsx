@@ -115,7 +115,7 @@ export function EmbeddedView({ page, blockId, def: json, viewId, onDef, onRemove
       {fits ? (
         <div className={`embedded-view flex flex-col px-2 pb-2 ${TALL[view.renderer] ?? 'max-h-[600px]'}`} data-renderer={view.renderer}>
           <Suspense fallback={<p className="p-4 text-ink-faint">Ouverture de la vue…</p>}>
-            <ViewBody view={view} objects={objects} types={types} spaces={spaceMap} showSpace={false} spaceId={spaceId} onCreate={create} />
+            <ViewBody view={view} objects={objects} types={types} spaces={spaceMap} showSpace={false} spaceId={spaceId} onCreate={create} onSort={(sort) => save(linked ? { ...linked, query: { ...linked.query, sort } } : { ...def!, query: { ...def!.query, sort } })} />
           </Suspense>
         </div>
       ) : (

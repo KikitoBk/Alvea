@@ -45,6 +45,7 @@ import { useUi } from '../../state/ui';
 import { useViewObjects } from '../viewModel';
 import { cardLayout } from '../graph/forces';
 import { stagePadding, UNDER_BAR } from '../stage';
+import { FLOW_WORDS } from '../flowWords';
 import { NOTE_HEIGHT, NOTE_WIDTH, NoteCard, useNotes, type NoteNode } from './NoteCard';
 
 interface CardData extends Record<string, unknown> {
@@ -301,6 +302,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
         onNodesChange={onNodesChange}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
+        ariaLabelConfig={FLOW_WORDS}
         fitView
         fitViewOptions={{ padding: stagePadding(), maxZoom: 1 }}
         minZoom={0.15}

@@ -1,12 +1,13 @@
-import { canMove, isPlace, statusChoices, type AlvObject, type Id } from '@alvea/model';
-import { ArrowRight, FolderInput, PanelRight, SlidersHorizontal, Trash } from 'lucide-react';
-import { useEffect } from 'react';
+import { canMove, isPlace, isTags, statusChoices, tagsOf, type AlvObject, type Id } from '@alvea/model';
+import { ArrowRight, FolderInput, Hash, PanelRight, SlidersHorizontal, Trash } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { useHere } from '../data/places';
 import { patchObject } from '../data/repo';
 import { useCarrying } from '../state/carry';
 import { useUi } from '../state/ui';
 import { MenuAt, MenuItem } from './Menu';
+import { TagPicker } from './Tags';
 import { trash } from './Trash';
 import { Badge } from './ui';
 
@@ -80,6 +81,10 @@ function OfObject({ object, types, close }: { object: AlvObject; types: TypeInde
   const ui = useUi.getState();
   const type = types.of(object);
   const choices = statusChoices(type);
+  const tags = type?.properties.find((d) => d.key === 'tags' && isTags(d));
+  const held = tagsOf(object);
+  const [tagging, setTagging] = useState(false);
+  if (tagging && tags) return <TagPicker label={tags.label} value={held} spaceId={object.spaceId} onChange={(next) => void patchObject(db, object.id, { properties: { tags: next.length > 0 ? next : null } }, type)} />;
   const run = (action: () => void) => () => {
     close();
     action();
@@ -107,6 +112,11 @@ function OfObject({ object, types, close }: { object: AlvObject; types: TypeInde
             </button>
           ))}
         </div>
+      )}
+      {tags && (
+        <MenuItem icon={<Hash size={16} />} hint={held.length > 0 ? held.map((t) => `#${t}`).join(' ') : undefined} onClick={() => setTagging(true)}>
+          Tags
+        </MenuItem>
       )}
       {canMove(object) && (
         <MenuItem icon={<FolderInput size={16} />} onClick={run(() => ui.setMovingPlace({ id: object.id }))}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  archiveProperty, BASE_OBJECT_TYPES, canChangeType, changeKind, COMMON_PROPERTIES, editProperty, extensionId, formatIcon, moveProperty, newProperty, parseIcon, pluralOf, typesIn, withOption, withProperty,
+  archiveProperty, BASE_OBJECT_TYPES, canChangeType, changeKind, COMMON_PROPERTIES, editProperty, extensionId, formatIcon, moveProperty, newProperty, parseIcon, pluralOf, TAGS, typesIn, withOption, withProperty,
   type ObjectType, type PropertyDef,
 } from './index';
 
@@ -16,14 +16,16 @@ describe('types as an alvéole sees them', () => {
   it('puts its own properties on built-in types, and nobody else’s', () => {
     const a = typesIn(rows, 'a');
     expect(a.map((t) => t.id)).toEqual(['type.task', 'type.milestone', 'perso']);
-    expect(a[0]!.properties.map((d) => d.key)).toEqual(['status', 'priority', 'assignee', 'due', 'lieu']);
+    expect(a[0]!.properties.map((d) => d.key)).toEqual(['status', 'priority', 'assignee', 'due', 'tags', 'lieu']);
     expect(a[0]!.properties.at(-1)!.owner).toBe(extensionId('a', 'type.task'));
     expect(a[0]!.properties[0]!.owner).toBeUndefined();
     const b = typesIn(rows, 'b');
     expect(b.map((t) => t.id)).toEqual(['type.task', 'type.milestone']);
     expect(b[0]!.properties.at(-1)!.key).toBe('budget');
-    // A built-in type nobody touched stays the very same object.
-    expect(a[1]).toBe(milestone);
+    // A built-in type nobody touched stays as it is, with the tags everything can have (decision 0053).
+    expect(a[1]).toEqual({ ...milestone, properties: [...milestone.properties, TAGS] });
+    const commit = BASE_OBJECT_TYPES.find((t) => t.key === 'commit')!;
+    expect(typesIn([commit], 'a')[0]).toBe(commit);
   });
 
   it('shows everything on the Home, with every alvéole’s choices', () => {

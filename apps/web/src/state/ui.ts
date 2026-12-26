@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Destination, Id, MediaKind, PropertyValues, SpaceKind } from '@alvea/model';
+import type { Chosen, Destination, Id, MediaKind, PropertyValues, SpaceKind } from '@alvea/model';
 
 /**
  * Navigation state only: which space, which view, which object is open.
@@ -21,6 +21,11 @@ interface UiState {
   /** What one keeps to in each place: the games, the tasks… Not kept: what is there is never hidden from one day to the next. */
   kindByPlace: Record<string, string | null>;
   setKind(place: string, kind: string | null): void;
+  /** What else one keeps to there, by property (decision 0053): a tag, what is late… It is always told above the view. */
+  keptByPlace: Record<string, Chosen>;
+  /** Any of these for that property; none, and it no longer counts. */
+  keepTo(place: string, field: string, values: readonly string[]): void;
+  keepToAll(place: string, chosen: Chosen): void;
   selectedId: Id | null;
   /** Object whose page is open full screen, over the current view. */
   pageId: Id | null;
@@ -186,9 +191,10 @@ const STORAGE_KEY = 'alvea.ui';
 
 /** What one keeps to is for now: a reload leaves it, the next visit shows everything. */
 const KINDS_KEY = 'alvea.kinds';
-function keptKinds(): Record<string, string | null> {
+const KEPT_KEY = 'alvea.kept';
+function keptIn<T>(key: string): Record<string, T> {
   try {
-    return JSON.parse(sessionStorage.getItem(KINDS_KEY) ?? '{}') as Record<string, string | null>;
+    return JSON.parse(sessionStorage.getItem(key) ?? '{}') as Record<string, T>;
   } catch {
     return {};
   }
@@ -230,7 +236,9 @@ function travel(patch: Partial<Nav>, more: Partial<UiState> = {}) {
   const next = { ...was, ...patch };
   if (!sameNav(was, next)) window.history.pushState({ alvea: next }, '');
   arrive(was, next);
-  useUi.setState({ ...next, lastSpaceId: next.spaceId ?? s.lastSpaceId, found: stillFound(next), ...more });
+  // The panel is about something of where one was: elsewhere, it is closed.
+  const left = placeKey(was) !== placeKey(next) && !next.pageId;
+  useUi.setState({ ...next, lastSpaceId: next.spaceId ?? s.lastSpaceId, found: stillFound(next), ...(left && { selectedId: null }), ...more });
 }
 /** Coming back to a page later is not looking for something in it again. */
 const stillFound = (next: Nav) => {
@@ -288,13 +296,19 @@ export const useUi = create<UiState>((set, get) => ({
   ...loadPersisted(),
   ...start,
   selectedId: null,
-  kindByPlace: keptKinds(),
+  kindByPlace: keptIn<string | null>(KINDS_KEY),
   showMade: (kind) => {
     const s = get();
     const chosen = s.kindByPlace[placeKey(s)];
     if (chosen && chosen !== kind) s.setKind(placeKey(s), null);
   },
   setKind: (place, kind) => set({ kindByPlace: { ...get().kindByPlace, [place]: kind } }),
+  keptByPlace: keptIn<Chosen>(KEPT_KEY),
+  keepTo: (place, field, values) => {
+    const { [field]: _, ...others } = get().keptByPlace[place] ?? {};
+    get().keepToAll(place, values.length > 0 ? { ...others, [field]: values } : others);
+  },
+  keepToAll: (place, chosen) => set({ keptByPlace: { ...get().keptByPlace, [place]: chosen } }),
   movingPageId: null,
   movingPlace: null,
   objectMenu: null,
@@ -377,13 +391,15 @@ window.addEventListener('popstate', (e) => {
   // Not a step back: the address changed by itself (Supabase takes its answer out of it). One is still there.
   if (!(e.state as { alvea?: unknown } | null)?.alvea) return window.history.replaceState({ alvea: pick(useUi.getState()) }, '');
   const next = navOf(e.state);
-  arrive(pick(useUi.getState()), next);
-  useUi.setState({ ...next, found: stillFound(next), ...(next.pageId && { selectedId: null }) });
+  const was = pick(useUi.getState());
+  arrive(was, next);
+  useUi.setState({ ...next, found: stillFound(next), ...((next.pageId || placeKey(was) !== placeKey(next)) && { selectedId: null }) });
 });
 
 useUi.subscribe((s) => {
   try {
     sessionStorage.setItem(KINDS_KEY, JSON.stringify(s.kindByPlace));
+    sessionStorage.setItem(KEPT_KEY, JSON.stringify(s.keptByPlace));
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ lastSpaceId: s.lastSpaceId, viewAt: s.viewBySpace }));
   } catch {
     // Not critical: navigation just won't be restored.

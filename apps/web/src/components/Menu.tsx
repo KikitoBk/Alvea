@@ -141,6 +141,7 @@ export function Popover({
   button,
   width,
   align = 'left',
+  startOpen = false,
   onOpen,
   children,
 }: {
@@ -151,10 +152,12 @@ export function Popover({
   button: ReactNode;
   width: number;
   align?: 'left' | 'right';
+  /** Just made: there is something to choose at once. */
+  startOpen?: boolean;
   onOpen?: () => void;
   children: (close: () => void) => ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<React.CSSProperties | null>(null);
@@ -171,7 +174,13 @@ export function Popover({
     };
     put();
     window.addEventListener('resize', put);
-    return () => window.removeEventListener('resize', put);
+    // What it changes can move its button: chips that go to the next line, a list that scrolls.
+    const moved = new ResizeObserver(put);
+    if (trigger.current?.parentElement) moved.observe(trigger.current.parentElement);
+    return () => {
+      window.removeEventListener('resize', put);
+      moved.disconnect();
+    };
   }, [open, align, width]);
 
   useEffect(() => {

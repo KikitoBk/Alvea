@@ -5,7 +5,7 @@ import { DiagramImage, diagramText, errorText, useDiagram } from '../components/
 import { Crumbs } from '../components/PageTree';
 import { saveFile } from '../components/saveFile';
 import { DetailsButton } from './DetailsButton';
-import { SpaceChip } from '../components/SpaceChip';
+import { WhereChip } from '../components/WhereChip';
 import { TypeIcon } from '../components/ui';
 import { useDraft } from '../components/useDraft';
 import { useDb } from '../data/hooks';
@@ -89,7 +89,7 @@ export default function DiagramPage({ object, type }: { object: AlvObject; type:
           {type.name}
         </span>
         <span className="flex min-w-0 text-[13px]">
-          <SpaceChip object={object} />
+          <WhereChip object={object} />
         </span>
         <Crumbs object={object} />
         <TitleField key={object.id} value={object.title} onSave={(title) => void patchObject(db, object.id, { title }, type)} />

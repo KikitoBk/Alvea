@@ -1,11 +1,9 @@
 import { PLACE_TYPE, type AlvObject, type Id } from '@alvea/model';
-import { FolderPlus, Hexagon as HexIcon, Plus, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useHere } from '../data/places';
-import { useDb, useObjectTypes, useRelationsOf } from '../data/hooks';
-import { createObject, createRelation, deleteRelation } from '../data/repo';
-import { useUi } from '../state/ui';
-import { SectionTitle } from './ui';
+import { useDb, useObjectTypes } from '../data/hooks';
+import { createObject, createRelation } from '../data/repo';
 
 const CHIP = 'rounded-full px-3 py-1.5 text-[13px] ring-1 ring-inset transition-colors';
 /** Beyond this many, the rest waits for a click. */
@@ -102,50 +100,5 @@ function NewPlace({ spaceId, within, onMade }: { spaceId: Id; within?: Id; onMad
       }}
       className="h-8 w-40 shrink-0 rounded-full bg-field px-3 text-[13px] ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber"
     />
-  );
-}
-
-/** Which alvéoles an object is in: the way there, and to put it in others. The same for whatever it is. */
-export function InPlaces({ object }: { object: AlvObject }) {
-  const db = useDb();
-  const { places } = useHere();
-  const [choosing, setChoosing] = useState(false);
-  const mine = useRelationsOf(object.id).filter((r) => r.fromId === object.id && r.typeId === 'relation.belongs_to' && places.objects.get(r.toId)?.typeId === PLACE_TYPE);
-  const chosen = useMemo(() => new Set(mine.map((r) => r.toId)), [mine]);
-  if (choosing)
-    return (
-      <section className="px-5 pt-1 pb-4" data-testid="in-places">
-        <SectionTitle icon={<HexIcon size={13} />}>Dans quelles alvéoles ?</SectionTitle>
-        <PlaceChips
-          spaceId={object.spaceId}
-          media={MEDIA.has(object.typeId)}
-          chosen={chosen}
-          onToggle={(id, on) => {
-            const relation = mine.find((r) => r.toId === id);
-            if (on) void createRelation(db, object.id, id, 'relation.belongs_to');
-            else if (relation) void deleteRelation(db, relation.id);
-          }}
-        />
-        <button type="button" onClick={() => setChoosing(false)} className="mt-2 rounded-lg px-1.5 py-1 text-[13px] text-ink-muted hover:text-ink">
-          Terminé
-        </button>
-      </section>
-    );
-  return (
-    <section className="flex flex-wrap items-center gap-1.5 px-5 pt-1 pb-4" data-testid="in-places" aria-label="Alvéoles">
-      {mine.map((r) => (
-        <span key={r.id} className="group inline-flex items-center rounded-full bg-ink/[0.06] ring-1 ring-ink/10 ring-inset">
-          <button type="button" title="Ouvrir l’alvéole" onClick={() => useUi.getState().enter(places.objects.get(r.toId)!)} className="flex items-center gap-1.5 py-1.5 pl-3 text-[13px] font-medium hover:text-amber-strong">
-            <HexIcon size={13} className="text-ink-faint" /> {places.objects.get(r.toId)!.title || 'Sans titre'}
-          </button>
-          <button type="button" aria-label={`Retirer de ${places.objects.get(r.toId)!.title || 'cette alvéole'}`} title="L’en retirer" onClick={() => void deleteRelation(db, r.id)} className="mr-1 ml-1 grid size-6 place-items-center rounded-full text-ink-faint hover:bg-ink/[0.08] hover:text-danger">
-            <X size={12} />
-          </button>
-        </span>
-      ))}
-      <button type="button" onClick={() => setChoosing(true)} className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink">
-        <FolderPlus size={14} /> {mine.length > 0 ? 'Autre' : 'Ranger dans une alvéole'}
-      </button>
-    </section>
   );
 }

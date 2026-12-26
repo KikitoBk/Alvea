@@ -7,8 +7,9 @@
  * Everything else sees ordinary types, put together here. Pure.
  */
 import { baseTypeId, QUIET_TYPE_KEYS, LIST_TYPE } from './base-types';
-import { coercePropertyValue } from './properties';
-import type { AlvObject, Id, ObjectType, OptionTone, PropertyDef, PropertyKind, PropertyValue, SelectOption } from './types';
+import { coercePropertyValue, isEmptyValue } from './properties';
+import { TAGS } from './tags';
+import type { AlvObject, Id, ObjectType, OptionTone, PropertyDef, PropertyKind, PropertyValue, PropertyValues, SelectOption } from './types';
 
 /** The row that holds what an alvéole adds to a built-in type: the same id on every device. */
 export const extensionId = (spaceId: Id, typeId: Id): Id => `ext.${spaceId}.${typeId}`;
@@ -43,11 +44,16 @@ export function typesIn(rows: readonly ObjectType[], spaceId: Id | null): Object
     .filter((t) => !t.extends && mine(t) && t.id !== LIST_TYPE)
     .map((t) => {
       const added = extensions.get(t.id) ?? [];
-      const dated = !QUIET_TYPE_KEYS.has(t.key) && t.key !== 'component' && !t.properties.some((d) => d.key === 'date' || (d.key === 'due' && t.spaceId === null));
-      if (added.length === 0 && t.spaceId === null) return dated ? { ...t, properties: [...t.properties, DATE] } : t;
+      const plain = !QUIET_TYPE_KEYS.has(t.key) && t.key !== 'component';
+      const dated = plain && !t.properties.some((d) => d.key === 'date' || (d.key === 'due' && t.spaceId === null));
+      // Tags too (decision 0053), but where GitHub has its own, and where one took them away.
+      const every = [t, ...added].flatMap((x) => x.properties);
+      const tagged = plain && !every.some((d) => d.key === TAGS.key || d.key === 'labels');
+      const implied = dated ? [DATE] : [];
+      if (added.length === 0 && t.spaceId === null) return tagged || dated ? { ...t, properties: [...t.properties, ...(tagged ? [TAGS] : []), ...implied] } : t;
       const properties: PropertyDef[] = [];
       const archived: PropertyDef[] = [];
-      for (const source of [t, ...added])
+      for (const source of [t, ...added]) {
         for (const d of source.properties) {
           if (d.archived) {
             archived.push(d);
@@ -59,7 +65,9 @@ export function typesIn(rows: readonly ObjectType[], spaceId: Id | null): Object
           // The Home, where two alvéoles added the same one with choices of their own.
           else if (properties[at]!.owner && def.kind === properties[at]!.kind) properties[at] = { ...properties[at]!, options: mergeOptions(properties[at]!.options, d.options) };
         }
-      return { ...t, properties: dated ? [...properties, DATE] : properties, archived };
+        if (source === t && tagged) properties.push(TAGS);
+      }
+      return { ...t, properties: [...properties, ...implied], archived };
     });
 }
 
@@ -280,4 +288,24 @@ export function cardChoices(object: Pick<AlvObject, 'properties'>, type: ObjectT
     }
   }
   return shown.slice(0, limit);
+}
+
+/** What one looks for first in anything: always there, even empty. */
+const FIRST = new Set(['status', 'priority', 'due', 'date', 'assignee', 'tags', 'rating']);
+/** Brought by something else: with nothing in it, there is nothing one could write. */
+const BROUGHT = new Set(['steam', 'catalog', 'google']);
+
+/** What the panel of an object shows (decision 0053): what it has, what comes first and what one added oneself; the other empty ones wait together. */
+export function foldFields(defs: readonly PropertyDef[], properties: PropertyValues): { shown: PropertyDef[]; folded: PropertyDef[] } {
+  const dated = defs.some((d) => d.key === 'due');
+  const there = defs.filter((d) => {
+    if (d.hidden) return false;
+    const empty = properties[d.key] === null || properties[d.key] === undefined;
+    // The date everything has says nothing beside a due date.
+    return !(empty && ((d.source !== undefined && BROUGHT.has(d.source)) || (d.implied && d.key === 'date' && dated)));
+  });
+  const waits = there.filter((d) => isEmptyValue(properties[d.key]) && !FIRST.has(d.key) && !d.owner);
+  // One or two are quicker to read than to open.
+  const folded = waits.length > 2 ? waits : [];
+  return { shown: there.filter((d) => !folded.includes(d)), folded };
 }

@@ -68,7 +68,7 @@ export default function MediaAccounts({ defaultSpaceId }: { defaultSpaceId: Id |
 
         {!signedIn ? (
           <>
-            <p className="mb-3 text-ink-muted">Ces services passent par un relais réservé aux comptes Alvéa.</p>
+            <p className="mb-3 text-ink-muted">Pour les relier, il faut d’abord un compte Alvéa : c’est lui qui parle à ces services.</p>
             <button
               type="button"
               className="btn-amber h-11 w-full rounded-2xl font-semibold"

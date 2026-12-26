@@ -1,4 +1,4 @@
-import { QUIET_TYPE_KEYS, insideOf, isPlace, runQuery, type AlvObject, type ObjectType, type PropertyDef, type ViewDef, type ViewRenderer } from '@alvea/model';
+import { QUIET_TYPE_KEYS, insideOf, isPlace, runQuery, tagsOf, type AlvObject, type ObjectType, type PropertyDef, type ViewDef, type ViewRenderer } from '@alvea/model';
 import { useMemo } from 'react';
 import { useMembersOf, type TypeIndex } from '../data/hooks';
 import { useHere } from '../data/places';
@@ -33,9 +33,10 @@ export function canAdd(view: ViewDef, types: TypeIndex, group?: { def: PropertyD
  * Property columns of a table: the view's explicit list, or every property of
  * the view's types, first definition wins when two types share a key. With
  * several types, only those most of them share: a wall of empty cells says
- * nothing. The date everything has only shows when it is chosen.
+ * nothing. The date everything has only shows when it is chosen, the tags as
+ * soon as one of `rows` has some.
  */
-export function propertyColumns(view: ViewDef, types: TypeIndex): PropertyDef[] {
+export function propertyColumns(view: ViewDef, types: TypeIndex, rows: readonly AlvObject[] = []): PropertyDef[] {
   const defs = new Map<string, PropertyDef>();
   const shown = viewTypes(view, types);
   for (const t of shown) for (const d of t.properties) if (!d.hidden && !defs.has(d.key)) defs.set(d.key, d);
@@ -44,7 +45,8 @@ export function propertyColumns(view: ViewDef, types: TypeIndex): PropertyDef[] 
     const shared = (d: PropertyDef) => shown.length === 1 || COMMON.has(d.key);
     // Only games: it goes without saying on each line.
     const said = view.query.filters?.find((f) => f.op === 'eq' && f.field === 'media_kind')?.field;
-    return [...defs.values()].filter((d) => !d.implied && d.key !== said && shared(d));
+    const used = (d: PropertyDef) => !d.implied || (d.key === 'tags' && rows.some((o) => tagsOf(o).length > 0));
+    return [...defs.values()].filter((d) => used(d) && d.key !== said && shared(d));
   }
   return wanted.map((k) => defs.get(k)).filter((d): d is PropertyDef => !!d);
 }

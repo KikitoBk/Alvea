@@ -2,6 +2,8 @@ export * from './types';
 export * from './base-types';
 export * from './properties';
 export * from './query';
+export * from './tags';
+export * from './filters';
 export * from './graph';
 export * from './sync';
 export * from './spaces';

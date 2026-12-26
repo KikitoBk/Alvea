@@ -11,6 +11,7 @@ import { Awareness } from 'y-protocols/awareness';
 import { LIVE, joinPage } from '../data/live';
 import { diagramBlocksExtension } from './diagramBlocks';
 import { absorb, blocksOf, fragmentOf, isSaved, readPage, receive, stateOf } from './liveDoc';
+import { TypeIcon } from '../components/ui';
 import type { MentionTarget } from './mentions';
 import type { PageInsert } from './pageBlocks';
 import { schema } from './schema';
@@ -86,6 +87,16 @@ export interface PageEditorProps {
   inserts: PageInsert[];
   /** "@nouveau titre" when nothing matches: creates the object, returns its id. */
   onCreateTarget(title: string): Promise<string | undefined>;
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr');
+/** What starts by what one types comes before what only holds it, or is said to be like it. */
+function nearest<T extends DefaultReactSuggestionItem>(items: T[], query: string): T[] {
+  const wanted = plain(query.trim());
+  if (!wanted) return items;
+  const far = (title: string) => (plain(title).startsWith(wanted) ? 0 : plain(title).split(/[\s’']+/).some((w) => w.startsWith(wanted)) ? 1 : 2);
+  // Sorted, they are no longer by group: its title would come back again and again.
+  return items.map((i) => ({ ...i, group: undefined, far: far(i.title) })).sort((a, b) => a.far - b.far).map(({ far: _, ...i }) => i as unknown as T);
 }
 
 export default function PageEditor({ pageId, content, me, onPeople, targets, inserts, onChange, onCreateTarget }: PageEditorProps) {
@@ -177,9 +188,14 @@ export default function PageEditor({ pageId, content, me, onPeople, targets, ins
           title: t.title || 'Sans titre',
           subtext: t.context,
           aliases: [t.typeName],
+          icon: (
+            <span style={{ color: t.color }}>
+              <TypeIcon name={t.icon} size={18} />
+            </span>
+          ),
           onItemClick: () => mention(t.id, t.title),
         }));
-        const found = filterSuggestionItems(items, query).slice(0, 12);
+        const found = nearest(filterSuggestionItems(items, query), query).slice(0, 12);
         const wanted = query.trim();
         if (wanted && !latest.current.targets.some((t) => t.title.toLocaleLowerCase('fr') === wanted.toLocaleLowerCase('fr'))) {
           found.push({
@@ -218,7 +234,8 @@ export default function PageEditor({ pageId, content, me, onPeople, targets, ins
             then?.({ ...made, id });
           }),
       }));
-      return filterSuggestionItems([...mine, ...items], query);
+      // Text comes first: that is what a page is made of.
+      return nearest(filterSuggestionItems([...items, ...mine], query), query);
     },
     [editor],
   );

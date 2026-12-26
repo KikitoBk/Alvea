@@ -1,12 +1,13 @@
-import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SHEET_TYPE, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
+import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isTags, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SHEET_TYPE, SUBPAGE, tagsOf, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
 import { ArchiveRestore, ArrowLeft, FilePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
-import { InheritedMarks, TemplateBar } from '../components/Templates';
+import { TagEditor } from '../components/Tags';
+import { InheritedMarks, TemplateBar, TemplateMenu } from '../components/Templates';
 import { Crumbs, PageLink, PagesButton, SubPages } from '../components/PageTree';
-import { SpaceChip } from '../components/SpaceChip';
-import { TypeIcon } from '../components/ui';
+import { WhereChip } from '../components/WhereChip';
+import { TypeIcon, typeColor } from '../components/ui';
 import { useDraft } from '../components/useDraft';
 import { useDb, useObject, useObjectIndex, useRelationsOf, useSpaces, useViews, type TypeIndex } from '../data/hooks';
 import { createObject, patchObject, restoreObjects, savePage } from '../data/repo';
@@ -85,18 +86,19 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   const me = useMe();
 
   const spaceName = useMemo(() => new Map(spaces.map((s) => [s.id, s.name])), [spaces]);
+  const spaceId = object?.spaceId;
   const targets: MentionTarget[] = useMemo(
     () =>
       [...index.values()]
         .filter((o) => o.id !== id && types.of(o)?.key !== 'commit')
-        // The hundreds an agenda brings come after one's own things.
-        .sort((a, b) => Number(isAgendaOnly(a)) - Number(isAgendaOnly(b)))
+        // The hundreds an agenda brings come after one's own things; what is here, and what one just worked on, before the rest.
+        .sort((a, b) => Number(isAgendaOnly(a)) - Number(isAgendaOnly(b)) || Number(b.spaceId === spaceId) - Number(a.spaceId === spaceId) || b.updatedAt.localeCompare(a.updatedAt))
         .map((o) => {
           const type = types.of(o);
           const typeName = type?.name ?? 'Objet';
-          return { id: o.id, title: o.title, typeName, context: `${typeName}, ${spaceName.get(o.spaceId) ?? 'autre alvéole'}` };
+          return { id: o.id, title: o.title, typeName, context: o.spaceId === spaceId ? typeName : `${typeName}, ${spaceName.get(o.spaceId) ?? 'autre alvéole'}`, icon: type?.icon ?? 'box', color: typeColor(type) };
         }),
-    [index, id, types, spaceName],
+    [index, id, spaceId, types, spaceName],
   );
 
   const mentionContext = useMemo(
@@ -157,7 +159,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
           title,
           subtext,
           aliases: ['vue', 'base de données', 'database', ...aliases],
-          group: 'Dans cette page',
+          group: 'De l’alvéole',
           icon: <Icon size={18} />,
           block: async () => ({ type: PAGE_VIEW, props: { def: JSON.stringify(newPageView(renderer)), view: '' } }),
           then: ({ id: blockId }) => blockId && openOnce(blockId),
@@ -220,6 +222,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
       </Suspense>
     );
 
+  const tagged = type?.properties.find((d) => d.key === 'tags' && isTags(d));
   return (
     <article
       ref={article}
@@ -240,7 +243,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
           {type?.name}
         </span>
         <span className="flex min-w-0 text-[13px]">
-          <SpaceChip object={object} />
+          <WhereChip object={object} />
         </span>
         <Crumbs object={object} />
         {object.properties.draft === true && type && (
@@ -260,6 +263,11 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
         onSave={(title) => void patchObject(db, object.id, { title }, type)}
       />
 
+      {/* What it is about, and what it follows, are read before it is (decision 0053). */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-1 px-[54px] max-md:px-[18px]">
+        {tagged && type && <TagEditor label={tagged.label} add="Tag" value={tagsOf(object)} spaceId={object.spaceId} onChange={(tags) => void patchObject(db, object.id, { properties: { tags: tags.length > 0 ? tags : null } }, type)} />}
+        <TemplateMenu object={object} types={types} settle={flush} />
+      </div>
       <TemplateBar object={object} types={types} settle={flush} />
       <InheritedMarks object={object} />
 
@@ -311,8 +319,8 @@ function Gone() {
 
 /** How each way of looking is called in the "/" menu: by what one wants. */
 const VIEW_WORDS: Partial<Record<ViewRenderer, { title: string; subtext: string; aliases: string[] }>> = {
-  table: { title: 'Base de données', subtext: 'Un tableau d’objets, à remplir ici', aliases: ['tableau', 'table', 'lignes', 'colonnes'] },
-  list: { title: 'Liste d’objets', subtext: 'Une ligne par objet', aliases: ['liste'] },
+  table: { title: 'Tableau d’éléments', subtext: 'Une ligne par tâche, film, document…', aliases: ['tableau', 'table', 'lignes', 'colonnes'] },
+  list: { title: 'Liste d’éléments', subtext: 'Des tâches, des documents…', aliases: ['liste'] },
   kanban: { title: 'Kanban', subtext: 'Des colonnes par statut', aliases: ['tableau', 'board', 'colonnes'] },
   calendar: { title: 'Calendrier', subtext: 'Ce qui a une date', aliases: ['agenda', 'dates', 'planning'] },
   gallery: { title: 'Galerie', subtext: 'Jeux, films, livres…', aliases: ['jeux', 'films', 'livres', 'images'] },

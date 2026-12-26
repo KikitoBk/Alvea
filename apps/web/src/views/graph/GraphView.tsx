@@ -24,6 +24,7 @@ import type { Simulation } from 'd3-force';
 import { TypeIcon, typeColor } from '../../components/ui';
 import { useAllRelations, useRelationTypes, type TypeIndex } from '../../data/hooks';
 import { useUi } from '../../state/ui';
+import { FLOW_WORDS } from '../flowWords';
 import { useViewObjects } from '../viewModel';
 import { BESIDE_DOCK, stagePadding, UNDER_BAR } from '../stage';
 import { createSimulation, enclosing, radiusFor, type SimNode } from './forces';
@@ -267,6 +268,7 @@ function GraphCanvas({ view, objects, types, spaces, showSpace }: GraphViewProps
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           nodeOrigin={[0.5, 0.5]}
+          ariaLabelConfig={FLOW_WORDS}
           nodesConnectable={false}
           minZoom={0.2}
           maxZoom={2.5}

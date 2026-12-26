@@ -1,8 +1,8 @@
 import { isAgendaOnly } from './agenda';
 import { QUIET_TYPE_KEYS } from './base-types';
-import { coercePropertyValue, isEmptyValue } from './properties';
+import { asList, coercePropertyValue, isEmptyValue } from './properties';
 import { occurrences, repeats, shownValue } from './repeat';
-import { daysOf, parseWhen } from './when';
+import { addDays, dayOf, daysOf, parseWhen } from './when';
 import type {
   AlvObject,
   Filter,
@@ -18,7 +18,7 @@ import type {
 /** Reads "title" or a property key from an object. Of what happens again, the next time. */
 export function fieldValue(object: AlvObject, field: string): PropertyValue {
   if (field === 'title') return object.title;
-  return shownValue(object, field) ?? null;
+  return asList(field, shownValue(object, field) ?? null);
 }
 
 function compare(a: PropertyValue, b: PropertyValue): number {
@@ -40,7 +40,20 @@ function onDay(value: PropertyValue, { op, value: day }: Filter): PropertyValue 
   return (op === 'eq' || op === 'neq') && first <= day && day <= last ? day : first;
 }
 
-export function matchesFilter(object: AlvObject, filter: Filter): boolean {
+/** What a date is, seen from today. What is done is never late. */
+function isWhen(value: PropertyValue, wanted: string, today: string, done: boolean): boolean {
+  if (wanted === '') return isEmptyValue(value);
+  const when = typeof value === 'string' ? parseWhen(value) : null;
+  if (!when) return false;
+  const { first, last } = daysOf(when);
+  if (wanted === 'late') return last < today && !done;
+  if (wanted === 'today') return first <= today && today <= last;
+  const week = addDays(today, 7);
+  return wanted === 'week' ? last >= today && first <= week : wanted === 'later' && first > week;
+}
+
+/** `type`: what the object is, to know when it is done. */
+export function matchesFilter(object: AlvObject, filter: Filter, type?: ObjectType, today = dayOf(new Date())): boolean {
   let value = onDay(fieldValue(object, filter.field), filter);
   // Any of its times is that day.
   const day = filter.value;
@@ -56,8 +69,17 @@ export function matchesFilter(object: AlvObject, filter: Filter): boolean {
       return Array.isArray(value) ? value.includes(String(filter.value)) : value === filter.value;
     case 'neq':
       return Array.isArray(value) ? !value.includes(String(filter.value)) : value !== filter.value;
-    case 'in':
-      return Array.isArray(filter.value) && !isEmptyValue(value) && filter.value.includes(String(value));
+    case 'in': {
+      const wanted = filter.value;
+      if (!Array.isArray(wanted)) return false;
+      // Nothing chosen yet: it keeps to nothing.
+      if (wanted.length === 0) return true;
+      // "" is having none, and never ticked is not ticked.
+      if (isEmptyValue(value) || value === false) return wanted.includes('');
+      return Array.isArray(value) ? value.some((v) => wanted.includes(v)) : wanted.includes(String(value));
+    }
+    case 'when':
+      return [filter.value ?? []].flat().length === 0 || [filter.value ?? []].flat().some((w) => isWhen(value, String(w), today, type?.properties.find((d) => d.key === 'status')?.options?.find((o) => o.value === object.properties.status)?.tone === 'success'));
     case 'contains': {
       const needle = String(filter.value ?? '').toLocaleLowerCase('fr');
       const hay = Array.isArray(value) ? value.join(' ') : String(value ?? '');
@@ -91,7 +113,7 @@ export function runQuery(
     const type = typesById.get(o.typeId);
     if (typeKeys ? !type || !typeKeys.has(type.key) : type && QUIET_TYPE_KEYS.has(type.key)) return false;
     if (!agendas && (!typeKeys || query.mixed) && isAgendaOnly(o)) return false;
-    return filters.every((f) => matchesFilter(o, f));
+    return filters.every((f) => matchesFilter(o, f, type));
   });
 
   const sorts: Sort[] = query.sort && query.sort.length > 0 ? query.sort : [{ field: 'createdAt', direction: 'asc' }];

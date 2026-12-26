@@ -449,7 +449,7 @@ function SpaceSettings({ space, onClose }: { space: Space; onClose(): void }) {
               <li key={m.id} className="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-ink/[0.05]">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink/[0.08] font-semibold">{(m.name ?? (m.userId === me ? 'Toi' : '?')).charAt(0)}</span>
                 <span className="min-w-0 flex-1 truncate">
-                  {m.userId === me ? `${m.name ?? 'Toi'} (toi)` : (m.name ?? 'Nom en attente de synchro')}
+                  {m.userId === me ? (m.name ? `${m.name} (toi)` : 'Toi') : (m.name ?? 'Nom en attente de synchro')}
                 </span>
                 {m.role === 'owner' && <span className="text-[12px] text-ink-faint">propriétaire</span>}
                 {isOwner && m.userId !== me && (

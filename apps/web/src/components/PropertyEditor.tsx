@@ -1,6 +1,8 @@
-import { findOption, formatPropertyValue, sayRepeat, shownValue, type CalendarItem, type PropertyValues, type PropertyDef, type PropertyValue } from '@alvea/model';
-import { Check, Plus, Star } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { findOption, formatPropertyValue, isTags, sayRepeat, shownValue, splitList, type CalendarItem, type Id, type PropertyValues, type PropertyDef, type PropertyValue } from '@alvea/model';
+import { Star } from 'lucide-react';
+import { Popover } from './Menu';
+import { PickList } from './PickList';
+import { TagCell, TagChip, TagEditor } from './Tags';
 import { Badge } from './ui';
 import { useDraft } from './useDraft';
 import { WhenField } from './WhenField';
@@ -17,6 +19,9 @@ export function PropertyEditor({
   properties,
   onPatch,
   item,
+  spaceId,
+  tight = false,
+  fresh = false,
 }: {
   def: PropertyDef;
   value: PropertyValue | undefined;
@@ -27,13 +32,19 @@ export function PropertyEditor({
   properties?: PropertyValues;
   onPatch?: (patch: PropertyValues) => void;
   item?: CalendarItem;
+  /** Whose tags are offered. */
+  spaceId?: Id;
+  /** In a table: only the room of a cell. */
+  tight?: boolean;
+  /** Just added: one fills it in at once. */
+  fresh?: boolean;
 }) {
   if (def.source === 'google' && def.kind === 'date')
     return <GoogleDate def={def} value={value ?? null} properties={properties} onPatch={onPatch} />;
   if (def.source) return <SourcedValue def={def} value={value ?? null} />;
   switch (def.kind) {
     case 'select':
-      return <SelectMenu def={def} value={typeof value === 'string' ? value : null} onChange={onChange} onAddChoice={onAddChoice} />;
+      return <SelectMenu def={def} value={typeof value === 'string' ? value : null} onChange={onChange} onAddChoice={onAddChoice} startOpen={fresh} />;
     case 'rating':
       return <RatingInput max={def.max ?? 5} value={typeof value === 'number' ? value : 0} onChange={onChange} />;
     case 'checkbox':
@@ -47,30 +58,20 @@ export function PropertyEditor({
         />
       );
     case 'date':
-      return <WhenField def={def} value={value} properties={onPatch && properties} item={item} onChange={(patch) => (onPatch ? onPatch(patch) : onChange(patch[def.key] ?? null))} />;
+      return <WhenField def={def} value={value} properties={onPatch && properties} item={item} startOpen={fresh} onChange={(patch) => (onPatch ? onPatch(patch) : onChange(patch[def.key] ?? null))} />;
     case 'multiSelect':
-      // Free tags are typed; choices are picked.
-      if (def.options?.length || (def.owner && def.key !== 'tags')) return <SelectMenu def={def} value={Array.isArray(value) ? value : []} onChange={onChange} onAddChoice={onAddChoice} />;
-      return (
-        <TextInput
-          label={def.label}
-          value={Array.isArray(value) ? value.join(', ') : ''}
-          placeholder="tag, tag…"
-          onCommit={(text) =>
-            onChange(
-              text
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean),
-            )
-          }
-        />
+      if (!isTags(def)) return <SelectMenu def={def} value={Array.isArray(value) ? value : []} onChange={onChange} onAddChoice={onAddChoice} startOpen={fresh} />;
+      return tight ? (
+        <TagCell label={def.label} field={def.key} value={Array.isArray(value) ? value : []} spaceId={spaceId ?? null} onChange={onChange} />
+      ) : (
+        <TagEditor label={def.label} field={def.key} value={Array.isArray(value) ? value : []} spaceId={spaceId ?? null} onChange={onChange} />
       );
     case 'number':
       return (
         <span className="flex items-center">
           <TextInput
             label={def.label}
+            autoFocus={fresh}
             type="number"
             value={typeof value === 'number' ? String(value) : ''}
             onCommit={(text) => onChange(text === '' ? null : Number(text))}
@@ -84,6 +85,7 @@ export function PropertyEditor({
       return (
         <TextInput
           label={def.label}
+          autoFocus={fresh}
           type={def.kind === 'url' ? 'url' : 'text'}
           value={typeof value === 'string' ? value : ''}
           onCommit={(text) => onChange(text || null)}
@@ -101,6 +103,7 @@ export function TextInput({
   type = 'text',
   className = '',
   readOnly = false,
+  autoFocus,
 }: {
   value: string;
   onCommit: (value: string) => void;
@@ -109,11 +112,13 @@ export function TextInput({
   type?: string;
   className?: string;
   readOnly?: boolean;
+  autoFocus?: boolean;
 }) {
   const { draft, change, leave, cancel } = useDraft(value, onCommit);
   return (
     <input
       type={type}
+      autoFocus={autoFocus}
       readOnly={readOnly}
       aria-label={label}
       value={draft}
@@ -153,128 +158,78 @@ function TextArea({ value, onCommit, label }: { value: string; onCommit: (value:
   );
 }
 
-/** One choice, or several: the same menu, that stays open while one picks several. */
+/** One choice, or several: the same list, that stays open while one picks several. */
 function SelectMenu({
   def,
   value,
   onChange,
   onAddChoice,
+  startOpen,
 }: {
   def: PropertyDef;
   value: string | string[] | null;
   onChange: (value: PropertyValue) => void;
   onAddChoice?: (label: string) => void;
+  startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const ref = useRef<HTMLDivElement>(null);
   const several = Array.isArray(value);
   const held = several ? value : value === null ? [] : [value];
   const current = held.map((v) => findOption(def, v)).filter((o) => o !== undefined);
-  const wanted = text.trim().toLocaleLowerCase('fr');
-  const options = (def.options ?? []).filter((o) => o.label.toLocaleLowerCase('fr').includes(wanted));
-  const isNew = wanted !== '' && !def.options?.some((o) => o.label.toLocaleLowerCase('fr') === wanted);
-
-  useEffect(() => {
-    if (!open) return setText('');
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
-
-  const pick = (option: string) => {
-    if (several) onChange(held.includes(option) ? held.filter((v) => v !== option) : [...held, option]);
-    else {
-      onChange(option);
-      setOpen(false);
-    }
-    setText('');
-  };
-  const make = () => {
-    onAddChoice?.(text.trim());
-    setText('');
-    if (!several) setOpen(false);
-  };
-
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        aria-label={def.label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((o) => !o);
-        }}
-        className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-lg px-1 py-0.5 transition-colors hover:bg-ink/[0.06]"
-      >
-        {current.length > 0 ? (
+    <Popover
+      label={def.label}
+      startOpen={startOpen}
+      width={onAddChoice ? 260 : 208}
+      buttonClass="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-lg px-1 py-0.5 text-left transition-colors hover:bg-ink/[0.06]"
+      button={
+        current.length > 0 ? (
           current.map((o) => (
             <Badge key={o.value} tone={o.tone}>
               {o.label}
             </Badge>
           ))
         ) : (
-          <span className="text-ink-faint">—</span>
-        )}
-      </button>
-      {open && (
-        <div className="glass-strong absolute top-8 left-0 z-30 min-w-44 animate-pop rounded-xl p-1.5" onClick={(e) => e.stopPropagation()}>
-          {onAddChoice && (
-            <input
-              autoFocus
-              aria-label={`Chercher ou ajouter : ${def.label}`}
-              placeholder={def.options?.length ? 'Chercher ou ajouter…' : 'Premier choix…'}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setOpen(false);
-                if (e.key !== 'Enter' || !wanted) return;
-                e.preventDefault();
-                if (isNew) make();
-                else if (options[0]) pick(options.find((o) => o.label.toLocaleLowerCase('fr') === wanted)?.value ?? options[0].value);
-              }}
-              className="mb-1 h-8 w-full rounded-lg bg-field px-2 outline-none placeholder:text-ink-faint"
-            />
-          )}
-          <ul role="listbox" aria-multiselectable={several || undefined} className="max-h-64 overflow-y-auto">
-            {options.map((o) => {
-              const on = held.includes(o.value);
-              return (
-                <li key={o.value}>
-                  <button type="button" role="option" aria-selected={on} className={`flex w-full items-center rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.07] ${on ? 'bg-ink/[0.07]' : ''}`} onClick={() => pick(o.value)}>
-                    <Badge tone={o.tone}>{o.label}</Badge>
-                    {several && on && <Check size={14} className="ml-auto text-amber" />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {onAddChoice && isNew && (
-            <button type="button" onClick={make} className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.07]">
-              <Plus size={14} className="text-amber" /> Ajouter « {text.trim()} »
-            </button>
-          )}
+          <span className="px-0.5 text-ink-faint">—</span>
+        )
+      }
+    >
+      {(close) => (
+        <div className="p-2">
+          <PickList
+            label={def.label}
+            several={several}
+            held={held}
+            choices={(def.options ?? []).map((o) => ({ value: o.value, label: o.label, look: <Badge tone={o.tone}>{o.label}</Badge> }))}
+            search={onAddChoice && (def.options?.length ? 'Chercher ou ajouter' : 'Écrire un premier choix')}
+            onPick={(option) => {
+              if (several) return onChange(held.includes(option) ? held.filter((v) => v !== option) : [...held, option]);
+              onChange(option);
+              close();
+            }}
+            onMake={
+              onAddChoice &&
+              ((label) => {
+                onAddChoice(label);
+                if (!several) close();
+              })
+            }
+            empty={onAddChoice ? <p className="px-2.5 pt-1 pb-2 text-[13px] leading-snug text-ink-muted">Écris-le, puis Entrée : il servira aussi aux autres.</p> : undefined}
+          />
           {held.length > 0 && (
-            <div className="mt-1 border-t border-line pt-1">
-              <button
-                type="button"
-                className="w-full rounded-lg px-2 py-1.5 text-left text-ink-muted hover:bg-ink/[0.07]"
-                onClick={() => {
-                  onChange(several ? [] : null);
-                  setOpen(false);
-                }}
-              >
-                Effacer
-              </button>
-            </div>
+            <button
+              type="button"
+              className="mt-1 h-9 w-full rounded-xl border-t border-line px-2.5 text-left text-[13px] text-ink-muted hover:bg-ink/[0.06] hover:text-ink"
+              onClick={() => {
+                onChange(several ? [] : null);
+                close();
+              }}
+            >
+              Effacer
+            </button>
           )}
         </div>
       )}
-    </div>
+    </Popover>
   );
 }
 
@@ -346,6 +301,15 @@ function SourcedValue({ def, value }: { def: PropertyDef; value: PropertyValue }
       <a href={value} target="_blank" rel="noreferrer" title={title} className="block truncate px-1.5 text-amber-strong underline-offset-2 hover:underline">
         {value.replace(/^https?:\/\/(www\.)?/, '')}
       </a>
+    );
+  }
+  if (def.key === 'labels' || def.key === 'assignees') {
+    const list = splitList(value);
+    return (
+      <span title={title} className="flex min-h-7 flex-wrap items-center gap-1 px-1 py-0.5">
+        {list.length === 0 && <span className="px-0.5 text-ink-faint">—</span>}
+        {list.map((x) => (def.key === 'labels' ? <TagChip key={x}>{x}</TagChip> : <span key={x} className="text-ink-muted">{x}</span>))}
+      </span>
     );
   }
   const text = formatPropertyValue(def, value);

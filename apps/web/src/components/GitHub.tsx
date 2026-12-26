@@ -14,6 +14,7 @@ import { RepositoryAccess } from './GitHubAccess';
 import { FileStorage, RepositoryFiles } from './GitHubFiles';
 import { GitHubConversation } from './GitHubThread';
 import { AREA, AddTokenLink, CHIP, FIELD, FormButtons, TokenHint, TokenSetting, ago, clip, useGitHub, useOnline } from './githubShared';
+import { useCatalog } from './GitHubLists';
 import { SectionTitle } from './ui';
 
 const REFRESH_AFTER_MS = 15 * 60 * 1000;
@@ -316,7 +317,6 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
   const db = useDb();
   const token = useGitHub((s) => s.token);
   const waiting = useGitHubOutbox(object.id);
-  const [picking, setPicking] = useState<'labels' | 'assignees' | null>(null);
   const draft = parseDraftIssueId(object.id);
   const repo = parseGitHubObjectId(object.id)?.repo ?? null;
   const next = draft ? null : nextState(object.properties.state);
@@ -341,34 +341,12 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
             {next === 'closed' ? `Fermer ${noun}` : `Rouvrir ${noun}`}
           </button>
         )}
-        {token && repo && (
-          <>
-            <button type="button" className={CHIP} aria-expanded={picking === 'labels'} onClick={() => setPicking(picking === 'labels' ? null : 'labels')}>
-              <Tag size={13} /> Étiquettes
-            </button>
-            <button type="button" className={CHIP} aria-expanded={picking === 'assignees'} onClick={() => setPicking(picking === 'assignees' ? null : 'assignees')}>
-              <UserRound size={13} /> Personnes
-            </button>
-          </>
-        )}
         {url && (
           <a href={url} target="_blank" rel="noreferrer" className={CHIP}>
             Ouvrir sur GitHub <ExternalLink size={13} />
           </a>
         )}
       </div>
-      {picking && repo && (
-        <ListPicker
-          key={picking}
-          kind={picking}
-          repo={repo}
-          selected={splitList(object.properties[picking])}
-          onDone={(list) => {
-            setPicking(null);
-            if (list) void requestGitHubChange(db, object.id, picking === 'labels' ? { kind: 'labels', labels: list } : { kind: 'assignees', assignees: list });
-          }}
-        />
-      )}
       {!token && (
         <div className="mt-2">
           <TokenHint spaceId={object.spaceId} />
@@ -377,90 +355,6 @@ function ItemActions({ object, kind }: { object: AlvObject; kind: 'issue' | 'pul
       <Waiting entries={waiting} spaceId={object.spaceId} />
       {repo && <GitHubConversation object={object} kind={kind} repo={repo} waiting={waiting} />}
     </section>
-  );
-}
-
-const CATALOG_FRESH_MS = 60 * 60 * 1000;
-
-/** The repository's labels, people and branches: the copy kept on this device at once, refreshed if old. */
-function useCatalog(repo: RepoRef) {
-  const [catalog, setCatalog] = useState<RepoCatalog | null>(() => cachedCatalog(repo));
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (catalog?.branches && Date.now() - Date.parse(catalog.at) < CATALOG_FRESH_MS) return;
-    setLoading(true);
-    fetchCatalog(repo)
-      .then(setCatalog, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false));
-    // Once per opening of the picker.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return { catalog, loading, error };
-}
-
-/**
- * Picks labels or people among what the repository offers. What is already
- * set stays offered even if the catalog does not list it (yet).
- */
-function ListPicker({
-  kind,
-  repo,
-  selected,
-  onDone,
-}: {
-  kind: 'labels' | 'assignees';
-  repo: RepoRef;
-  selected: string[];
-  onDone: (list: string[] | null) => void;
-}) {
-  const { catalog, loading, error } = useCatalog(repo);
-  const [picked, setPicked] = useState(selected);
-  const offered =
-    kind === 'labels'
-      ? (catalog?.labels ?? []).map((l) => ({ name: l.name, color: l.color, hint: l.description }))
-      : (catalog?.people ?? []).map((p) => ({ name: p, color: '', hint: null }));
-  for (const name of selected) if (!offered.some((o) => o.name === name)) offered.push({ name, color: '', hint: null });
-  const toggle = (name: string) => setPicked((list) => (list.includes(name) ? list.filter((x) => x !== name) : [...list, name]));
-  const changed = picked.length !== selected.length || picked.some((x) => !selected.includes(x));
-
-  return (
-    <div className="glass-lite mt-2 rounded-2xl p-3" data-testid={`github-pick-${kind}`}>
-      <p className="mb-2 text-[13px] text-ink-muted">{kind === 'labels' ? 'Étiquettes du dépôt' : 'Personnes qui peuvent être assignées'}</p>
-      {offered.length === 0 && (
-        <p className="text-[13px] text-ink-faint">
-          {loading ? 'Chargement depuis GitHub…' : error ? error : kind === 'labels' ? 'Ce dépôt n’a pas d’étiquette.' : 'Personne à assigner dans ce dépôt.'}
-        </p>
-      )}
-      <ul className="flex flex-wrap gap-1.5">
-        {offered.map((o) => {
-          const on = picked.includes(o.name);
-          return (
-            <li key={o.name}>
-              <button
-                type="button"
-                aria-pressed={on}
-                title={o.hint ?? undefined}
-                onClick={() => toggle(o.name)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] ring-1 ring-inset transition-colors ${on ? 'ui-active ring-amber/50' : 'ring-ink/12 hover:bg-ink/[0.07]'}`}
-              >
-                {on ? <Check size={12} /> : o.color ? <span className="size-2 rounded-full" style={{ background: `#${o.color}` }} aria-hidden /> : null}
-                {o.name}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {offered.length > 0 && error && <p className="mt-2 text-[12.5px] text-ink-faint">GitHub n’a pas répondu : liste gardée sur cet appareil.</p>}
-      <div className="mt-3 flex items-center justify-end gap-2">
-        <button type="button" onClick={() => onDone(null)} className="h-9 rounded-xl px-3 text-ink-muted hover:text-ink">
-          Annuler
-        </button>
-        <button type="button" disabled={!changed} onClick={() => onDone(picked)} className="btn-amber h-9 rounded-xl px-3.5 font-semibold disabled:opacity-60">
-          Enregistrer
-        </button>
-      </div>
-    </div>
   );
 }
 

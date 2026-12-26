@@ -4,6 +4,7 @@
  * that the search, the history, the trash and a backup read it like any page.
  * Pure: what is measured on a screen is given to these functions.
  */
+import { byUse, tagsOf } from './tags';
 import { pageBlocks, pagePrint, sharedState, type PageBlock, type SharedState } from './templates';
 import type { AlvObject, Id } from './types';
 
@@ -253,12 +254,11 @@ export function ranksToMove(pages: readonly Ranked[], moved: Id, after: Id | nul
 
 /** The tags there are, the most used first, and the pages that have all those chosen. */
 export function withTags<T extends Pick<AlvObject, 'properties'>>(pages: readonly T[], chosen: readonly string[]): { shown: T[]; tags: { tag: string; count: number }[] } {
-  const tagsOf = (p: T) => (Array.isArray(p.properties.tags) ? p.properties.tags : []);
   const shown = pages.filter((p) => chosen.every((t) => tagsOf(p).includes(t)));
   const counts = new Map<string, number>(chosen.map((t) => [t, 0]));
   // Only what leads somewhere: a tag that would leave no page is not offered.
   for (const p of shown) for (const t of new Set(tagsOf(p))) counts.set(t, (counts.get(t) ?? 0) + 1);
-  return { shown, tags: [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'fr')) };
+  return { shown, tags: byUse([...counts].map(([tag, count]) => ({ tag, count }))) };
 }
 
 // ---------------------------------------------------------------------------

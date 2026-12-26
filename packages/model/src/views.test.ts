@@ -59,7 +59,8 @@ describe('dashboard', () => {
       ['in_progress', 1],
       ['review', 0],
       ['done', 1],
-      [null, 2],
+      // The document has no status at all: it is not one without.
+      [null, 1],
     ]);
   });
 

@@ -217,7 +217,7 @@ function Checklist({ e, writing, bare, ground, hands }: { e: SheetElement; writi
             )}
             <Words
               text={item.text}
-              hint={bare ? '' : e.marks === 'number' ? 'Étape' : 'À cocher'}
+              hint={bare ? '' : e.marks === 'number' ? 'Étape' : 'Une ligne'}
               writing={writing}
               focus={i === 0 && goTo.current === null}
               onText={(text) => hands.onItems?.(e.id, items.map((x) => (x === item ? { ...x, text } : x)))}

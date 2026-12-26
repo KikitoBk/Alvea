@@ -4,9 +4,11 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { useDb, useObject, useObjectIndex, useSpaces, type TypeIndex } from '../data/hooks';
 import { changeFollowing, createFromTemplate, createTemplate, followPageTemplate, patchObject, stopFollowing } from '../data/repo';
 import { useTemplates } from '../data/templates';
+import { say } from '../data/acts';
 import { useHere } from '../data/places';
 import { useUi } from '../state/ui';
 import { FIELD } from './githubShared';
+import { Menu, MenuGroup, MenuItem } from './Menu';
 
 /** A GDD to follow, with sections to start from. Returns its id. */
 export function useNewGddTemplate(types: TypeIndex) {
@@ -99,7 +101,7 @@ function NewDocument({ types, templateId, placeId, defaultSpaceId, onDone }: { t
         >
           <LayoutTemplate size={16} /> Créer un modèle de GDD
         </button>
-        <p className="mt-3 text-[13px] text-ink-faint">Ou ouvre un document que tu as déjà, puis « En faire un modèle ».</p>
+        <p className="mt-3 text-[13px] text-ink-faint">Ou ouvre un document que tu as déjà : « Modèle », sous son titre.</p>
       </>
     );
 
@@ -156,9 +158,25 @@ function NewDocument({ types, templateId, placeId, defaultSpaceId, onDone }: { t
           {error}
         </p>
       )}
-      <button type="submit" className="btn-amber mt-1 flex h-11 items-center justify-center gap-2 self-start rounded-2xl px-5 font-semibold">
-        <FileText size={16} /> Créer le document
-      </button>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <button type="submit" className="btn-amber flex h-11 items-center justify-center gap-2 rounded-2xl px-5 font-semibold">
+          <FileText size={16} /> Créer le document
+        </button>
+        {!templates.some((t) => t.object.title === 'GDD') && defaultSpaceId && (
+          <button
+            type="button"
+            onClick={() =>
+              void newGdd(defaultSpaceId).then((made) => {
+                onDone();
+                if (made) openPage(made);
+              })
+            }
+            className="h-11 rounded-2xl px-3 text-ink-muted hover:bg-ink/[0.06] hover:text-ink"
+          >
+            Créer un modèle de GDD
+          </button>
+        )}
+      </div>
     </form>
   );
 }
@@ -176,12 +194,12 @@ const CHOICE = 'inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink/[0.06] px
 export function TemplateBar({ object, types, settle }: { object: AlvObject; types: TypeIndex; settle(): Promise<void> }) {
   const page = useMemo(() => followingPage(object.content), [object.content]);
   const isTemplate = object.properties.template === true;
-  if (types.of(object)?.key !== 'document' && !page) return null;
+  // A document like any other has nothing to tell: what it could follow is in `TemplateMenu`.
+  if (!page && !isTemplate) return null;
   return (
     <div className="mb-5 px-[54px] text-[13.5px] text-ink-muted max-md:px-4" data-testid="template-bar">
       {page && <Following object={object} settle={settle} />}
       {isTemplate && <Followed object={object} types={types} />}
-      {!page && !isTemplate && <Neither object={object} types={types} settle={settle} />}
     </div>
   );
 }
@@ -190,42 +208,53 @@ function Panel({ children }: { children: ReactNode }) {
   return <div className="mb-2 rounded-2xl bg-well px-4 py-3 ring-1 ring-ink/10 ring-inset">{children}</div>;
 }
 
-function Neither({ object, types, settle }: { object: AlvObject; types: TypeIndex; settle(): Promise<void> }) {
+/** What a document can do with templates, out of the way of those who only write. */
+export function TemplateMenu({ object, types, settle }: { object: AlvObject; types: TypeIndex; settle(): Promise<void> }) {
   const db = useDb();
   const templates = useTemplates().filter((t) => t.object.id !== object.id);
-  const [error, setError] = useState<string | null>(null);
+  const following = useMemo(() => followingPage(object.content) !== null, [object.content]);
+  if (types.of(object)?.key !== 'document' || following || object.properties.template === true) return null;
   const follow = async (id: Id) => {
-    setError(null);
     try {
       await settle();
       await followPageTemplate(db, object.id, id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      say(e instanceof Error ? e.message : String(e));
     }
   };
   return (
-    <div className="-ml-2 flex flex-wrap items-center gap-1">
-      <button type="button" onClick={() => void patchObject(db, object.id, { properties: { template: true } }, types.of(object))} className={LINK}>
-        <LayoutTemplate size={14} /> En faire un modèle
-      </button>
-      {templates.length > 0 && (
-        <select aria-label="Suivre un modèle" value="" onChange={(e) => void follow(e.target.value)} className="h-8 max-w-[220px] cursor-pointer rounded-lg bg-transparent px-2 text-[13px] font-medium text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
-          <option value="" disabled>
-            Suivre un modèle…
-          </option>
-          {templates.map((t) => (
-            <option key={t.object.id} value={t.object.id}>
-              {t.object.title || 'Sans titre'}
-            </option>
-          ))}
-        </select>
+    <Menu label="Modèle" width={300} buttonClass="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[13px] text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink" button={() => <><LayoutTemplate size={13} /> Modèle</>}>
+      {(close) => (
+        <>
+          <MenuItem
+            icon={<LayoutTemplate size={16} />}
+            hint="d’autres le suivront"
+            onClick={() => {
+              close();
+              void patchObject(db, object.id, { properties: { template: true } }, types.of(object));
+            }}
+          >
+            En faire un modèle
+          </MenuItem>
+          {templates.length > 0 && (
+            <MenuGroup title="Suivre un modèle" className="!pb-0">
+              {templates.map((t) => (
+                <MenuItem
+                  key={t.object.id}
+                  icon={<FileText size={16} />}
+                  onClick={() => {
+                    close();
+                    void follow(t.object.id);
+                  }}
+                >
+                  {t.object.title || 'Sans titre'}
+                </MenuItem>
+              ))}
+            </MenuGroup>
+          )}
+        </>
       )}
-      {error && (
-        <span role="alert" className="text-danger">
-          {error}
-        </span>
-      )}
-    </div>
+    </Menu>
   );
 }
 

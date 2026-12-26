@@ -1,4 +1,4 @@
-import type { AlvObject, Id, PropertyValues, Space, ViewDef } from '@alvea/model';
+import type { AlvObject, Id, PropertyValues, Sort, Space, ViewDef } from '@alvea/model';
 import { lazy } from 'react';
 import type { TypeIndex } from '../data/hooks';
 import { GraphView } from './graph/GraphView';
@@ -18,6 +18,9 @@ const PagesView = lazy(() => import('./PagesView').then((m) => ({ default: m.Pag
 export function ViewBody({
   spaceId,
   onCreate,
+  onSort,
+  onKeep,
+  onKind,
   ...props
 }: {
   view: ViewDef;
@@ -27,6 +30,11 @@ export function ViewBody({
   showSpace: boolean;
   /** Where what is made on a canvas goes. */
   spaceId: Id | null;
+  /** Sorted by a click on a column of a table. */
+  onSort?(sort: Sort[]): void;
+  /** Shows those behind a number of the summary. */
+  onKeep?(field: string, value: string): void;
+  onKind?(typeKey: string): void;
   onCreate(properties?: PropertyValues, typeKey?: string, placeId?: Id, title?: string): Promise<Id | undefined>;
 }) {
   const { view } = props;
@@ -40,16 +48,16 @@ export function ViewBody({
     case 'list':
       return <ListView key={view.id} {...props} onCreate={(p, title) => void onCreate(p, undefined, undefined, title)} />;
     case 'calendar':
-      return <CalendarView key={view.id} {...props} onCreate={(p, typeKey) => void onCreate(p, typeKey, view.query.within)} />;
+      return <CalendarView key={view.id} {...props} onCreate={(p, typeKey, title) => void onCreate(p, typeKey, view.query.within, title)} />;
     case 'gallery':
       return <GalleryView key={view.id} {...props} onCreate={() => void onCreate()} />;
     case 'dashboard':
-      return <DashboardView key={view.id} {...props} />;
+      return <DashboardView key={view.id} {...props} onKeep={onKeep} onKind={onKind} />;
     case 'notebook':
       return <NotebookView key={view.id} {...props} spaceId={spaceId} />;
     case 'pages':
       return <PagesView key={view.id} {...props} />;
     default:
-      return <TableView key={view.id} {...props} onCreate={() => void onCreate()} />;
+      return <TableView key={view.id} {...props} onSort={onSort} onCreate={(title) => void onCreate({}, undefined, undefined, title)} />;
   }
 }

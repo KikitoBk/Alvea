@@ -1,5 +1,5 @@
 import { MEDIA_KINDS, type Id, type ObjectType, type Space } from '@alvea/model';
-import { ChevronDown, Clapperboard, Ellipsis, GitBranch, Hexagon as HexIcon, LayoutTemplate, Paperclip, Plus, Shapes, Table2 } from 'lucide-react';
+import { ChevronDown, Clapperboard, Ellipsis, GitBranch, Hexagon as HexIcon, LayoutTemplate, Paperclip, Plus, Shapes } from 'lucide-react';
 import { useState } from 'react';
 import type { TypeIndex } from '../data/hooks';
 import { useUi, type AddKind } from '../state/ui';
@@ -23,8 +23,6 @@ interface Making {
   onMain(): void;
   onCreate(typeKey: string): void;
   onFiles(): void;
-  onGddTemplate(): void;
-  onView(): void;
 }
 
 /**
@@ -68,7 +66,7 @@ export function CreateMenu({ spaces, onTarget, ...making }: Making & { spaces: S
   );
 }
 
-function Choices({ types, target, main, onMain, onCreate, onFiles, onGddTemplate, onView, close }: Making & { close(): void }) {
+function Choices({ types, target, main, onMain, onCreate, onFiles, close }: Making & { close(): void }) {
   const ui = useUi.getState();
   const [whole, setWhole] = useState(false);
   const own = types.list.filter((t) => t.spaceId !== null);
@@ -135,9 +133,6 @@ function Choices({ types, target, main, onMain, onCreate, onFiles, onGddTemplate
             <MenuItem icon={<LayoutTemplate size={16} />} onClick={run(() => ui.setTemplateDialog({}))}>
               Depuis un modèle…
             </MenuItem>
-            <MenuItem icon={<LayoutTemplate size={16} />} onClick={run(onGddTemplate)}>
-              Modèle de GDD
-            </MenuItem>
           </MenuGroup>
           <MenuGroup title="Jeux, films, livres">
             {MEDIA_KINDS.map((k) => media(k.kind, k.label, '', 'media_item'))}
@@ -147,9 +142,6 @@ function Choices({ types, target, main, onMain, onCreate, onFiles, onGddTemplate
           <MenuGroup title="À ta façon">
             <MenuItem icon={<Shapes size={16} />} onClick={run(() => ui.setTypeDialog({ spaceId, create: true }))}>
               Nouveau type…
-            </MenuItem>
-            <MenuItem icon={<Table2 size={16} />} onClick={run(onView)}>
-              Vue
             </MenuItem>
           </MenuGroup>
         </div>

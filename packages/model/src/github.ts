@@ -88,9 +88,6 @@ export function joinList(list: readonly string[]): string | null {
   return list.join(', ') || null;
 }
 
-export function splitList(value: unknown): string[] {
-  return typeof value === 'string' ? value.split(',').map((x) => x.trim()).filter(Boolean) : [];
-}
 
 /** "head → base" for one entry of GitHub's "list pull requests". */
 export function branchOf(json: Record<string, unknown>): string | undefined {
@@ -185,7 +182,7 @@ export type GitHubChange =
   | { kind: 'assignees'; assignees: string[] }
   | { kind: 'comment'; body: string }
   /** `sent`: when it was first sent. Without an answer it may be there already: looked for before it is sent again. */
-  | { kind: 'create_issue'; title: string; body: string; sent?: string }
+  | { kind: 'create_issue'; title: string; body: string; labels?: string[]; sent?: string }
   /** A branch for an issue, started from `base`. */
   | { kind: 'create_branch'; name: string; base: string }
   /** Takes back the branch of an issue, only while it has nothing `base` has not. */
@@ -262,7 +259,7 @@ export function githubRequest(
   startSha?: string,
 ): GitHubRequest {
   const base = `/repos/${repo.owner}/${repo.name}`;
-  if (change.kind === 'create_issue') return { method: 'POST', path: `${base}/issues`, body: { title: change.title, body: change.body } };
+  if (change.kind === 'create_issue') return { method: 'POST', path: `${base}/issues`, body: { title: change.title, body: change.body, ...(change.labels?.length ? { labels: change.labels } : {}) } };
   if (change.kind === 'create_branch') {
     if (!startSha) throw new Error('A new branch needs the commit it starts from.');
     return { method: 'POST', path: `${base}/git/refs`, body: { ref: `refs/heads/${change.name}`, sha: startSha } };

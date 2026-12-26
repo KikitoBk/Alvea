@@ -1,8 +1,8 @@
-import { kindKey, type Id, type PropertyValues, type ViewDef } from '@alvea/model';
+import { kindKey, matchesFilter, startsWith, type AlvObject, type Id, type PropertyValues, type ViewDef } from '@alvea/model';
 import { useRef } from 'react';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { createObject, createRelation } from '../data/repo';
-import { useUi, type AddKind } from '../state/ui';
+import { placeKey, useUi, type AddKind } from '../state/ui';
 import { defaultTypeFor } from './viewModel';
 
 /** The kind a view is about, from its filter ("Films et séries": film). */
@@ -55,12 +55,17 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
       useUi.getState().setSheetDialog({ spaceId, placeId: (typeKey ? placeId : within) ?? insideId });
       return undefined;
     }
+    // Made among what one keeps to: it has what they all have, or it would vanish as it comes.
+    const filters = view?.query.filters ?? [];
+    const own = { ...startsWith(filters, type), ...properties };
     // A type of one's own lives in its alvéole, wherever it is used from.
-    const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title, properties });
+    const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title, properties: own });
     // Made from a view of what is in something: it goes in it, or it would vanish.
     const holder = (typeKey ? placeId : within) ?? insideId;
     if (holder) await createRelation(db, id, holder, 'relation.belongs_to');
-    useUi.getState().showMade(kindKey(type.key, properties));
+    const ui = useUi.getState();
+    ui.showMade(kindKey(type.key, own));
+    if (filters.length > 0 && !filters.every((f) => matchesFilter({ id, title, properties: own } as AlvObject, f, type))) ui.keepToAll(placeKey(ui), {});
     if (!title) made(id, type.key);
     return id;
   };

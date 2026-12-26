@@ -1,4 +1,5 @@
 import {
+  addDays,
   dayOf,
   DAY_REMINDERS,
   daysOf,
@@ -20,11 +21,12 @@ import {
   type PropertyValues,
 } from '@alvea/model';
 import { BellRing, Bell, CalendarPlus, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { allowNotifications, useNotifier } from '../data/notices';
 import { usePush } from '../data/push';
 import { Popover } from './Menu';
 import { saveFile } from './saveFile';
+import { useAhead } from './useAhead';
 
 const FIELD = 'h-10 min-w-0 rounded-xl bg-field px-3 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -35,12 +37,13 @@ const at = (day: string, time: string) => new Date(`${day}T${time}`);
  * A date (decision 0029): a day, a time, from when to when, and the reminders
  * before it. Everything applies as it is changed.
  */
-export function WhenField({ def, value, properties, onChange, item, fixed = false }: { def: PropertyDef; value: PropertyValue | undefined; properties?: PropertyValues; onChange(patch: PropertyValues): void; item?: CalendarItem; /** Changed elsewhere: only its reminders are set here. */ fixed?: boolean }) {
+export function WhenField({ def, value, properties, onChange, item, fixed = false, startOpen }: { def: PropertyDef; value: PropertyValue | undefined; properties?: PropertyValues; onChange(patch: PropertyValues): void; item?: CalendarItem; /** Changed elsewhere: only its reminders are set here. */ fixed?: boolean; startOpen?: boolean }) {
   const when = parseWhen(value);
   const reminders = properties ? remindersOf(properties).filter((r) => r.field === def.key).map((r) => r.minutes) : [];
   return (
     <Popover
       label={def.label}
+      startOpen={startOpen}
       width={318}
       buttonClass="flex h-7 w-full items-center gap-1.5 rounded-lg px-1.5 text-left whitespace-nowrap transition-colors hover:bg-ink/[0.06]"
       button={
@@ -89,25 +92,6 @@ function DayInput({ value, onChange, ...rest }: { value: string; onChange(day: s
   );
 }
 
-/** What was just chosen, ahead of its way through the database and back. */
-function useAhead(value: string | null): [string | null, (next: string) => void] {
-  const [shown, setShown] = useState(value);
-  const sent = useRef<string | null>(null);
-  useEffect(() => {
-    if (sent.current !== null && sent.current !== value) return; // an earlier one, on its way
-    sent.current = null;
-    setShown(value);
-  }, [value]);
-  return [
-    shown,
-    (next) => {
-      if (next === value) return;
-      sent.current = next;
-      setShown(next);
-    },
-  ];
-}
-
 function WhenEditor({ def, value: saved, reminders, properties, onChange, close, item }: { def: PropertyDef; value: string | null; reminders: number[] | null; properties: PropertyValues; onChange(patch: PropertyValues): void; close(): void; item?: CalendarItem }) {
   const [value, setAhead] = useAhead(saved);
   const when = parseWhen(value);
@@ -138,8 +122,20 @@ function WhenEditor({ def, value: saved, reminders, properties, onChange, close,
   };
   const now = { start: start || dayOf(new Date()), end, allDay, from, to };
 
+  const today = dayOf(new Date());
   return (
     <div className="flex flex-col gap-3 p-4">
+      <div role="group" aria-label="Raccourcis" className="grid grid-cols-3 gap-1.5">
+        {[
+          { label: 'Aujourd’hui', day: today },
+          { label: 'Demain', day: addDays(today, 1) },
+          { label: 'Dans 7 jours', day: addDays(today, 7) },
+        ].map(({ label, day }) => (
+          <button key={label} type="button" aria-pressed={start === day} onClick={() => write({ ...now, start: day, end: end && day > end ? null : end })} className={`h-9 rounded-xl text-[13px] font-medium ring-1 ring-inset transition-colors ${start === day ? 'ui-active ring-transparent' : 'text-ink-muted ring-line hover:bg-ink/[0.06] hover:text-ink'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <DayInput aria-label="Début" autoFocus className={FIELD} value={start} onChange={(day) => write({ ...now, start: day, end: end && day > end ? null : end })} />
         {!allDay && <input type="time" aria-label="Heure de début" className={`${FIELD} w-[104px]`} value={from} onChange={(e) => e.target.value && write({ ...now, from: e.target.value })} />}

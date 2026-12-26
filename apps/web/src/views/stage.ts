@@ -7,9 +7,12 @@ const NARROW = '(max-width: 767px)';
 const isNarrow = () => typeof window !== 'undefined' && window.matchMedia(NARROW).matches;
 
 export function stagePadding() {
+  // What one keeps to is laid over the top (`FilterBar`): one line, or two.
+  const bar = typeof document !== 'undefined' ? document.querySelector('[data-testid="filter-bar"]')?.getBoundingClientRect() : undefined;
+  const top = Math.max(isNarrow() ? 90 : 100, (bar?.bottom ?? 0) + 18);
   return isNarrow()
-    ? ({ top: '90px', left: '24px', right: '24px', bottom: '120px' } as const)
-    : ({ top: '100px', left: '150px', right: '48px', bottom: '80px' } as const);
+    ? ({ top: `${top}px`, left: '24px', right: '24px', bottom: '120px' } as const)
+    : ({ top: `${top}px`, left: '150px', right: '48px', bottom: '80px' } as const);
 }
 
 /** Offsets for panels placed inside a full-bleed view. */

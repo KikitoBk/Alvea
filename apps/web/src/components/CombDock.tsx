@@ -33,7 +33,9 @@ export function CombDock({ view, types }: { /** The one that is open. */ view?: 
   const overview = useUi((s) => s.overview);
   const views = useAllViews();
   const go = (step: Pick<Step, 'at' | 'go'>) => () => {
-    const { viewBySpace, openViewAt } = useUi.getState();
+    const { viewBySpace, openViewAt, spaceId, door, insideId, pageId } = useUi.getState();
+    // Pressed where one is already: back to its alvéoles, as one goes back to the top of anything.
+    if (overview && !pageId && placeKey(step.at) === placeKey({ spaceId, door, insideId })) return step.go();
     const last = viewBySpace[placeKey(step.at)];
     const there = overview && view ? viewLike(viewsHere(views, { spaceId: step.at.spaceId, placeId: step.at.insideId }, currentUserId(), last), view, last) : undefined;
     if (there && (!there.config.way || staysIn(there.renderer, holdsAt(here, step.at, types)))) openViewAt(step.at, there.id);

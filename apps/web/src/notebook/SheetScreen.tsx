@@ -1,7 +1,8 @@
-import type { AlvObject, Id } from '@alvea/model';
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Expand, PencilLine, Redo2, Shrink, Tag, Undo2 } from 'lucide-react';
+import { tagsOf, type AlvObject, type Id } from '@alvea/model';
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Expand, PanelRight, PencilLine, Redo2, Shrink, Tag, Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { TagPopover } from '../components/Tags';
 import { useDb, useObject, type TypeIndex } from '../data/hooks';
 import { patchObject } from '../data/repo';
 import { shelf, useNotebookHere, useSheet } from '../data/sheets';
@@ -47,7 +48,7 @@ export default function SheetScreen({ first, types }: { first: Id; types: TypeIn
       ) : (
         <>
           <SheetReader pages={pages} object={object} onShow={setId} />
-          <Header object={object} onMode={() => setEditing(true)} />
+          <Header object={object} types={types} onMode={() => setEditing(true)} />
         </>
       )}
     </div>,
@@ -62,7 +63,7 @@ function Editing({ object, types, before, after, onShow, onRead }: { object: Alv
     <>
       <Light />
       <SheetEditor object={object} page={page} onTitle={(title) => void patchObject(db, object.id, { title }, types.of(object))} />
-      <Header object={object} page={page} onMode={onRead} />
+      <Header object={object} types={types} page={page} onMode={onRead} />
       {/* The next ones are at its sides, when there is room for it. */}
       {before && <Side side="left" onClick={() => onShow(before)} />}
       {after && <Side side="right" onClick={() => onShow(after)} />}
@@ -71,9 +72,10 @@ function Editing({ object, types, before, after, onShow, onRead }: { object: Alv
 }
 
 /** `page`: while one changes it. */
-function Header({ object, page, onMode }: { object: AlvObject; page?: ReturnType<typeof useSheet>; onMode(): void }) {
+function Header({ object, types, page, onMode }: { object: AlvObject; types: TypeIndex; page?: ReturnType<typeof useSheet>; onMode(): void }) {
   const leave = useUi((s) => s.leavePage);
-  const told = useUi((s) => s.selectedId === object.id);
+  const db = useDb();
+  const tags = tagsOf(object);
   return (
     <header className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-center gap-2 [&>*]:pointer-events-auto">
       <div className="liquid liquid-dense flex min-w-0 items-center rounded-full p-1">
@@ -94,9 +96,34 @@ function Header({ object, page, onMode }: { object: AlvObject; page?: ReturnType
         </div>
       )}
       <div className="liquid liquid-dense flex rounded-full p-1">
-        <button type="button" onClick={() => useUi.getState().select(told ? null : object.id)} aria-label="Tags et détails" title="Tags et détails" aria-expanded={told} className={`${ROUND} ${told ? 'ui-active' : ''}`}>
-          <Tag size={18} />
-        </button>
+        <TagPopover
+          label="Tags de la page"
+          buttonLabel={tags.length > 0 ? `Tags de la page : ${tags.join(', ')}` : 'Tags de la page'}
+          buttonClass={`flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-3 transition-colors hover:bg-ink/[0.07] ${tags.length > 0 ? 'text-ink' : 'text-ink-muted'}`}
+          button={
+            <>
+              <Tag size={18} className="shrink-0" />
+              <span className="max-w-52 truncate text-[14px] font-medium max-lg:hidden">{tags.length > 0 ? tags.join(', ') : 'Tags'}</span>
+              {tags.length > 0 && <span className="text-[13px] font-semibold tabular-nums lg:hidden">{tags.length}</span>}
+            </>
+          }
+          align="right"
+          value={tags}
+          spaceId={object.spaceId}
+          onChange={(next) => void patchObject(db, object.id, { properties: { tags: next.length > 0 ? next : null } }, types.of(object))}
+          foot={(close) => (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                useUi.getState().select(object.id);
+              }}
+              className="mx-2 mb-2 flex h-9 w-[calc(100%-16px)] items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-ink-muted hover:bg-ink/[0.06] hover:text-ink"
+            >
+              <PanelRight size={14} className="shrink-0" /> Où elle est, ses liens, sa date
+            </button>
+          )}
+        />
         <button type="button" onClick={onMode} className={`flex h-11 items-center gap-2 rounded-full px-4 font-semibold ${page ? 'btn-amber' : 'hover:bg-ink/[0.07]'}`}>
           {page ? <BookOpen size={17} /> : <PencilLine size={17} />} {page ? 'Lire' : 'Modifier'}
         </button>

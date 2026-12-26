@@ -25,6 +25,7 @@ import { useDb, useObjects, useSpaces, useViews, type TypeIndex } from '../data/
 import { createType, createView, deleteType, editTypeProperties, previewKind, setPropertyKind, updateType, type TypeLook } from '../data/repo';
 import { useUi } from '../state/ui';
 import { Badge, Hexagon, ICON_CHOICES, TONE_LABELS, ToneDot, typeColor, TypeIcon } from './ui';
+import { KIND_ICONS } from './kindIcons';
 import { useDraft } from './useDraft';
 
 /**
@@ -32,16 +33,6 @@ import { useDraft } from './useDraft';
  * what one adds to the built-in ones. Changes apply as they are made.
  */
 
-export const KIND_ICONS: Record<PropertyKind, LucideIcon> = {
-  text: TextCursorInput,
-  number: Hash,
-  select: CircleChevronDown,
-  multiSelect: ListChecks,
-  checkbox: SquareCheck,
-  date: CalendarDays,
-  url: Link,
-  rating: Star,
-};
 const KINDS = Object.keys(KIND_LABELS) as PropertyKind[];
 
 const FIELD = 'h-10 w-full min-w-0 rounded-xl bg-field px-3 ring-1 ring-line outline-none ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber';
@@ -164,12 +155,15 @@ function TypeLine({ type, active, added = 0, onClick }: { type: ObjectType; acti
 // ---------------------------------------------------------------------------
 // Making a type
 
-const STARTS = ['status', 'priority', 'due', 'tags'];
+/** Tags are there anyway (decision 0053). */
+const STARTS = ['status', 'priority', 'due', 'assignee'];
 
 function NewType({ spaceId, count }: { spaceId: Id; count: number }) {
   const db = useDb();
   const set = useUi((s) => s.setTypeDialog);
   const openView = useUi((s) => s.openView);
+  /** The alvéole one is in: that is where its view is wanted. */
+  const place = useUi((s) => (s.spaceId === spaceId ? s.insideId : null));
   const [look, setLook] = useState<TypeLook>({ name: '', pluralName: '', icon: 'star', color: TYPE_COLORS[count % TYPE_COLORS.length]! });
   const [plural, setPlural] = useState<string | null>(null);
   const [starts, setStarts] = useState<string[]>([]);
@@ -182,7 +176,7 @@ function NewType({ spaceId, count }: { spaceId: Id; count: number }) {
     if (!look.name.trim() || busy) return;
     setBusy(true);
     const id = await createType(db, spaceId, { ...look, pluralName }, COMMON_PROPERTIES.filter((d) => starts.includes(d.key)));
-    if (withView) openView(spaceId, await createView(db, spaceId, { name: pluralName, renderer: 'table', query: { typeKeys: [`own.${id}`] }, config: {} }));
+    if (withView) openView(spaceId, await createView(db, spaceId, { name: pluralName, renderer: 'table', query: { typeKeys: [`own.${id}`] }, config: place ? { place } : {} }));
     // Closed in the meantime: it stays closed.
     if (useUi.getState().typeDialog) set({ spaceId, typeId: id, add: true });
   };

@@ -1,5 +1,5 @@
 import { CELLS, type Kind, type Tabs as TabSet, type ViewDef, type ViewRenderer } from '@alvea/model';
-import { ChevronDown, Ellipsis, Hexagon as HexIcon, LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Ellipsis, Hexagon as HexIcon, LayoutGrid, Pin, PinOff, Plus, SlidersHorizontal } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { RENDERER_ICONS } from '../views/rendererIcons';
 import { Menu, MenuGroup, MenuItem } from './Menu';
@@ -28,14 +28,15 @@ interface Bar extends TabSet {
   openId: string | null;
   onCells(): void;
   onOpen(id: string): void;
-  /** Puts one of the others among the tabs, and opens it. */
-  onAdd(view: ViewDef): void;
+  /** Whether the open one is among the tabs for good; null when there is nothing to choose. */
+  kept: boolean | null;
+  onKeep(on: boolean): void;
   onNew(): void;
   onSettings(): void;
 }
 
 /** What one does to the views: set the one that is open, look in another way. */
-function Settle({ more, openId, onAdd, onNew, onSettings, close }: Pick<Bar, 'more' | 'openId' | 'onAdd' | 'onNew' | 'onSettings'> & { close(): void }) {
+function Settle({ more, openId, kept, onKeep, onOpen, onNew, onSettings, close }: Pick<Bar, 'more' | 'openId' | 'kept' | 'onKeep' | 'onOpen' | 'onNew' | 'onSettings'> & { close(): void }) {
   const run = (action: () => void) => () => {
     close();
     action();
@@ -47,11 +48,16 @@ function Settle({ more, openId, onAdd, onNew, onSettings, close }: Pick<Bar, 'mo
           Régler cette vue
         </MenuItem>
       )}
+      {kept !== null && (
+        <MenuItem icon={kept ? <PinOff size={16} /> : <Pin size={16} />} onClick={run(() => onKeep(!kept))}>
+          {kept ? 'Retirer des onglets' : 'Garder dans les onglets'}
+        </MenuItem>
+      )}
       <MenuGroup title="Regarder autrement" className="mt-1 !pb-0">
-        {more.map((v) => {
+        {more.filter((v) => v.id !== openId).map((v) => {
           const Icon = iconOf(v);
           return (
-            <MenuItem key={v.id} icon={<Icon size={16} />} hint={FOR[v.renderer]} onClick={run(() => onAdd(v))}>
+            <MenuItem key={v.id} icon={<Icon size={16} />} hint={FOR[v.renderer]} onClick={run(() => onOpen(v.id))}>
               {v.name}
             </MenuItem>
           );

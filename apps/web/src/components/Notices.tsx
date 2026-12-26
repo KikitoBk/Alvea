@@ -74,7 +74,7 @@ function Panel({ lines, fresh, objects, types, close }: { lines: NoticeLine[]; f
         <h2 className="font-display text-[20px] font-bold">Notifications</h2>
         {(quiet || permission !== 'default') && (
           <button type="button" aria-pressed={quiet} onClick={() => setQuiet(!quiet)} title={quiet ? 'Cet appareil ne prévient plus' : 'Ne plus prévenir sur cet appareil'} className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
-            {quiet ? <BellOff size={14} /> : <BellRing size={14} />} {quiet ? 'En silence' : 'Actives ici'}
+            {quiet ? <BellOff size={14} /> : <BellRing size={14} />} {quiet ? 'En silence' : permission === 'granted' ? 'Actives ici' : 'Dans l’app seulement'}
           </button>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { insideOf, issueTitles, type AlvObject, type Id, type IssueStatus } from '@alvea/model';
+import { insideOf, issueTitles, repoSlug, type AlvObject, type Id, type IssueStatus } from '@alvea/model';
 import { CircleCheck, CloudUpload, GitBranch, GitPullRequest, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { say } from '../data/acts';
@@ -8,6 +8,8 @@ import { useHere } from '../data/places';
 import { createIssues } from '../data/repo';
 import { useUi, type IssuesRequest } from '../state/ui';
 import { Dialog } from './Dialog';
+import { colorsOf, GitHubPick } from './GitHubLists';
+import { TagChip } from './Tags';
 import { AREA, FormButtons, TokenHint, useGitHub, useOnline } from './githubShared';
 
 /** Issues written as a list, and what a card says of them (decision 0047). */
@@ -36,7 +38,10 @@ export function IssuesDialog({ request }: { request: IssuesRequest }) {
   }, [objects, places, spaceId, placeId, atHome]);
   const [picked, setPicked] = useState<Id | null>(last);
   const [text, setText] = useState(kept);
+  const [labels, setLabels] = useState<string[]>([]);
   const repository = repos.find((r) => r.id === picked) ?? repos[0];
+  const ref = repository ? repoOf(repository) : null;
+  const colors = colorsOf(ref);
   const titles = issueTitles(text);
   const close = () => useUi.getState().setIssuesDialog(null);
 
@@ -44,7 +49,7 @@ export function IssuesDialog({ request }: { request: IssuesRequest }) {
     if (!repository || titles.length === 0) return;
     last = repository.id;
     const inside = placeId && !near.includes(repository) && objects.get(placeId)?.spaceId === repository.spaceId ? placeId : undefined;
-    await createIssues(db, { repositoryId: repository.id, titles, inside, properties: request.properties });
+    await createIssues(db, { repositoryId: repository.id, titles, inside, labels, properties: request.properties });
     kept = '';
     useUi.getState().showMade('issue');
     close();
@@ -98,7 +103,7 @@ export function IssuesDialog({ request }: { request: IssuesRequest }) {
           {repos.length > 1 ? (
             <label className="flex items-center gap-2.5 text-ink-muted">
               Dans
-              <select value={repository.id} onChange={(e) => setPicked(e.target.value)} className="h-10 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber">
+              <select value={repository.id} onChange={(e) => (setPicked(e.target.value), setLabels([]))} className="h-10 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber">
                 {repos.map((r) => (
                   <option key={r.id} value={r.id}>
                     {String(r.properties.repo)}
@@ -109,6 +114,15 @@ export function IssuesDialog({ request }: { request: IssuesRequest }) {
           ) : (
             <p className="text-[13px] text-ink-muted">Sur {String(repository.properties.repo)}, visible de tous ceux qui voient le dépôt.</p>
           )}
+          <div role="group" aria-label="Étiquettes" className="flex min-h-8 flex-wrap items-center gap-1.5">
+            {labels.map((l) => (
+              <TagChip key={l} color={colors.get(l) ?? 'var(--color-ink-faint)'} onRemove={() => setLabels(labels.filter((x) => x !== l))}>
+                {l}
+              </TagChip>
+            ))}
+            {ref && <GitHubPick key={repoSlug(ref)} repo={ref} kind="labels" held={labels} onChange={setLabels} add={labels.length === 0} />}
+            {labels.length > 0 && titles.length > 1 && <span className="text-[13px] text-ink-faint">sur chacune</span>}
+          </div>
           <FormButtons submit={titles.length === 0 ? 'Créer' : `Créer ${some(titles.length)}`} disabled={titles.length === 0} onCancel={close} />
         </form>
       )}

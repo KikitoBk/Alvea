@@ -1,14 +1,17 @@
 import { MEDIA_KINDS, findUrl, kindKey, linkRef, mediaProperties, siteOf, titleFromUrl, youtubeId, type Id, type PropertyValues } from '@alvea/model';
-import { ExternalLink, Search, X } from 'lucide-react';
+import { ChevronDown, ExternalLink, Hexagon as HexIcon, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { videoFacts } from '../data/catalog';
 import { useDb, useSpaces } from '../data/hooks';
+import { useHere } from '../data/places';
 import { addEntry, moveObjects, type NewEntry } from '../data/repo';
 import { rememberSpace } from '../shared';
 import { useUi, type AddKind, type AddRequest } from '../state/ui';
 import { CatalogResults } from './CatalogResults';
 import { FIELD } from './githubShared';
 import { PlaceChips } from './InPlaces';
+import { Popover } from './Menu';
+import { TagEditor } from './Tags';
 
 const KINDS: ReadonlyArray<{ kind: AddKind; label: string }> = [...MEDIA_KINDS.map(({ kind, label }) => ({ kind, label })), { kind: 'video', label: 'Vidéo' }, { kind: 'link', label: 'Lien' }];
 const KIND_KEY = 'alvea.add.kind';
@@ -36,9 +39,11 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
   const [places, setPlaces] = useState<ReadonlySet<Id>>(new Set(request.placeId ? [request.placeId] : []));
   /** Alvéoles made from here: chosen for another alvéole, they go there too. */
   const [mine, setMine] = useState<readonly Id[]>([]);
-  const [tags, setTags] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [added, setAdded] = useState<ReadonlyMap<string, { id: Id; existed: boolean }>>(new Map());
   const url = findUrl(text);
+  const { places: known } = useHere();
+  const into = [...places].flatMap((id) => known.objects.get(id)?.title ?? []).join(', ') || spaces.find((s) => s.id === spaceId)?.name || '';
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
@@ -49,11 +54,7 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
 
   const add = async (typeId: NewEntry['typeId'], title: string, properties: PropertyValues) => {
     if (!spaceId) return;
-    const own = tags
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
-    const made = await addEntry(db, { spaceId, typeId, title, properties: { ...properties, ...(own.length ? { tags: own } : {}) }, lists: [...places] });
+    const made = await addEntry(db, { spaceId, typeId, title, properties: { ...properties, ...(tags.length ? { tags } : {}) }, lists: [...places] });
     rememberSpace(spaceId);
     useUi.getState().showMade(kindKey(typeId.slice('type.'.length), properties));
     setAdded((m) => new Map(m).set(String(properties.ref), made));
@@ -65,27 +66,6 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
       <section role="dialog" aria-label="Ajouter un jeu, un film, un lien…" onMouseDown={(e) => e.stopPropagation()} className="glass-strong animate-pop w-full rounded-[22px] p-5" data-testid="add-media">
         <header className="mb-3 flex items-center justify-between gap-3">
           <h2 className="font-display text-[26px] leading-tight font-bold">Ajouter</h2>
-          {spaces.length > 1 && (
-            <select
-              aria-label="Dans quelle alvéole"
-              value={spaceId ?? ''}
-              onChange={(e) => {
-                const next = e.target.value;
-                // An alvéole just named, with nothing in it yet, was meant for there.
-                const along = added.size === 0 ? mine.filter((id) => places.has(id)) : [];
-                setSpaceId(next);
-                setPlaces(new Set(along));
-                if (along.length > 0) void moveObjects(db, along, next);
-              }}
-              className="ml-auto h-9 max-w-[45%] min-w-0 rounded-xl bg-field px-2.5 text-[13.5px] ring-1 ring-line ring-inset"
-            >
-              {spaces.map((s) => (
-                <option key={s.id} value={s.id}>
-                  dans {s.name}
-                </option>
-              ))}
-            </select>
-          )}
           <button type="button" onClick={close} aria-label="Fermer" className="shrink-0 rounded-full p-1.5 text-ink-muted hover:bg-ink/[0.07]">
             <X size={18} />
           </button>
@@ -113,25 +93,68 @@ export default function AddMedia({ request, defaultSpaceId }: { request: AddRequ
           </div>
         )}
 
+        {/* Said, and changed when it is not that: what one looks for has the room. */}
         {spaceId && (
-          <div className="mt-3 flex flex-col gap-2 rounded-2xl bg-well p-3">
-            <PlaceChips
-              media
-              key={spaceId}
-              spaceId={spaceId}
-              chosen={places}
-              within={spaceId === request.spaceId || !request.spaceId ? request.placeId : undefined}
-              onMade={(id) => setMine((m) => [...m, id])}
-              onToggle={(id, on) =>
-                setPlaces((s) => {
-                  const next = new Set(s);
-                  if (on) next.add(id);
-                  else next.delete(id);
-                  return next;
-                })
+          <div className="mt-2.5 flex flex-wrap items-center gap-1 border-t border-line pt-2">
+            <Popover
+              label="Où l’ajouter"
+              buttonLabel={`Va dans ${into} : changer`}
+              width={340}
+              buttonClass="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full px-2.5 text-[13.5px] text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink"
+              button={
+                <>
+                  <HexIcon size={14} className="shrink-0 text-amber" />
+                  <span className="truncate">
+                    Va dans <strong className="font-semibold text-ink">{into}</strong>
+                  </span>
+                  <ChevronDown size={13} className="shrink-0" />
+                </>
               }
-            />
-            <input aria-label="Tags" placeholder="Tags, séparés par des virgules" value={tags} onChange={(e) => setTags(e.target.value)} className={`${FIELD} h-9 text-[13.5px]`} />
+            >
+              {() => (
+                <div className="flex flex-col gap-3 p-3.5">
+                  {spaces.length > 1 && (
+                    <select
+                      aria-label="Dans quelle alvéole"
+                      value={spaceId}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        // An alvéole just named, with nothing in it yet, was meant for there.
+                        const along = added.size === 0 ? mine.filter((id) => places.has(id)) : [];
+                        setSpaceId(next);
+                        setPlaces(new Set(along));
+                        setTags([]);
+                        if (along.length > 0) void moveObjects(db, along, next);
+                      }}
+                      className="h-10 w-full rounded-xl bg-field px-2.5 ring-1 ring-line ring-inset"
+                    >
+                      {spaces.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <PlaceChips
+                    media
+                    key={spaceId}
+                    spaceId={spaceId}
+                    chosen={places}
+                    within={spaceId === request.spaceId || !request.spaceId ? request.placeId : undefined}
+                    onMade={(id) => setMine((m) => [...m, id])}
+                    onToggle={(id, on) =>
+                      setPlaces((s) => {
+                        const next = new Set(s);
+                        if (on) next.add(id);
+                        else next.delete(id);
+                        return next;
+                      })
+                    }
+                  />
+                </div>
+              )}
+            </Popover>
+            <TagEditor label="Tags" add="Tag" value={tags} spaceId={spaceId} onChange={setTags} />
           </div>
         )}
 

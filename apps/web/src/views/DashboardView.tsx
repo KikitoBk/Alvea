@@ -1,4 +1,4 @@
-import { formatWhen, summarize, type AlvObject, type Count, type Space, type ViewDef } from '@alvea/model';
+import { formatWhen, NONE, summarize, type AlvObject, type Count, type Space, type ViewDef } from '@alvea/model';
 import { AlertTriangle } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { TypeIcon, typeColor } from '../components/ui';
@@ -18,7 +18,7 @@ function localToday(): string {
  * A summary of what the view's query selects: a few counts, where things
  * stand, what is late and what is coming. Same filters as any other view.
  */
-export function DashboardView({ view, objects, types, spaces }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space> }) {
+export function DashboardView({ view, objects, types, spaces, onKeep, onKind }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space>; /** Shows those behind a number. */ onKeep?(field: string, value: string): void; onKind?(typeKey: string): void }) {
   const rows = useViewObjects(view, objects, types);
   const groupKey = view.config.groupBy ?? 'status';
   const groupDef = viewTypes(view, types)
@@ -29,16 +29,20 @@ export function DashboardView({ view, objects, types, spaces }: { view: ViewDef;
   // Over one type, every option keeps its row (a stable shape); over several,
   // only those in use, or the statuses of every type would pile up.
   const singleType = viewTypes(view, types).length === 1;
+  // A number that can only be zero says nothing.
+  const dated = rows.some((o) => o.properties.due);
+  const staged = rows.some((o) => types.of(o)?.properties.some((d) => d.key === 'status'));
   const groups = singleType ? s.byGroup : s.byGroup.filter((c) => c.count > 0);
 
   return (
     <div className="mx-auto h-full max-w-[1180px] overflow-x-hidden overflow-y-auto pb-10" data-testid="dashboard-view">
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Objets dans cette vue" value={s.total} />
-        <Tile label={`Terminés, ${share} %`} value={s.done} />
-        <Tile
+        <Tile label={s.total > 1 ? 'Éléments en tout' : 'Élément en tout'} value={s.total} />
+        {staged && <Tile label={`Terminés, ${share} %`} value={s.done} />}
+        {dated && <Tile
           label="En retard"
           value={s.overdue.length}
+          onClick={onKeep && s.overdue.length > 0 ? () => onKeep('due', 'late') : undefined}
           status={
             s.overdue.length > 0 ? (
               <span className="flex items-center gap-1 text-danger">
@@ -46,14 +50,14 @@ export function DashboardView({ view, objects, types, spaces }: { view: ViewDef;
               </span>
             ) : undefined
           }
-        />
-        <Tile label="À rendre sous 14 jours" value={s.upcoming.length} />
+        />}
+        {dated && <Tile label="À rendre sous 14 jours" value={s.upcoming.length} />}
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
         {groupDef && groups.length > 0 && (
           <Card title={`Par ${groupDef.label.toLowerCase()}`}>
-            <Bars total={s.total} rows={groups.map((c) => ({ key: c.item?.value ?? 'none', label: c.item?.label ?? `Sans ${groupDef.label.toLowerCase()}`, count: c.count }))} />
+            <Bars total={s.total} rows={groups.map((c) => ({ key: c.item?.value ?? 'none', label: c.item?.label ?? `Sans ${groupDef.label.toLowerCase()}`, count: c.count, onClick: onKeep && c.count > 0 ? () => onKeep(groupKey, c.item?.value ?? NONE) : undefined }))} />
           </Card>
         )}
         {s.byType.length > 1 && (
@@ -64,6 +68,7 @@ export function DashboardView({ view, objects, types, spaces }: { view: ViewDef;
                 key: c.item.key,
                 label: c.item.pluralName,
                 count: c.count,
+                onClick: onKind && (() => onKind(c.item.key)),
                 icon: (
                   <span style={{ color: typeColor(c.item) }}>
                     <TypeIcon name={c.item.icon} size={14} />
@@ -73,28 +78,38 @@ export function DashboardView({ view, objects, types, spaces }: { view: ViewDef;
             />
           </Card>
         )}
-        <Card title="En retard">
-          <Objects items={s.overdue} types={types} spaces={spaces} empty="Rien en retard." date={(o) => formatWhen(o.properties.due)} late />
-        </Card>
-        <Card title="À rendre sous 14 jours">
-          <Objects items={s.upcoming} types={types} spaces={spaces} empty="Aucune échéance proche." date={(o) => formatWhen(o.properties.due)} />
-        </Card>
+        {s.overdue.length > 0 && (
+          <Card title="En retard">
+            <Objects items={s.overdue} types={types} spaces={spaces} date={(o) => formatWhen(o.properties.due)} late />
+          </Card>
+        )}
+        {s.upcoming.length > 0 && (
+          <Card title="À rendre sous 14 jours">
+            <Objects items={s.upcoming} types={types} spaces={spaces} date={(o) => formatWhen(o.properties.due)} />
+          </Card>
+        )}
         <Card title="Modifiés récemment" wide>
-          <Objects items={s.recent} types={types} spaces={spaces} empty="Rien pour l’instant." date={(o) => formatDay(o.updatedAt)} />
+          <Objects items={s.recent} types={types} spaces={spaces} date={(o) => formatDay(o.updatedAt)} />
         </Card>
       </div>
     </div>
   );
 }
 
-function Tile({ label, value, status }: { label: string; value: number; status?: ReactNode }) {
-  return (
-    <div className="glass-lite rounded-2xl px-5 py-4">
-      <p className="font-display text-[40px] leading-none font-bold tabular-nums">{value}</p>
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-ink-muted">
+function Tile({ label, value, status, onClick }: { label: string; value: number; status?: ReactNode; onClick?(): void }) {
+  const said = (
+    <>
+      <span className="font-display block text-[40px] leading-none font-bold tabular-nums">{value}</span>
+      <span className="mt-2 flex flex-wrap items-center gap-x-2 text-[13px] text-ink-muted">
         {label} {status}
-      </p>
-    </div>
+      </span>
+    </>
+  );
+  if (!onClick) return <div className="glass-lite rounded-2xl px-5 py-4">{said}</div>;
+  return (
+    <button type="button" onClick={onClick} title="Voir lesquels" className="glass-lite rounded-2xl px-5 py-4 text-left transition-colors hover:bg-ink/[0.06]">
+      {said}
+    </button>
   );
 }
 
@@ -111,17 +126,23 @@ function Card({ title, wide, children }: { title: string; wide?: boolean; childr
  * Horizontal bars, one hue: the length carries the count, the label the
  * identity. Values are written out, so nothing depends on colour or hover.
  */
-function Bars({ rows, total }: { rows: Array<{ key: string; label: string; count: number; icon?: ReactNode }>; total: number }) {
+function Bars({ rows, total }: { rows: Array<{ key: string; label: string; count: number; icon?: ReactNode; onClick?(): void }>; total: number }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
     <table className="w-full table-fixed border-separate border-spacing-y-1 text-[13.5px]">
       <tbody>
         {rows.map((r) => (
-          <tr key={r.key} className="group" title={`${r.label} : ${r.count}${total ? ` (${Math.round((r.count / total) * 100)} %)` : ''}`}>
+          <tr key={r.key} onClick={r.onClick} className={`group ${r.onClick ? 'cursor-pointer' : ''}`} title={`${r.label} : ${r.count}${total ? ` (${Math.round((r.count / total) * 100)} %)` : ''}`}>
             <th scope="row" className="w-[38%] truncate py-1 pr-3 text-left font-normal text-ink-muted group-hover:text-ink">
               <span className="flex items-center gap-2">
                 {r.icon}
-                <span className="truncate">{r.label}</span>
+                {r.onClick ? (
+                  <button type="button" className="truncate rounded text-left group-hover:underline">
+                    {r.label}
+                  </button>
+                ) : (
+                  <span className="truncate">{r.label}</span>
+                )}
               </span>
             </th>
             <td className="py-1">
@@ -144,19 +165,17 @@ function Objects({
   items,
   types,
   spaces,
-  empty,
   date,
   late,
 }: {
   items: AlvObject[];
   types: TypeIndex;
   spaces: Map<string, Space>;
-  empty: string;
   date: (o: AlvObject) => string;
   late?: boolean;
 }) {
   const select = useUi((s) => s.select);
-  if (items.length === 0) return <p className="text-ink-faint">{empty}</p>;
+  if (items.length === 0) return <p className="text-ink-faint">Rien pour l’instant.</p>;
   return (
     <ul className="flex flex-col">
       {items.map((o) => {

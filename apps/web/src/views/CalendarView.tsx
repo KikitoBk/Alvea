@@ -11,6 +11,7 @@ import {
   daysFrom,
   fitReminders,
   formatTime,
+  formatWhen,
   isFromGoogle,
   layoutDay,
   layoutRow,
@@ -25,6 +26,7 @@ import {
   withReminders,
   type AlvObject,
   type CalendarItem,
+  type ObjectType,
   type PropertyValues,
   type Space,
   type ViewDef,
@@ -41,6 +43,7 @@ import { useNarrow } from '../components/narrow';
 import { useLetGo } from '../components/Carry';
 import { release, take } from '../state/carry';
 import { useUi } from '../state/ui';
+import { startsByName } from './useCreate';
 import { defaultTypeFor, useViewObjects } from './viewModel';
 
 type Mode = 'month' | 'week' | 'agenda';
@@ -70,6 +73,11 @@ function saveMode(viewId: string, mode: Mode) {
 }
 
 const say = (day: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fr-FR', options).format(dateOf(day));
+/** Under a button, also when the keyboard pressed it. */
+const at = (e: React.MouseEvent<HTMLElement>) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  return { clientX: r.left, clientY: r.bottom };
+};
 const fullDay = (day: string) => say(day, { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** Today, changing at midnight while the app stays open. */
@@ -92,7 +100,7 @@ type Dragged = { kind: 'item'; item: CalendarItem; grabbed: string } | { kind: '
  * Everything that has a date, on the day it has it (decision 0029). Moving a
  * thing changes its date; the view itself holds nothing.
  */
-export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean; onCreate: (properties?: PropertyValues, typeKey?: string) => void }) {
+export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean; onCreate: (properties?: PropertyValues, typeKey?: string, title?: string) => void }) {
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
   const { today, minutes } = useToday();
@@ -128,7 +136,10 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
   // What one makes from here: what the view is about, else an event.
   const typed = (view.query.typeKeys?.length ?? 0) > 0;
   const made = typed ? defaultTypeFor(view, types) : types.byKey.get('event');
-  const create = (value: string) => onCreate({ [mainDateKey(made)]: value }, typed ? undefined : 'event');
+  /** The day one clicked, and where: what one makes there starts by its name (decision 0053). */
+  const [naming, setNaming] = useState<{ value: string; x: number; y: number } | null>(null);
+  const write = (value: string, title?: string, kind = typed ? undefined : 'event') => onCreate({ [mainDateKey(kind ? types.byKey.get(kind) : made)]: value }, kind, title);
+  const create: Add = (value, e) => (typed && !startsByName(view, types) ? write(value) : setNaming({ value, x: e.clientX, y: e.clientY }));
 
   const move = (object: AlvObject, key: string, value: string) => {
     const before = parseWhen(object.properties[key]);
@@ -255,6 +266,18 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
           </div>
         </div>
       </div>
+      {naming && (
+        <NameIt
+          key={naming.value}
+          {...naming}
+          kinds={typed ? [] : ['event', 'task'].flatMap((k) => types.byKey.get(k) ?? [])}
+          onAdd={(title, kind) => {
+            setNaming(null);
+            write(naming.value, title, kind);
+          }}
+          onClose={() => setNaming(null)}
+        />
+      )}
       {createPortal(
         <DragOverlay className="in-hand" dropAnimation={null} zIndex={70}>
           {dragged && (
@@ -266,6 +289,72 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
         document.body,
       )}
     </DndContext>
+  );
+}
+
+/** Adds at a day, or an hour; the event says where one pointed. */
+type Add = (value: string, at: { clientX: number; clientY: number }) => void;
+
+/** A name, where one clicked. */
+function NameIt({ value, x, y, kinds, onAdd, onClose }: { value: string; x: number; y: number; kinds: ObjectType[]; onAdd(title: string, kind?: string): void; onClose(): void }) {
+  const [title, setTitle] = useState('');
+  const [kind, setKind] = useState(kinds[0]?.key);
+  const box = useRef<HTMLFormElement>(null);
+  const latest = useRef({ title, kind, onAdd, onClose });
+  latest.current = { title, kind, onAdd, onClose };
+  useEffect(() => {
+    // What one wrote is kept, as in any line one leaves.
+    const onDown = (e: PointerEvent) => {
+      if (box.current?.contains(e.target as Node)) return;
+      const now = latest.current;
+      if (now.title.trim()) now.onAdd(now.title.trim(), now.kind);
+      else now.onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      latest.current.onClose();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
+  const when = parseWhen(value)!;
+  const width = Math.min(304, window.innerWidth - 24);
+  const up = y > window.innerHeight * 0.62;
+  return createPortal(
+    <form
+      ref={box}
+      role="dialog"
+      aria-label="Ajouter au calendrier"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (title.trim()) onAdd(title.trim(), kind);
+      }}
+      className="glass-strong animate-pop fixed z-40 rounded-[22px] p-3"
+      style={{ width, left: Math.max(12, Math.min(x - 24, window.innerWidth - width - 12)), ...(up ? { bottom: window.innerHeight - y + 10 } : { top: y + 10 }) }}
+    >
+      <p className="mb-2 px-1 text-[13px] text-ink-muted first-letter:uppercase">{when.allDay ? fullDay(value) : formatWhen(value)}</p>
+      <div className="flex gap-1.5">
+        <input autoFocus aria-label="Nom" placeholder="Un nom, puis Entrée" value={title} onChange={(e) => setTitle(e.target.value)} className="h-10 min-w-0 flex-1 rounded-xl bg-field px-3 ring-1 ring-line outline-none ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber" />
+        <button type="submit" aria-label="Ajouter" disabled={!title.trim()} className="btn-amber grid size-10 shrink-0 place-items-center rounded-xl disabled:opacity-50">
+          <Plus size={17} />
+        </button>
+      </div>
+      {kinds.length > 1 && (
+        <div role="radiogroup" aria-label="Sorte" className="mt-2 flex gap-1.5">
+          {kinds.map((t) => (
+            <button key={t.key} type="button" role="radio" aria-checked={kind === t.key} onClick={() => setKind(t.key)} className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] ring-1 ring-inset transition-colors ${kind === t.key ? 'ui-active ring-transparent' : 'text-ink-muted ring-line hover:text-ink'}`}>
+              <TypeIcon name={t.icon} size={13} /> {t.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </form>,
+    document.body,
   );
 }
 
@@ -383,7 +472,7 @@ function DayNumber({ day, today, first = false }: { day: string; today: string; 
   );
 }
 
-function Month({ items, anchor, today, onCreate }: { items: CalendarItem[]; anchor: string; today: string; onCreate(day: string): void }) {
+function Month({ items, anchor, today, onCreate }: { items: CalendarItem[]; anchor: string; today: string; onCreate: Add }) {
   const weeks = useMemo(() => monthWeeks(anchor), [anchor]);
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
@@ -414,7 +503,7 @@ function Month({ items, anchor, today, onCreate }: { items: CalendarItem[]; anch
   );
 }
 
-function WeekRow({ days, items, month, today, lines, onCreate }: { days: string[]; items: CalendarItem[]; month: string; today: string; lines: number; onCreate(day: string): void }) {
+function WeekRow({ days, items, month, today, lines, onCreate }: { days: string[]; items: CalendarItem[]; month: string; today: string; lines: number; onCreate: Add }) {
   const bars = useMemo(() => layoutRow(items, days), [items, days]);
   return (
     <div className="relative grid min-h-0 flex-1 grid-cols-7 border-t border-line first:border-t-0">
@@ -470,19 +559,19 @@ function WeekRow({ days, items, month, today, lines, onCreate }: { days: string[
   );
 }
 
-function DayCell({ day, faded, today, onCreate, children }: { day: string; faded: boolean; today: string; onCreate(day: string): void; children: ReactNode }) {
+function DayCell({ day, faded, today, onCreate, children }: { day: string; faded: boolean; today: string; onCreate: Add; children: ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: `day ${day}` });
   return (
     <div
       ref={setNodeRef}
       data-testid="calendar-day"
       data-day={day}
-      onDoubleClick={() => onCreate(day)}
+      onClick={(e) => e.target === e.currentTarget && onCreate(day, e)}
       className={`group/day relative min-w-0 border-l border-line p-1 first:border-l-0 ${isOver ? 'is-drop' : ''} ${faded ? 'text-ink-faint' : ''}`}
     >
       <div className="flex items-center justify-between">
         <DayNumber day={day} today={today} first />
-        <button type="button" aria-label={`Ajouter le ${fullDay(day)}`} title="Ajouter" onClick={() => onCreate(day)} className="grid size-6 place-items-center rounded-lg text-ink-muted opacity-0 transition-opacity group-hover/day:opacity-100 hover:bg-ink/[0.09] hover:text-ink focus-visible:opacity-100">
+        <button type="button" aria-label={`Ajouter le ${fullDay(day)}`} title="Ajouter" onClick={(e) => onCreate(day, at(e))} className="grid size-6 place-items-center rounded-lg text-ink-muted opacity-0 transition-opacity group-hover/day:opacity-100 hover:bg-ink/[0.09] hover:text-ink focus-visible:opacity-100">
           <Plus size={15} />
         </button>
       </div>
@@ -492,7 +581,7 @@ function DayCell({ day, faded, today, onCreate, children }: { day: string; faded
 }
 
 /** On a phone: where there is something, and the chosen day below. */
-function SmallMonth({ items, anchor, today, onPick, onCreate }: { items: CalendarItem[]; anchor: string; today: string; onPick(day: string): void; onCreate(day: string): void }) {
+function SmallMonth({ items, anchor, today, onPick, onCreate }: { items: CalendarItem[]; anchor: string; today: string; onPick(day: string): void; onCreate: Add }) {
   const weeks = useMemo(() => monthWeeks(anchor), [anchor]);
   const on = (day: string) => items.filter((i) => i.first <= day && i.last >= day);
   const chosen = on(anchor);
@@ -539,11 +628,11 @@ function SmallMonth({ items, anchor, today, onPick, onCreate }: { items: Calenda
 // ---------------------------------------------------------------------------
 // The list
 
-function DayHeading({ day, today, onCreate }: { day: string; today: string; onCreate(day: string): void }) {
+function DayHeading({ day, today, onCreate }: { day: string; today: string; onCreate: Add }) {
   return (
     <div className="flex items-center gap-2 px-2">
       <h3 className={`font-display text-[18px] font-bold first-letter:uppercase ${day === today ? 'text-amber-strong' : ''}`}>{day === today ? `Aujourd’hui, ${say(day, { day: 'numeric', month: 'long' })}` : fullDay(day)}</h3>
-      <button type="button" aria-label={`Ajouter le ${fullDay(day)}`} onClick={() => onCreate(day)} className="grid size-8 place-items-center rounded-lg text-ink-faint hover:bg-ink/[0.07] hover:text-ink">
+      <button type="button" aria-label={`Ajouter le ${fullDay(day)}`} onClick={(e) => onCreate(day, at(e))} className="grid size-8 place-items-center rounded-lg text-ink-faint hover:bg-ink/[0.07] hover:text-ink">
         <Plus size={16} />
       </button>
     </div>
@@ -573,7 +662,7 @@ function Lines({ items, day }: { items: CalendarItem[]; day: string }) {
   );
 }
 
-function Agenda({ items, month, today, onCreate }: { items: CalendarItem[]; month: string; today: string; onCreate(day: string): void }) {
+function Agenda({ items, month, today, onCreate }: { items: CalendarItem[]; month: string; today: string; onCreate: Add }) {
   const count = daysBetween(`${month}-01`, addMonths(`${month}-01`, 1));
   const days = useMemo(
     () =>
@@ -592,7 +681,7 @@ function Agenda({ items, month, today, onCreate }: { items: CalendarItem[]; mont
       <div className="grid h-[60%] place-items-center text-center">
         <div>
           <p className="font-display text-[24px] font-bold">Rien ce mois-ci</p>
-          <button type="button" onClick={() => onCreate(today.startsWith(month) ? today : `${month}-01`)} className="btn-amber mt-4 inline-flex h-10 items-center gap-2 rounded-2xl px-4 font-semibold">
+          <button type="button" onClick={(e) => onCreate(today.startsWith(month) ? today : `${month}-01`, at(e))} className="btn-amber mt-4 inline-flex h-10 items-center gap-2 rounded-2xl px-4 font-semibold">
             <Plus size={16} /> Ajouter
           </button>
         </div>
@@ -615,7 +704,7 @@ function Agenda({ items, month, today, onCreate }: { items: CalendarItem[]; mont
 
 const HOUR = 48;
 
-function Hours({ items, days, today, minutes, onCreate }: { items: CalendarItem[]; days: string[]; today: string; minutes: number; onCreate(value: string): void }) {
+function Hours({ items, days, today, minutes, onCreate }: { items: CalendarItem[]; days: string[]; today: string; minutes: number; onCreate: Add }) {
   const whole = useMemo(() => layoutRow(items.filter((i) => i.allDay || i.first !== i.last), days), [items, days]);
   const lanes = Math.max(0, ...whole.map((b) => b.lane + 1));
   const scroller = useRef<HTMLDivElement>(null);
@@ -663,10 +752,10 @@ function Hours({ items, days, today, minutes, onCreate }: { items: CalendarItem[
   );
 }
 
-function WholeDay({ day, today, height, onCreate }: { day: string; today: string; height: number; onCreate(day: string): void }) {
+function WholeDay({ day, today, height, onCreate }: { day: string; today: string; height: number; onCreate: Add }) {
   const { setNodeRef, isOver } = useDroppable({ id: `whole ${day}` });
   return (
-    <div ref={setNodeRef} onDoubleClick={() => onCreate(day)} className={`min-w-0 border-l border-line ${isOver ? 'is-drop' : ''}`}>
+    <div ref={setNodeRef} title="Clique pour ajouter" onClick={(e) => onCreate(day, e)} className={`min-w-0 border-l border-line ${isOver ? 'is-drop' : ''}`}>
       <p className="flex items-center gap-1 px-2 pt-2 pb-1 text-[13px] text-ink-muted">
         <span className="first-letter:uppercase">{say(day, { weekday: 'short' })}</span> <DayNumber day={day} today={today} />
       </p>
@@ -675,16 +764,15 @@ function WholeDay({ day, today, height, onCreate }: { day: string; today: string
   );
 }
 
-function HourColumn({ day, items, now, onCreate }: { day: string; items: CalendarItem[]; now: number | null; onCreate(value: string): void }) {
+function HourColumn({ day, items, now, onCreate }: { day: string; items: CalendarItem[]; now: number | null; onCreate: Add }) {
   const { setNodeRef, isOver } = useDroppable({ id: `hours ${day}` });
   const blocks = useMemo(() => layoutDay(items.filter((i) => i.first === i.last), day), [items, day]);
-  const touch = () => window.matchMedia('(pointer: coarse)').matches;
   /** Where one points, to the half hour, for an hour. */
   const add = (e: React.MouseEvent<HTMLElement>) => {
     const top = e.clientY - e.currentTarget.getBoundingClientRect().top;
     const start = dateOf(day);
     start.setMinutes(Math.min(47, Math.floor(top / (HOUR / 2))) * 30);
-    onCreate(`${momentOf(start)}/${momentOf(new Date(start.getTime() + 3_600_000))}`);
+    onCreate(`${momentOf(start)}/${momentOf(new Date(start.getTime() + 3_600_000))}`, e);
   };
   return (
     <div
@@ -692,9 +780,7 @@ function HourColumn({ day, items, now, onCreate }: { day: string; items: Calenda
       data-hours={day}
       data-testid="calendar-hours"
       aria-label={fullDay(day)}
-      title="Double-clic pour ajouter"
-      onClick={(e) => touch() && add(e)}
-      onDoubleClick={(e) => !touch() && add(e)}
+      onClick={add}
       className={`calendar-hours relative min-w-0 border-l border-line ${isOver ? 'is-drop' : ''}`}
       style={{ backgroundSize: `100% ${HOUR}px` }}
     >

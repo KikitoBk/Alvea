@@ -170,7 +170,9 @@ export type FilterOperator =
   | 'isEmpty'
   | 'isNotEmpty'
   | 'gt'
-  | 'lt';
+  | 'lt'
+  /** Of a date, without saying which: late, today, in the week, later (decision 0053). */
+  | 'when';
 
 export interface Filter {
   /** "title" or a property key. */

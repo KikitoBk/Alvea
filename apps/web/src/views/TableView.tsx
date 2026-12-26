@@ -1,11 +1,14 @@
 import { useCarryObject } from '../components/MovePlace';
-import { isFromGoogle, QUIET_TYPE_KEYS, type AlvObject, type ObjectType, type PropertyValue, type Space, type ViewDef } from '@alvea/model';
-import { Plus } from 'lucide-react';
+import { isFromGoogle, nextSort, QUIET_TYPE_KEYS, type AlvObject, type ObjectType, type PropertyValue, type Sort, type Space, type ViewDef } from '@alvea/model';
+import { ArrowDown, ArrowUp, Plus } from 'lucide-react';
+import { AddProperty } from '../components/AddProperty';
 import { PropertyEditor, TextInput } from '../components/PropertyEditor';
+import { QuickAdd } from '../components/QuickAdd';
 import { TypeIcon, typeColor } from '../components/ui';
 import { useDb, type TypeIndex } from '../data/hooks';
 import { addChoice, patchObject } from '../data/repo';
 import { useUi } from '../state/ui';
+import { startsByName } from './useCreate';
 import { canAdd, propertyColumns, useViewObjects, viewTypes } from './viewModel';
 
 export function TableView({
@@ -15,23 +18,38 @@ export function TableView({
   spaces,
   showSpace,
   onCreate,
+  onSort,
 }: {
   view: ViewDef;
   objects: AlvObject[];
   types: TypeIndex;
   spaces: Map<string, Space>;
   showSpace: boolean;
-  onCreate: () => void;
+  onCreate: (title?: string) => void;
+  /** Sorted by a click on a column; without it, the heads only say what they are. */
+  onSort?: (sort: Sort[]) => void;
 }) {
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
-  const columns = propertyColumns(view, types);
+  const columns = propertyColumns(view, types, rows);
   const shown = viewTypes(view, types);
   const showType = shown.length !== 1;
   // From the Home, a built-in type has no alvéole to add to.
   const only = shown.length === 1 && !QUIET_TYPE_KEYS.has(shown[0]!.key) && (view.spaceId ?? shown[0]!.spaceId) !== null ? shown[0] : undefined;
   const selectedId = useUi((s) => s.selectedId);
   const select = useUi((s) => s.select);
+
+  const sorted = view.query.sort?.[0];
+  const head = (field: string, label: string) =>
+    onSort ? (
+      <button type="button" onClick={() => onSort(nextSort(view.query.sort ?? [], field))} title={sorted?.field !== field ? `Trier par ${label.toLocaleLowerCase('fr')}` : sorted.direction === 'asc' ? 'Trier dans l’autre sens' : 'Ne plus trier'} className={`-mx-1.5 inline-flex h-7 items-center gap-1 rounded-lg px-1.5 transition-colors hover:bg-ink/[0.07] hover:text-ink ${sorted?.field === field ? 'text-ink' : ''}`}>
+        {label}
+        {sorted?.field === field && (sorted.direction === 'asc' ? <ArrowUp size={13} className="text-amber" /> : <ArrowDown size={13} className="text-amber" />)}
+      </button>
+    ) : (
+      label
+    );
+  const order = (field: string) => (sorted?.field !== field ? undefined : sorted.direction === 'asc' ? ('ascending' as const) : ('descending' as const));
 
   const setProperty = (object: AlvObject, key: string, value: PropertyValue) =>
     patchObject(db, object.id, { properties: { [key]: value } }, types.of(object));
@@ -41,25 +59,27 @@ export function TableView({
       <table className="w-full min-w-[720px] border-separate border-spacing-x-0 border-spacing-y-1.5" data-testid="table-view">
         <thead className="sticky top-0 z-10">
           <tr className="text-left text-[12px] text-ink-faint">
-            <th className="w-[38%] min-w-52 px-5 py-3 font-medium">Titre</th>
+            <th aria-sort={order('title')} className="w-[38%] min-w-52 px-5 py-3 font-medium">
+              {head('title', 'Titre')}
+            </th>
             {showType && <th className="px-2 py-3 font-medium">Type</th>}
             {showSpace && <th className="px-2 py-3 font-medium">Alvéole</th>}
             {columns.map((c) => (
-              <th key={c.key} className="px-2 py-3 font-medium">
-                {c.label}
+              <th key={c.key} aria-sort={order(c.key)} className="px-2 py-3 font-medium">
+                {head(c.key, c.label)}
               </th>
             ))}
             {only && (
               <th className="w-10 px-1 py-1.5">
-                <button
-                  type="button"
-                  aria-label="Ajouter une propriété"
-                  title="Ajouter une propriété"
-                  onClick={() => useUi.getState().setTypeDialog({ spaceId: only.spaceId ?? view.spaceId ?? undefined, typeId: only.id, add: true })}
-                  className="grid size-7 place-items-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.08] hover:text-ink"
-                >
-                  <Plus size={15} />
-                </button>
+                <AddProperty
+                  type={only}
+                  spaceId={(only.spaceId ?? view.spaceId)!}
+                  align="right"
+                  buttonLabel="Ajouter une propriété"
+                  buttonTitle="Ajouter une propriété"
+                  buttonClass="grid size-7 place-items-center rounded-lg text-ink-faint transition-colors hover:bg-ink/[0.08] hover:text-ink"
+                  button={<Plus size={15} />}
+                />
               </th>
             )}
           </tr>
@@ -98,7 +118,7 @@ export function TableView({
                   const def = type?.properties.find((d) => d.key === c.key);
                   return (
                     <td key={c.key} className="px-2 py-0.5" onClick={(e) => def && e.stopPropagation()}>
-                      {def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} properties={o.properties} onPatch={(properties) => void patchObject(db, o.id, { properties }, type)} onAddChoice={def.owner && type ? (label) => void addChoice(db, o.id, type, c.key, label) : undefined} />}
+                      {def && <PropertyEditor def={def} value={o.properties[c.key]} onChange={(v) => setProperty(o, c.key, v)} properties={o.properties} onPatch={(properties) => void patchObject(db, o.id, { properties }, type)} spaceId={o.spaceId} tight onAddChoice={def.owner && type ? (label) => void addChoice(db, o.id, type, c.key, label) : undefined} />}
                     </td>
                   );
                 })}
@@ -108,14 +128,8 @@ export function TableView({
           })}
         </tbody>
       </table>
-      {canAdd(view, types) && <button
-        type="button"
-        onClick={onCreate}
-        className="flex w-full items-center gap-2 px-5 py-3 text-left text-ink-faint transition-colors hover:bg-ink/[0.035] hover:text-ink-muted"
-      >
-        <Plus size={14} /> Nouvelle ligne
-      </button>}
-      {rows.length === 0 && <p className="px-5 py-6 text-ink-faint">Rien ici pour l'instant. Crée une ligne pour commencer.</p>}
+      {canAdd(view, types) && <QuickAdd label="Nouvelle ligne" className="w-full !px-5 !py-3" placeholder="Un nom, puis Entrée" onAsk={startsByName(view, types) ? undefined : () => onCreate()} onAdd={onCreate} />}
+      {rows.length === 0 && <p className="px-5 py-6 text-ink-faint">{view.query.filters?.length ? 'Rien ne correspond aux filtres.' : 'Rien ici pour l’instant.'}</p>}
     </div>
   );
 }

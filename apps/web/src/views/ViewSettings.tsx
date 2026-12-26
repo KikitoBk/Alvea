@@ -1,4 +1,8 @@
 import {
+  NONE,
+  tagsIn,
+  TIMES,
+  type AlvObject,
   dateFields,
   groupableFields,
   isPlainWay,
@@ -20,14 +24,14 @@ import {
   type ViewRenderer,
 } from '@alvea/model';
 import { ArrowDownNarrowWide, ArrowUpNarrowWide, Copy, Plus, RotateCcw, Trash, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TypeIcon } from '../components/ui';
 import { useDraft } from '../components/useDraft';
 import { useDb, useObjects, type TypeIndex } from '../data/hooks';
 import { RENDERER_ICONS } from './rendererIcons';
 import { createView, deleteView, updateView } from '../data/repo';
 import { useUi } from '../state/ui';
-import { propertyColumns, viewTypes } from './viewModel';
+import { propertyColumns, useViewObjects, viewTypes } from './viewModel';
 
 const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'canvas', 'gallery', 'graph', 'dashboard', 'pages', 'notebook'];
 
@@ -42,8 +46,6 @@ export function ViewSettings({
   about,
   views,
   types,
-  tab,
-  onTab,
   onClose,
   inPage,
 }: {
@@ -52,15 +54,13 @@ export function ViewSettings({
   about?: ViewDef;
   views: ViewDef[];
   types: TypeIndex;
-  /** Whether it is among the tabs for good, or only while it is open (decision 0049). */
-  tab?: boolean;
-  onTab?(on: boolean): void;
   onClose(): void;
   /** A view that is written in a page, and only there: it is saved with it. */
   inPage?: { onSave(next: ViewDef): void; onRemove(): void; /** One of the alvéole's, shown there. */ shared: boolean };
 }) {
   const db = useDb();
-  const places = useObjects(stored.spaceId).filter((o) => o.typeId === PLACE_TYPE);
+  const everything = useObjects(stored.spaceId);
+  const places = everything.filter((o) => o.typeId === PLACE_TYPE);
   // Edits apply here at once and are written behind: two quick changes in a
   // row build on each other instead of on a view not yet read back.
   const [view, setView] = useState(stored);
@@ -93,6 +93,7 @@ export function ViewSettings({
   const way = Boolean(view.config.way);
   const over: ViewDef = view.query.typeKeys?.length || !about ? view : { ...view, query: { ...view.query, typeKeys: about.query.typeKeys } };
   const shown = viewTypes(over, types);
+  const rows = useViewObjects(over, everything, types);
   const fields = viewFields(shown);
   const fieldByKey = new Map(fields.map((f) => [f.key, f]));
   const groupable = groupableFields(shown);
@@ -134,15 +135,9 @@ export function ViewSettings({
   const [switching, setSwitching] = useState(false);
   /** One's own, where one is. */
   const { way: _, ...ownConfig } = view.config;
-  const here = view.config.place ? { place: view.config.place } : {};
   const duplicate = async () => {
     setSwitching(true);
     const id = await createView(db, view.spaceId, { name: `${view.name} (copie)`, renderer: view.renderer, query: view.query, config: ownConfig });
-    openView(view.spaceId, id);
-  };
-  const addView = async () => {
-    setSwitching(true);
-    const id = await createView(db, view.spaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: here });
     openView(view.spaceId, id);
   };
   const remove = async () => {
@@ -156,7 +151,7 @@ export function ViewSettings({
   const dates = [...new Map(shown.flatMap((t) => dateFields(t)).map((d) => [d.key, d])).values()];
   // Every one there is, those a table does not show by itself included.
   const allColumns = [...new Map(shown.flatMap((t) => t.properties).filter((d) => !d.hidden).map((d) => [d.key, d])).values()];
-  const visible = new Set(propertyColumns(over, types).map((c) => c.key));
+  const visible = new Set(propertyColumns(over, types, rows).map((c) => c.key));
   const toggleColumn = (key: string) => {
     const next = allColumns.map((c) => c.key).filter((k) => (k === key ? !visible.has(k) : visible.has(k)));
     save({ config: { ...view.config, columns: next } });
@@ -257,11 +252,12 @@ export function ViewSettings({
               filter={f}
               fields={fields}
               field={fieldByKey.get(f.field)}
+              rows={everything}
               onChange={(next) => setFilters(filters.map((x, j) => (j === i ? next : x)))}
               onRemove={() => setFilters(filters.filter((_, j) => j !== i))}
             />
           ))}
-          <AddButton onClick={() => setFilters([...filters, { field: 'title', op: 'contains', value: '' }])}>Ajouter un filtre</AddButton>
+          <AddButton onClick={() => setFilters([...filters, fieldByKey.has('status') ? { field: 'status', op: 'in', value: [] } : { field: 'title', op: 'contains', value: '' }])}>Ajouter un filtre</AddButton>
         </div>
       </Section>
 
@@ -366,28 +362,12 @@ export function ViewSettings({
         </div>
       )}
       {!inPage && <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-        <button type="button" onClick={addView} className="btn-amber flex h-9 items-center gap-1.5 rounded-xl px-3.5 font-semibold">
-          <Plus size={15} /> Nouvelle vue
-        </button>
-        <button type="button" onClick={duplicate} className="flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
+        <button type="button" onClick={duplicate} title={way ? 'Une vue à toi, réglée comme celle-ci' : undefined} className="-ml-1 flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
           <Copy size={15} /> Dupliquer
         </button>
         {way && !isPlainWay(view) && (
           <button type="button" onClick={() => save(plainWay(view))} className="ml-auto flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
             <RotateCcw size={15} /> Remettre comme au départ
-          </button>
-        )}
-        {/* The list shows everything: it is always there. */}
-        {way && onTab && view.renderer !== 'list' && (
-          <button
-            type="button"
-            onClick={() => {
-              onTab(!tab);
-              if (tab) onClose();
-            }}
-            className={`${isPlainWay(view) ? 'ml-auto' : ''} flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink`}
-          >
-            {tab ? <X size={15} /> : <Plus size={15} />} {tab ? 'Retirer des onglets' : 'Garder dans les onglets'}
           </button>
         )}
         {!way && (
@@ -432,10 +412,13 @@ function FilterRow({
   filter,
   fields,
   field,
+  rows,
   onChange,
   onRemove,
 }: {
   filter: Filter;
+  /** Among which: tags are chosen among those there. */
+  rows: readonly AlvObject[];
   fields: ViewField[];
   field: ViewField | undefined;
   onChange(next: Filter): void;
@@ -443,6 +426,8 @@ function FilterRow({
 }) {
   const kind = field?.kind ?? 'text';
   const ops = operatorsFor(kind);
+  const used = useMemo(() => (field && !field.options?.length && kind === 'multiSelect' ? tagsIn(rows, field.key).map((t) => ({ value: t.tag, label: t.tag })) : []), [rows, field, kind]);
+  const choices = kind === 'date' ? TIMES : [...(field?.options?.length ? field.options : used), { value: NONE, label: 'Aucun' }];
   const pickField = (key: string) => {
     const next = fields.find((f) => f.key === key);
     const op = operatorsFor(next?.kind ?? 'text')[0]!;
@@ -464,7 +449,7 @@ function FilterRow({
         onChange={(e) => {
           const op = e.target.value as FilterOperator;
           // "est parmi" holds several values, the others one.
-          const kept = op === 'in' ? [filter.value ?? []].flat() : Array.isArray(filter.value) ? filter.value[0] : filter.value;
+          const kept = op === 'when' || filter.op === 'when' ? undefined : op === 'in' ? [filter.value ?? []].flat() : Array.isArray(filter.value) ? filter.value[0] : filter.value;
           onChange({ ...filter, op, value: operatorTakesValue(op) ? ((kept as PropertyValue | undefined) ?? defaultValue(field, op)) : undefined });
         }}
       >
@@ -474,8 +459,8 @@ function FilterRow({
           </option>
         ))}
       </select>
-      {filter.op === 'in' && <Choices options={field?.options ?? []} value={Array.isArray(filter.value) ? filter.value : []} onChange={(value) => onChange({ ...filter, value })} />}
-      {operatorTakesValue(filter.op) && filter.op !== 'in' && <ValueInput field={field} value={filter.value ?? null} onChange={(value) => onChange({ ...filter, value })} />}
+      {(filter.op === 'in' || filter.op === 'when') && <Choices options={choices} value={Array.isArray(filter.value) ? filter.value : []} onChange={(value) => onChange({ ...filter, value })} />}
+      {operatorTakesValue(filter.op) && filter.op !== 'in' && filter.op !== 'when' && <ValueInput field={field} value={filter.value ?? null} onChange={(value) => onChange({ ...filter, value })} />}
       <RemoveButton label="Retirer ce filtre" onClick={onRemove} />
     </div>
   );
@@ -498,6 +483,7 @@ function Choices({ options, value, onChange }: { options: ReadonlyArray<{ value:
 
 function defaultValue(field: ViewField | undefined, op: FilterOperator): PropertyValue | undefined {
   if (!operatorTakesValue(op)) return undefined;
+  if (op === 'in' || op === 'when') return [];
   if (field?.kind === 'checkbox') return true;
   if ((field?.kind === 'select' || field?.kind === 'multiSelect') && field.options?.[0]) return field.options[0].value;
   return field?.kind === 'number' || field?.kind === 'rating' ? 0 : '';

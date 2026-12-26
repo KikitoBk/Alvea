@@ -1,6 +1,6 @@
 import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { CELLS, START, chosenForm, insideOf, seeThrough, tabOf, tabsFor, withForm, type Id, type ViewDef } from '@alvea/model';
+import { asFilters, CELLS, START, chosenForm, filterDefs, fitChosen, insideOf, seeThrough, tabOf, tabsFor, withForm, type Id, type ViewDef } from '@alvea/model';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
 import { AppMenu } from './components/AppMenu';
@@ -26,7 +26,7 @@ import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
 import { useAgenda, useAgendaSync } from './data/agenda';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
-import { createRelation, createView, setTab } from './data/repo';
+import { createRelation, createView, setTab, updateView } from './data/repo';
 import { HereContext, useWhere } from './data/places';
 import { useNoticeKeeper, useOpenFromNotice } from './data/notices';
 import { holdsAt, kindsAt, ownHoldsAt, useOpening, usePlaced } from './data/tabs';
@@ -40,7 +40,7 @@ import { ObjectMenu } from './components/ObjectMenu';
 import { MovePageDialog } from './components/PageTree';
 import { PlaceScreen } from './components/Places';
 import { TrashDialog } from './components/Trash';
-import { Kinds, ViewBar } from './components/ViewBar';
+import { ViewBar } from './components/ViewBar';
 import { useUndoKeys } from './data/undo';
 import { useSharedAddress } from './shared';
 import { useTreeFromHestia } from './data/trees';
@@ -48,8 +48,9 @@ import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
 import { placeKey, settleIn, useUi } from './state/ui';
 import { libraryKind, useCreate } from './views/useCreate';
+import { FilterBar } from './views/FilterBar';
 import { ViewBody } from './views/ViewBody';
-import { defaultTypeFor } from './views/viewModel';
+import { defaultTypeFor, viewTypes } from './views/viewModel';
 
 const AddMedia = lazy(() => import('./components/AddMedia'));
 const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
@@ -217,6 +218,15 @@ function Workspace() {
   const tabs = useMemo(() => tabsFor(views, holds, placed, view?.id, said, within), [views, holds, placed, view?.id, said, within]);
   const viewPending = overview && Boolean(requestedView) && at !== requestedView && Date.now() - lastViewRequest.current < 3000;
   const seen = useMemo(() => view && seeThrough(view, there, chosenKind), [view, there, chosenKind]);
+  // What one keeps to there (decision 0053), as filters of the view that are not written.
+  const kept = useUi((s) => s.keptByPlace[place]);
+  const { drawn, chosen } = useMemo(() => {
+    if (!seen) return { drawn: undefined, chosen: {} };
+    const defs = filterDefs(viewTypes(seen.view, types));
+    const chosen = seen.view.renderer === 'notebook' || seen.view.renderer === 'pages' ? {} : fitChosen(kept, defs);
+    const filters = asFilters(chosen, defs);
+    return { drawn: filters.length > 0 ? { ...seen.view, query: { ...seen.view.query, filters: [...(seen.view.query.filters ?? []), ...filters] } } : seen.view, chosen };
+  }, [seen, kept, types]);
   /** Going through the alvéoles, rather than in a view or on a page. */
   const comb = !pageId && !view;
 
@@ -231,7 +241,7 @@ function Workspace() {
   const adds = view ? libraryKind(seen?.view, types) : form?.makes === 'media_item' ? undefined : null;
   const makes = view ? seen && defaultTypeFor(seen.view, types) : form?.makes ? types.byKey.get(form.makes) : undefined;
   const create = useCreate({
-    view: seen?.view,
+    view: drawn,
     types,
     allTypes,
     spaceId: target?.id,
@@ -268,8 +278,13 @@ function Workspace() {
     pickFiles((files) => {
       if (target) void addFiles(files, { spaceId: target.id, attachTo: inside?.id }).then((ids) => ids.length === 1 && select(ids[0]!));
     });
-  const viewProps = seen && {
-    view: seen.view,
+  /** Those behind a number: the list, kept to them. */
+  const openList = () => {
+    const list = views.find((v) => v.config.way && v.renderer === 'list');
+    if (list) openView(currentSpaceId, list.id);
+  };
+  const viewProps = drawn && {
+    view: drawn,
     objects,
     types,
     spaces: spaceMap,
@@ -319,15 +334,12 @@ function Workspace() {
             at === START && !here.read ? null : <PlaceScreen empty={at === START} types={types} onCreate={create} onMake={(key) => void make(key)} onFiles={onAddFiles} />
           ) : viewProps ? (
             <Stage key={place} lands={!overview && !spatial}>
-              <Kinds
-                kinds={seen.kinds}
-                chosen={seen.kind?.key ?? null}
-                all={view?.renderer !== 'kanban'}
-                onChoose={(kind) => useUi.getState().setKind(place, kind)}
-                className={spatial ? 'absolute top-[80px] right-[132px] left-[132px] z-10 max-md:right-0 max-md:left-4' : 'mb-3 shrink-0 px-1'}
-              />
+              <FilterBar view={view!} seen={seen!} drawn={drawn!} chosen={chosen} objects={objects} types={types} place={place} spatial={spatial} onSettings={() => setSettingsOpen(true)} />
               <div className="min-h-0 flex-1">
-                <ViewBody {...viewProps} spaceId={target?.id ?? null} onCreate={create} />
+                <ViewBody {...viewProps} spaceId={target?.id ?? null} onCreate={create} onSort={(sort) => void updateView(db, view!, { query: { ...view!.query, sort } })}
+                    onKeep={(field, value) => (useUi.getState().keepTo(place, field, [value]), openList())}
+                    onKind={(key) => (useUi.getState().setKind(place, seen!.kinds.find((k) => k.type.key === key && !k.media)?.key ?? null), openList())}
+                  />
               </div>
             </Stage>
           ) : null}
@@ -350,7 +362,9 @@ function Workspace() {
             onCells={() => (opens === CELLS ? setOverview(false) : openView(currentSpaceId, CELLS))}
             // The one that is open: out of the page one is on, and nothing else.
             onOpen={(id) => (id === view?.id ? setOverview(overview) : openView(currentSpaceId, id))}
-            onAdd={(v) => void onTab(v, true)}
+            // Looked at once, or kept: a tab is only added when one says so (decision 0053).
+            kept={view === undefined || !view.config.way || view.renderer === 'list' ? null : !tabs.more.includes(view)}
+            onKeep={(on) => view && void onTab(view, on)}
             onNew={() => void addView()}
             onSettings={() => setSettingsOpen(true)}
           />
@@ -366,8 +380,6 @@ function Workspace() {
           onMain={() => void createFromView()}
           onCreate={(key) => void make(key)}
           onFiles={onAddFiles}
-          onGddTemplate={() => void onGddTemplate()}
-          onView={() => void addView()}
         />
       </header>
 
@@ -384,7 +396,7 @@ function Workspace() {
       {/* A view just created is opened before it is read back: wait for it, so settings never edit the previous one. */}
       {settingsOpen && view && !viewPending && (
         <Suspense fallback={null}>
-          <ViewSettings key={view.id} view={view} about={seen?.view} views={views} types={types} tab={!tabs.more.includes(view)} onTab={(on) => void onTab(view, on)} onClose={() => setSettingsOpen(false)} />
+          <ViewSettings key={view.id} view={view} about={seen?.view} views={views} types={types} onClose={() => setSettingsOpen(false)} />
         </Suspense>
       )}
       <AccountDialog />

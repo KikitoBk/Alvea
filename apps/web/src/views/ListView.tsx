@@ -1,6 +1,8 @@
-import { findOption, formatPropertyValue, groupBySelect, shownValue, tickOf, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
+import { findOption, formatPropertyValue, groupBySelect, isTags, shownValue, tagsOf, tickOf, type AlvObject, type Group, type PropertyDef, type Space, type ViewDef } from '@alvea/model';
 import { useCarryObject } from '../components/MovePlace';
 import { QuickAdd } from '../components/QuickAdd';
+import { FileThumb } from '../components/Files';
+import { TagChip } from '../components/Tags';
 import { Tick } from '../components/Tick';
 import { Badge, TypeIcon, typeColor } from '../components/ui';
 import type { TypeIndex } from '../data/hooks';
@@ -29,7 +31,7 @@ export function ListView({
   onCreate: (properties: Record<string, string>, title?: string) => void;
 }) {
   const rows = useViewObjects(view, objects, types);
-  const columns = propertyColumns(view, types);
+  const columns = propertyColumns(view, types, rows);
   const grouping = view.config.groupBy
     ? viewTypes(view, types)
         .flatMap((t) => t.properties)
@@ -62,7 +64,7 @@ export function ListView({
           )}
         </section>
       ))}
-      {rows.length === 0 && <p className="px-3 py-6 text-ink-faint">Rien ne correspond aux filtres de cette vue.</p>}
+      {rows.length === 0 && <p className="px-3 py-6 text-ink-faint">{view.query.filters?.length ? 'Rien ne correspond aux filtres.' : 'Rien ici pour l’instant.'}</p>}
     </div>
   );
 }
@@ -106,8 +108,9 @@ function Row({
         className="flex min-w-0 flex-1 touch-manipulation items-center gap-3 px-3 py-2.5 text-left select-none [-webkit-touch-callout:none]"
       >
         {!ticked && (
-          <span className="shrink-0" style={{ color: typeColor(type) }}>
+          <span className="relative -my-1 grid size-7 shrink-0 place-items-center overflow-hidden rounded-md" style={{ color: typeColor(type) }}>
             <TypeIcon name={type?.icon ?? 'box'} size={16} />
+            <FileThumb object={object} className="absolute inset-0 size-full" />
           </span>
         )}
         <span className={`min-w-0 flex-1 truncate font-medium ${over ? 'text-ink-faint line-through' : ''}`}>{object.title || 'Sans titre'}</span>
@@ -123,6 +126,7 @@ function Row({
                   {text}
                 </Badge>
               );
+            if (isTags(def)) return tagsOf(object, def.key).slice(0, 3).map((t) => <TagChip key={`${def.key} ${t}`}>{t}</TagChip>);
             return (
               <span key={def.key} className="text-[12.5px] text-ink-muted tabular-nums">
                 {text}

@@ -1,10 +1,9 @@
-import { GOOGLE_LINK_KEY, PLACE_TYPE, QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, formatPropertyValue, isFromGoogle, isPlace, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
+import { GOOGLE_LINK_KEY, PLACE_TYPE, QUIET_TYPE_KEYS, REMINDERS_KEY, calendarItems, canChangeType, foldFields, formatPropertyValue, isFromGoogle, isPlace, pageExcerpt, type Activity, type AlvObject, type ObjectType, type Relation, type RelationType } from '@alvea/model';
 import { ArrowUpRight, ChevronDown, Clock, FileText, Link as LinkIcon, Plus, Trash, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivity, useDb, useObject, useObjectIndex, useProfileNames, useRelationTypes, useRelationsOf, type TypeIndex } from '../data/hooks';
 import { addChoice, changeObjectType, createRelation, deleteRelation, patchObject } from '../data/repo';
 import { currentUserId } from '../data/user';
-import { SpaceChip } from './SpaceChip';
 import { trash } from './Trash';
 import { useUi } from '../state/ui';
 import { AttachedFiles, FilePreview } from './Files';
@@ -12,17 +11,17 @@ import { DesignPreview, ElementPreview } from './Designs';
 import { TreePreview } from './Trees';
 import { DiagramPreview } from './Diagrams';
 import { CommitsSection, GitHubPanel } from './GitHub';
+import { GitHubList } from './GitHubLists';
 import { PropertyEditor } from './PropertyEditor';
-import { InPlaces } from './InPlaces';
+import { AddProperty } from './AddProperty';
 import { EnterPlace } from './Places';
 import { NewFromTemplate } from './Templates';
 import { SectionTitle, TypeIcon, typeColor } from './ui';
 import { useDraft } from './useDraft';
+import { WhereChip } from './WhereChip';
 
 const MediaPanel = lazy(() => import('./MediaPanel'));
 const MEDIA = new Set(['media_item', 'video', 'link']);
-/** Their alvéole is their repository: it is told below. */
-const FROM_GITHUB = new Set(['issue', 'pull_request']);
 
 /**
  * The context of an object: its properties, everything it is related to and
@@ -35,6 +34,18 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
   // Beside a design being drawn, the context has its own place (DesignContext).
   const drawing = useUi((s) => s.design !== null);
   const db = useDb();
+  const open = Boolean(selectedId && object && !object.deletedAt && !drawing);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement;
+      // Someone else's first: a field, a menu, a window, a page one writes in.
+      if (e.key !== 'Escape' || e.defaultPrevented || at.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      select(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, select]);
 
   if (!selectedId || !object || object.deletedAt || drawing) return null;
   const type = types.of(object);
@@ -44,12 +55,12 @@ export function ContextPanel({ types }: { types: TypeIndex }) {
       data-testid="context-panel"
       data-drop-object={object.id}
       data-drop-space={object.spaceId}
-      className="liquid liquid-dense panel-slab on-ink fixed top-[88px] right-4 bottom-4 z-30 flex w-[404px] max-w-[calc(100vw-32px)] animate-slide-in flex-col overflow-hidden rounded-[30px] max-md:top-4 max-md:bottom-[100px]"
+      className="liquid liquid-dense panel-slab on-ink fixed top-[88px] right-4 bottom-4 z-30 flex w-[404px] max-w-[calc(100vw-32px)] animate-slide-in flex-col overflow-hidden rounded-[30px] max-md:inset-x-0 max-md:top-3 max-md:bottom-0 max-md:w-auto max-md:max-w-none max-md:rounded-b-none"
       aria-label="Contexte de l'objet"
     >
       <header className="flex items-center gap-2 px-5 pt-4 text-[12.5px] text-ink-muted">
         <TypeChip object={object} type={type} types={types} />
-        <SpaceChip object={object} />
+        <WhereChip object={object} />
         <button
           type="button"
           aria-label="Fermer"
@@ -171,36 +182,8 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
           <MediaPanel key={object.id} object={object} type={type} />
         </Suspense>
       )}
-      {!beside && type && !QUIET_TYPE_KEYS.has(type.key) && type.key !== 'component' && !isPlace(object) && !FROM_GITHUB.has(type.key) && <InPlaces key={`in-${object.id}`} object={object} />}
 
-      {(type?.key !== 'component' || type.properties.some((def) => !def.hidden)) && <section className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
-        {!type?.properties.some((def) => !def.hidden) && <p className="py-1 text-ink-faint">Ce type n'a pas de propriétés.</p>}
-        {type?.properties.filter((def) => !def.hidden && !((def.source === 'steam' || def.source === 'catalog' || def.source === 'google') && object.properties[def.key] == null) && !(def.implied && type.properties.some((d) => d.key === 'due') && object.properties[def.key] == null)).map((def) => (
-          <div key={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
-            <span className="truncate text-ink-faint" title={def.label}>
-              {def.label}
-            </span>
-            <PropertyEditor
-              def={def}
-              value={object.properties[def.key]}
-              onChange={(value) => patchObject(db, object.id, { properties: { [def.key]: value } }, type)}
-              properties={object.properties}
-              onPatch={(properties) => void patchObject(db, object.id, { properties }, type)}
-              item={def.kind === 'date' && !def.source ? calendarItems([object], () => type, [def.key])[0] : undefined}
-              onAddChoice={def.owner ? (label) => void addChoice(db, object.id, type, def.key, label) : undefined}
-            />
-          </div>
-        ))}
-        {type && !QUIET_TYPE_KEYS.has(type.key) && type.key !== 'component' && (
-          <button
-            type="button"
-            onClick={() => useUi.getState().setTypeDialog({ spaceId: object.spaceId, typeId: type.id, add: true })}
-            className="mt-0.5 -ml-1.5 inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13px] text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-amber-strong"
-          >
-            <Plus size={13} /> Propriété
-          </button>
-        )}
-      </section>}
+      {type && (type.key !== 'component' || type.properties.some((def) => !def.hidden)) && <Fields key={`fields-${object.id}`} object={object} type={type} />}
 
       {beside && <RelationsSection object={object} types={types} beside />}
       <GitHubPanel object={object} types={types} />
@@ -214,12 +197,71 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
   );
 }
 
+/** Its properties: those it has, and those one looks for first. The rest waits behind a line, or a game would open on ten dashes. */
+function Fields({ object, type }: { object: AlvObject; type: ObjectType }) {
+  const db = useDb();
+  const [whole, setWhole] = useState(false);
+  /** The one that was just added: one fills it in. */
+  const [fresh, setFresh] = useState<string | null>(null);
+  const { shown, folded } = foldFields(type.properties, object.properties);
+  const defs = whole ? type.properties.filter((d) => shown.includes(d) || folded.includes(d)) : shown;
+  return (
+    <section aria-label="Propriétés" className="mx-3 mb-4 rounded-2xl bg-well px-3 py-2 ring-1 ring-ink/10 ring-inset">
+      {defs.map((def) => (
+        <div key={def.key} data-field={def.key} className="grid grid-cols-[104px_1fr] items-center gap-2 py-0.5">
+          <span className="truncate self-start py-1 text-ink-faint" title={def.label}>
+            {def.label}
+          </span>
+          {def.source === 'github' && (def.key === 'labels' || def.key === 'assignees') ? (
+            <GitHubList object={object} def={def} />
+          ) : (
+          <PropertyEditor
+            def={def}
+            value={object.properties[def.key]}
+            onChange={(value) => patchObject(db, object.id, { properties: { [def.key]: value } }, type)}
+            properties={object.properties}
+            onPatch={(properties) => void patchObject(db, object.id, { properties }, type)}
+            item={def.kind === 'date' && !def.source ? calendarItems([object], () => type, [def.key])[0] : undefined}
+            onAddChoice={def.owner ? (label) => void addChoice(db, object.id, type, def.key, label) : undefined}
+            spaceId={object.spaceId}
+            fresh={fresh === def.key}
+          />
+          )}
+        </div>
+      ))}
+      <div className="-mx-1.5 flex flex-wrap items-center">
+        {folded.length > 0 && (
+          <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-1.5 text-[13px] text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink">
+            <ChevronDown size={13} className={`transition-transform ${whole ? 'rotate-180' : ''}`} />
+            {whole ? 'Moins de champs' : folded.length === 1 ? '1 champ vide' : `${folded.length} champs vides`}
+          </button>
+        )}
+        {!QUIET_TYPE_KEYS.has(type.key) && type.key !== 'component' && (
+          <AddProperty
+            type={type}
+            spaceId={object.spaceId}
+            onAdded={setFresh}
+            buttonClass="inline-flex h-8 items-center gap-1.5 rounded-lg px-1.5 text-[13px] text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-amber-strong"
+            button={
+              <>
+                <Plus size={13} /> Propriété
+              </>
+            }
+          />
+        )}
+      </div>
+    </section>
+  );
+}
+
 function TitleEditor({ object, type }: { object: AlvObject; type: ObjectType | undefined }) {
   const db = useDb();
   const title = useDraft(object.title, (next) => void patchObject(db, object.id, { title: next }, type));
   return (
     <textarea
       aria-label="Titre"
+      // Just made, it has no name: that is what comes first.
+      autoFocus={!object.title && object.typeId !== 'type.note' && Date.now() - Date.parse(object.createdAt) < 5000}
       readOnly={type?.key === 'commit' || isFromGoogle(object)}
       rows={2}
       value={title.draft}
@@ -329,7 +371,7 @@ function RelationsSection({ object, types, beside = false }: { object: AlvObject
                   type="button"
                   aria-label="Retirer la relation"
                   onClick={() => deleteRelation(db, relation.id)}
-                  className="ml-auto hidden rounded p-0.5 text-ink-faint group-hover:block hover:text-danger"
+                  className="ml-auto grid size-7 shrink-0 place-items-center rounded-lg text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-danger focus-visible:opacity-100 pointer-coarse:opacity-100"
                 >
                   <X size={13} />
                 </button>
@@ -384,8 +426,11 @@ export function RelationPicker({
     .sort((a, b) => Number(quiet(a)) - Number(quiet(b)))
     .slice(0, 8);
 
+  // Opened at the end of a panel: it comes into view with what it offers.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), []);
   return (
-    <div className="glass-strong mt-2 animate-pop rounded-xl p-2">
+    <div ref={box} className="glass-strong mt-2 animate-pop scroll-mb-4 rounded-xl p-2">
       <div className="flex gap-2">
         <select
           aria-label="Type de relation"

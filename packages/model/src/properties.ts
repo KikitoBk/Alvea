@@ -50,6 +50,19 @@ export function coercePropertyValue(def: PropertyDef, raw: unknown): PropertyVal
   }
 }
 
+/** Kept as a text by what copies them from GitHub: "bug, ui". */
+export function splitList(value: unknown): string[] {
+  return typeof value === 'string'
+    ? value
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+    : [];
+}
+const LISTS = new Set(['labels', 'assignees']);
+/** Several things in one text are read one by one. */
+export const asList = (key: string, value: PropertyValue): PropertyValue => (LISTS.has(key) && typeof value === 'string' ? splitList(value) : value);
+
 export function findOption(def: PropertyDef, value: PropertyValue): SelectOption | undefined {
   if (typeof value !== 'string') return undefined;
   return def.options?.find((o) => o.value === value);
