@@ -25,6 +25,7 @@ import {
   startFollowing,
   takesKind,
   sharedState,
+  sheetContent,
   templateLink,
   writeAgreed,
   type AccountPlan,
@@ -35,6 +36,7 @@ import {
   type FollowingPage,
   type PageBlock,
   type SharedState,
+  type Sheet,
   type TemplateLink,
   type Id,
   type ObjectPatch,
@@ -78,6 +80,7 @@ import {
   type RestorePlan,
   type RowChange,
   type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef } from '@alvea/model';
+import { mergeContents, settleContent } from '../pages/merge';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal, rowsOf, settleActs } from './acts';
 import { currentUserId } from './user';
@@ -678,7 +681,7 @@ async function writePage(tx: Transaction, objectId: Id, content: unknown, at: st
   let whole = content;
   if (old && content != null && !sharedState(content)) {
     whole = pageContent(pageBlocks(content), templateLink(content), old);
-    if (JSON.stringify(whole) !== current.content) whole = (await import('../pages/liveDoc')).settled(whole, objectId);
+    if (JSON.stringify(whole) !== current.content) whole = await settleContent(whole, old, objectId);
   }
   const json = JSON.stringify(whole);
   if (current.content === json) return false;
@@ -707,14 +710,39 @@ async function writePage(tx: Transaction, objectId: Id, content: unknown, at: st
 export async function savePage(db: PowerSyncDatabase, given: Id, { blocks, link, shared, known }: { blocks: unknown; link: TemplateLink | null; shared: SharedState; known: unknown }, { quiet = false } = {}): Promise<void> {
   const at = nowIso();
   const objectId = nowId(given);
-  const { mergePages } = await import('../pages/liveDoc');
+  await saveContent(db, objectId, pageContent(blocks, link, shared), known, at, quiet);
+}
+
+async function saveContent(db: PowerSyncDatabase, objectId: Id, given: unknown, known: unknown, at: string, quiet: boolean): Promise<void> {
   await db.writeTransaction(async (tx) => {
     const now = await tx.getOptional<{ content: string | null }>('SELECT content FROM objects WHERE id = ?', [objectId]);
-    let content = pageContent(blocks, link, shared);
-    if (now?.content && now.content !== JSON.stringify(known)) content = mergePages(content, JSON.parse(now.content), objectId, known) as typeof content;
+    let content = given;
+    if (now?.content && now.content !== JSON.stringify(known)) content = await mergeContents(content, JSON.parse(now.content), objectId, known);
     // `quiet`: someone else wrote it, their own device tells the history.
     if ((await writePage(tx, objectId, content, at)) && !quiet) await logContentEdit(tx, objectId, at);
   });
+}
+
+/** A composed page (decision 0048), as `savePage` does a written one. */
+export const saveSheet = (db: PowerSyncDatabase, id: Id, content: unknown, known: unknown): Promise<void> => saveContent(db, id, content, known, nowIso(), false);
+
+/** A page of a notebook, made from a template, in the alvéole one is in. */
+export async function createSheet(db: PowerSyncDatabase, input: { spaceId: Id; placeId?: Id | null; type: ObjectType; title: string; sheet: Sheet; tags?: readonly string[] }): Promise<Id> {
+  const id = newId();
+  const at = nowIso();
+  const { readSheet, writeSheet } = await import('@alvea/model/sheet-doc');
+  const content = JSON.stringify(writeSheet(readSheet(sheetContent(input.sheet), id)));
+  const title = input.title.trim();
+  await act(db, async (tx, name) => {
+    name(title ? `création de ${quoted(title)}` : `création (${input.type.name})`);
+    await tx.execute('INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)', [id, input.spaceId, input.type.id, title, JSON.stringify(input.tags?.length ? { tags: input.tags } : {}), content, at, at]);
+    await logActivity(tx, id, 'create', { title: [null, title] }, at);
+    if (!input.placeId) return;
+    const typeId = baseRelationTypeId('belongs_to');
+    await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), input.spaceId, id, input.placeId, typeId, at]);
+    await logActivity(tx, id, 'relate', { [`relation.${typeId}`]: [null, input.placeId] }, at);
+  });
+  return id;
 }
 
 /** The text of a diagram (decision 0027). Like a page: one line in the history per writing session, not the text itself. */

@@ -11,6 +11,7 @@ const ListView = lazy(() => import('./ListView').then((m) => ({ default: m.ListV
 const DashboardView = lazy(() => import('./DashboardView').then((m) => ({ default: m.DashboardView })));
 const CalendarView = lazy(() => import('./CalendarView').then((m) => ({ default: m.CalendarView })));
 const GalleryView = lazy(() => import('./GalleryView').then((m) => ({ default: m.GalleryView })));
+const NotebookView = lazy(() => import('../notebook/NotebookView'));
 const PagesView = lazy(() => import('./PagesView').then((m) => ({ default: m.PagesView })));
 
 /** A view, drawn its way: full screen, or in the text of a page. */
@@ -44,6 +45,8 @@ export function ViewBody({
       return <GalleryView key={view.id} {...props} onCreate={() => void onCreate()} />;
     case 'dashboard':
       return <DashboardView key={view.id} {...props} />;
+    case 'notebook':
+      return <NotebookView key={view.id} {...props} spaceId={spaceId} />;
     case 'pages':
       return <PagesView key={view.id} {...props} />;
     default:

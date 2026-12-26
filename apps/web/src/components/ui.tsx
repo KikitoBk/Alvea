@@ -1,4 +1,4 @@
-import { Book, Bookmark, Box, Bug, CalendarDays, Camera, Car, Castle, CircleDot, Clapperboard, Clock, Code, Coins, Component, Cpu, Crown, Database, Dices, DoorOpen, Dumbbell, File, FileText, Flag, Flame, FlaskConical, Gamepad2, Gem, Ghost, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Hammer, Heart, Hexagon as HexIcon, House, Image, KeyRound, Layers, Leaf, Lightbulb, Link, Mail, Map as MapIcon, MapPin, MessageCircle, Mic, Moon, Mountain, Music, Orbit, Package, PawPrint, PenTool, Plane, Play, Puzzle, Rocket, Satellite, Scale, Shield, ShoppingCart, Skull, Sparkles, SquareCheck, Star, StickyNote, Swords, Tag, Target, Trees, Trophy, User, UserRound, Users, UsersRound, Utensils, Wallet, WandSparkles, TreeDeciduous, Workflow, Wrench, Zap, type LucideIcon } from 'lucide-react';
+import { Book, Bookmark, Box, Bug, CalendarDays, Camera, Car, Castle, CircleDot, Clapperboard, Clock, Code, Coins, Component, Cpu, Crown, Database, Dices, DoorOpen, Dumbbell, File, FileText, Flag, Flame, FlaskConical, Gamepad2, Gem, Ghost, GitBranch, GitCommitHorizontal, GitPullRequest, Globe, Hammer, Heart, Hexagon as HexIcon, House, Image, KeyRound, Layers, Leaf, Lightbulb, Link, Mail, Map as MapIcon, MapPin, MessageCircle, Mic, Moon, Mountain, Music, NotebookText, Orbit, Package, PawPrint, PenTool, Plane, Play, Puzzle, Rocket, Satellite, Scale, Shield, ShoppingCart, Skull, Sparkles, SquareCheck, Star, StickyNote, Swords, Tag, Target, Trees, Trophy, User, UserRound, Users, UsersRound, Utensils, Wallet, WandSparkles, TreeDeciduous, Workflow, Wrench, Zap, type LucideIcon } from 'lucide-react';
 import type { OptionTone } from '@alvea/model';
 import type { Step } from '../data/places';
 import { useId, type ReactNode } from 'react';
@@ -93,6 +93,7 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
   user: UserRound,
   workflow: Workflow,
   tree: TreeDeciduous,
+  notebook: NotebookText,
 };
 
 /** The colour of a type: the one chosen for it, or the theme's for a built-in one. */

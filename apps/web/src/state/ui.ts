@@ -38,6 +38,8 @@ interface UiState {
   addDialog: AddRequest | null;
   /** Writing a list of GitHub issues (decision 0047). */
   issuesDialog: IssuesRequest | null;
+  /** Choosing what a page of a notebook starts from (decision 0048). */
+  sheetDialog: SheetRequest | null;
   /** Steam, MyAnimeList and TMDB. */
   accountsOpen: boolean;
   /** Making a document from a template. */
@@ -77,6 +79,7 @@ interface UiState {
   setSpaceDialog(dialog: SpaceDialog | null): void;
   setAddDialog(request: AddRequest | null): void;
   setIssuesDialog(request: IssuesRequest | null): void;
+  setSheetDialog(request: SheetRequest | null): void;
   /** An object goes by another id from now on: one stays on it. */
   follow(from: Id, to: Id): void;
   setAccountsOpen(open: boolean): void;
@@ -128,6 +131,14 @@ export interface IssuesRequest {
   placeId?: Id;
   /** What they all start with: the priority of the column one adds to. */
   properties?: PropertyValues;
+}
+
+export interface SheetRequest {
+  spaceId: Id;
+  /** The alvéole in the alvéole it goes in. */
+  placeId?: Id;
+  /** Those one kept to: the page has them from the start. */
+  tags?: readonly string[];
 }
 
 export type SpaceDialog = { mode: 'create'; kind?: SpaceKind } | { mode: 'settings'; /** Any alvéole, by itself or in another. */ id: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
@@ -286,6 +297,7 @@ export const useUi = create<UiState>((set, get) => ({
   spaceDialog: null,
   addDialog: null,
   issuesDialog: null,
+  sheetDialog: null,
   accountsOpen: false,
   templateDialog: null,
   typeDialog: null,
@@ -326,6 +338,7 @@ export const useUi = create<UiState>((set, get) => ({
     set({ addDialog: request && { ...request, placeId: request.placeId ?? here } });
   },
   setIssuesDialog: (issuesDialog) => set({ issuesDialog }),
+  setSheetDialog: (sheetDialog) => set({ sheetDialog }),
   follow: (from, to) => {
     const { selectedId, pageId } = get();
     if (selectedId === from) set({ selectedId: to });

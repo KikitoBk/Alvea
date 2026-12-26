@@ -24,6 +24,7 @@ import type { Person, Written } from './PageEditor';
 const PageEditor = lazy(() => import('./PageEditor'));
 const DiagramPage = lazy(() => import('./DiagramPage'));
 const TreePage = lazy(() => import('./TreePage'));
+const SheetScreen = lazy(() => import('../notebook/SheetScreen'));
 
 const SAVE_DELAY_MS = 600;
 
@@ -203,6 +204,13 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
     return (
       <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture de l’arbre…</p>}>
         <TreePage key={object.id} object={object} type={type} />
+      </Suspense>
+    );
+
+  if (type?.key === 'sheet')
+    return (
+      <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture de la page…</p>}>
+        <SheetScreen first={object.id} types={types} />
       </Suspense>
     );
 

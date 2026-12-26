@@ -197,6 +197,15 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     renderer: 'diagram',
     properties: [{ key: 'source', label: 'Texte du diagramme', kind: 'text', multiline: true, hidden: true }, tags],
   }),
+  // Composed freely, on a sheet of paper (decision 0048): a recipe, a day of a trip. What is on it is its content.
+  define({
+    key: 'sheet',
+    name: 'Page de carnet',
+    pluralName: 'Pages de carnet',
+    icon: 'notebook',
+    renderer: 'sheet',
+    properties: [tags],
+  }),
   // Hestia (decision 0037): the people and their links are rows of its own, the pictures are files.
   define({
     key: 'family_tree',

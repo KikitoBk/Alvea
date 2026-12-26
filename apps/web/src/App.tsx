@@ -51,6 +51,7 @@ import { defaultTypeFor } from './views/viewModel';
 const AddMedia = lazy(() => import('./components/AddMedia'));
 const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
 const TypesDialog = lazy(() => import('./components/Types'));
+const NewSheet = lazy(() => import('./notebook/NewSheet'));
 const BackupDialog = lazy(() => import('./components/BackupDialog'));
 const EpubReader = lazy(() => import('./pages/EpubReader'));
 const DesignEditor = lazy(() => import('./pages/DesignEditor'));
@@ -170,6 +171,7 @@ function Workspace() {
   useTreeFromHestia(db, spaces, allTypes);
   const addDialog = useUi((s) => s.addDialog);
   const issuesDialog = useUi((s) => s.issuesDialog);
+  const sheetDialog = useUi((s) => s.sheetDialog);
   const typeDialog = useUi((s) => s.typeDialog);
   const accountsOpen = useUi((s) => s.accountsOpen);
   const accountsReturned = useMediaAccounts((s) => s.returned);
@@ -373,6 +375,7 @@ function Workspace() {
       <Suspense fallback={null}>
         {typeDialog && <TypesDialog types={allTypes} defaultSpaceId={target?.id ?? null} />}
         {issuesDialog && <IssuesDialog request={issuesDialog} />}
+        {sheetDialog && <NewSheet request={sheetDialog} types={allTypes} />}
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
         {(accountsOpen || accountsReturned || agendaReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
         <Designs types={types} />

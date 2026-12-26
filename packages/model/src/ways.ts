@@ -9,7 +9,7 @@ import { MEDIA_KINDS } from './media';
 import type { AlvObject, Id, ObjectType, PropertyValues, ViewConfig, ViewDef, ViewQuery, ViewRenderer } from './types';
 import { RENDERER_LABELS } from './views';
 
-export const WAYS: readonly ViewRenderer[] = ['list', 'gallery', 'table', 'kanban', 'calendar', 'canvas', 'graph', 'pages', 'dashboard'];
+export const WAYS: readonly ViewRenderer[] = ['list', 'gallery', 'table', 'kanban', 'calendar', 'canvas', 'graph', 'pages', 'notebook', 'dashboard'];
 
 const wayConfig = (renderer: ViewRenderer, placeId: Id | null): ViewConfig => ({ way: true, ...(placeId ? { place: placeId } : {}), ...(renderer === 'dashboard' ? { groupBy: 'status' } : {}) });
 
@@ -76,7 +76,7 @@ export function viewsHere(stored: readonly ViewDef[], { spaceId, placeId }: View
   const mine = stored.filter((v) => v.spaceId === spaceId && (v.config.place ?? null) === placeId);
   const taken = new Set<Id>();
   const ways = WAYS.map((renderer): ViewDef => {
-    const kept = mine.find((v) => v.renderer === renderer && v.config.way) ?? mine.find((v) => v.renderer === renderer && OLD_NAMES[renderer]!.includes(v.name));
+    const kept = mine.find((v) => v.renderer === renderer && v.config.way) ?? mine.find((v) => v.renderer === renderer && OLD_NAMES[renderer]?.includes(v.name));
     const base = { spaceId, name: RENDERER_LABELS[renderer], renderer, position: -1 };
     if (kept) taken.add(kept.id);
     const id = kept?.id ?? `${placeId ?? spaceId ?? `home:${me}`}:${renderer}`;
@@ -190,7 +190,7 @@ export function seeThrough(view: ViewDef, there: readonly Kind[], chosen: string
   if (view.query.typeKeys?.length) return { view, kinds: [], kind: null };
   const { renderer } = view;
   // Columns are those of one kind: a game is never "to review".
-  const kinds = renderer === 'kanban' ? there.filter((k) => choiceOf(k.type, view.config.groupBy)) : renderer === 'pages' ? [] : [...there];
+  const kinds = renderer === 'kanban' ? there.filter((k) => choiceOf(k.type, view.config.groupBy)) : renderer === 'pages' || renderer === 'notebook' ? [] : [...there];
   const kind = kinds.find((k) => k.key === chosen) ?? (renderer === 'kanban' ? (kinds[0] ?? null) : null);
   // Everything there is, but the alvéoles themselves: their own chip shows them.
   const told = kinds.filter((k) => k.type.key !== PLACE_KEY);

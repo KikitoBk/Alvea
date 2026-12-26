@@ -204,7 +204,7 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
       {beside && <RelationsSection object={object} types={types} beside />}
       <GitHubPanel object={object} types={types} />
       <CommitsSection key={`commits-${object.id}`} object={object} types={types} />
-      {type?.key !== 'diagram' && type?.key !== 'family_tree' && <PageSection object={object} />}
+      {type?.key !== 'diagram' && type?.key !== 'family_tree' && type?.key !== 'sheet' && <PageSection object={object} />}
       {object.typeId === PLACE_TYPE && <NewFromTemplate placeId={object.id} />}
       <AttachedFiles key={`files-${object.id}`} object={object} />
       {!beside && <RelationsSection object={object} types={types} />}

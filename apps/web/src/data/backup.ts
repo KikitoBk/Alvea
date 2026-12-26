@@ -1,9 +1,9 @@
-import { BACKUP_TABLES, compareBackup, designMediaPath, designOf, fileOf, makeBackup, newId, planRestore, readBackup, treeMedia, withDesignId, type AlvObject, type Backup, type GitHubPlace, type Id, type Row, type SpaceDiff, type TableRows } from '@alvea/model';
+import { BACKUP_TABLES, compareBackup, designMediaPath, designOf, fileOf, makeBackup, newId, planRestore, readBackup, withDesignId, type AlvObject, type Backup, type GitHubPlace, type Id, type Row, type SpaceDiff, type TableRows } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useAccount } from './account';
 import { getBlob, putBlob } from './blobs';
 import { keepAllDesigns, pack, unpack } from './designs';
-import { blobsOf, hashOf, loadBlob, sendFiles } from './files';
+import { blobsOf, hashOf, loadBlob, mediaOf, sendFiles } from './files';
 import { noteBackup } from './lastBackup';
 import { applyRestore } from './repo';
 import { toObject } from './rows';
@@ -46,7 +46,7 @@ export async function filesWeight(db: PowerSyncDatabase, spaces: ReadonlySet<Id>
   for (const o of objectsIn(await rowsNow(db), spaces)) {
     const hash = designOf(o)?.hash ?? fileOf(o)?.hash;
     if (hash) known.set(hash, fileOf(o)?.size ?? 0);
-    for (const h of treeMedia(o)) known.set(h, (await getBlob(h))?.blob.size ?? 0);
+    for (const h of mediaOf(o)) known.set(h, (await getBlob(h))?.blob.size ?? 0);
   }
   return { count: known.size, bytes: [...known.values()].reduce((a, b) => a + b, 0) };
 }
@@ -88,7 +88,7 @@ export async function makeArchive(db: PowerSyncDatabase, spaces: ReadonlySet<Id>
   if (withFiles) {
     const objects = objectsIn(backup.tables, spaces);
     for (const [i, o] of objects.entries()) {
-      const main = new Set([designOf(o)?.hash ?? fileOf(o)?.hash, ...treeMedia(o)]);
+      const main = new Set([designOf(o)?.hash ?? fileOf(o)?.hash, ...mediaOf(o)]);
       for (const key of blobsOf(o)) {
         if (written.has(key)) continue;
         progress({ text: `Fichier : ${o.title || 'sans titre'}`, part: i / objects.length });

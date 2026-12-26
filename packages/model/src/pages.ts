@@ -1,5 +1,6 @@
 import { QUIET_TYPE_KEYS, readTypeKeys } from './base-types';
 import { pageExcerpt } from './document';
+import { SHEET_TYPE } from './sheets';
 import { pageBlocks } from './templates';
 import type { AlvObject, Id, Relation, ViewDef, ViewQuery, ViewRenderer } from './types';
 
@@ -16,8 +17,8 @@ const WRITTEN = new Set(['type.document', 'type.decision', 'type.diagram']);
 
 export const isWritten = (o: Pick<AlvObject, 'typeId'>): boolean => WRITTEN.has(o.typeId);
 
-/** What has its place in a tree of pages. What GitHub writes is read elsewhere. */
-export const isPage = (o: AlvObject): boolean => !o.deletedAt && (isWritten(o) || (!/^github:/.test(o.id) && !QUIET_TYPE_KEYS.has(o.typeId.replace(/^type\./, '')) && Array.isArray(o.content) && pageExcerpt(o.content, () => 'x', 2) !== ''));
+/** What has its place in a tree of pages. What GitHub writes is read elsewhere, and a notebook has a view of its own (decision 0048). */
+export const isPage = (o: AlvObject): boolean => !o.deletedAt && o.typeId !== SHEET_TYPE && (isWritten(o) || (!/^github:/.test(o.id) && !QUIET_TYPE_KEYS.has(o.typeId.replace(/^type\./, '')) && Array.isArray(o.content) && pageExcerpt(o.content, () => 'x', 2) !== ''));
 
 type Link = Pick<Relation, 'fromId' | 'toId' | 'typeId' | 'createdAt'>;
 type Known = ReadonlyMap<Id, Pick<AlvObject, 'id' | 'typeId' | 'deletedAt'>>;

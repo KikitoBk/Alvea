@@ -1,0 +1,157 @@
+import { expect, test, type Page } from '@playwright/test';
+import { addElement, readSheet, writeSheet } from '../../../packages/model/src/sheet-doc';
+import { goInto, look } from './nav';
+
+/** Notebooks (decision 0048). */
+
+const screen = (page: Page) => page.getByTestId('sheet-screen');
+const on = (page: Page, kind: string) => screen(page).locator(`[data-kind="${kind}"]`);
+const leaves = (page: Page) => page.getByTestId('leaf');
+
+async function notebook(page: Page) {
+  await page.goto('/');
+  await goInto(page, 'Personnel');
+  await look(page, 'Carnet');
+}
+async function make(page: Page, template: string, title: string) {
+  const choice = page.getByRole('button', { name: template, exact: true });
+  const add = page.getByTestId('notebook-view').getByRole('button', { name: 'Page', exact: true });
+  // Offered at once by an empty notebook.
+  await expect(choice.or(add)).toBeVisible();
+  if (await add.isVisible()) await add.click();
+  await choice.click();
+  await expect(screen(page)).toHaveAttribute('data-mode', 'edit');
+  if (title) {
+    const words = on(page, 'text').filter({ hasText: 'Titre' });
+    await words.click();
+    await words.click();
+    await page.keyboard.type(title);
+    await page.keyboard.press('Escape');
+  }
+}
+const back = (page: Page) => screen(page).getByRole('button', { name: 'Retour' }).click();
+
+test('a recipe is written on its page, kept, read and found', async ({ page }) => {
+  await notebook(page);
+  await make(page, 'Recette', 'Soupe au pistou');
+  const list = on(page, 'checklist').first();
+  await list.click();
+  await list.click();
+  await page.keyboard.type('Haricots blancs');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Basilic frais');
+  await page.keyboard.press('Escape');
+  await back(page);
+  await expect(leaves(page)).toHaveCount(1);
+  await expect(leaves(page)).toContainText('Basilic frais');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Page 1, Soupe au pistou' }).click();
+  await expect(screen(page)).toHaveAttribute('data-mode', 'read');
+  await screen(page).getByRole('checkbox', { name: 'Haricots blancs' }).click();
+  await expect(screen(page).getByRole('checkbox', { name: 'Haricots blancs' })).toBeChecked();
+  await screen(page).getByRole('button', { name: 'Tout décocher' }).click();
+  await expect(screen(page).getByRole('checkbox', { name: 'Haricots blancs' })).not.toBeChecked();
+  await back(page);
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('basilic');
+  await expect(page.getByRole('option', { name: /Soupe au pistou/ })).toBeVisible();
+});
+
+test('what is on a page is carried, doubled, taken off, and one can go back', async ({ page }) => {
+  await notebook(page);
+  await make(page, 'Page blanche', '');
+  await screen(page).getByRole('button', { name: 'Forme', exact: true }).click();
+  const shape = on(page, 'shape');
+  await expect(shape).toHaveCount(1);
+  const from = (await shape.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 60, from.y + from.height / 2 + 90, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await shape.boundingBox())!.y - from.y).toBeGreaterThan(80);
+
+  // Pulled by a corner, it grows from the other one.
+  const at = (await shape.boundingBox())!;
+  await page.mouse.move(at.x + at.width, at.y + at.height);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width + 50, at.y + at.height + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await shape.boundingBox())!.width - at.width).toBeGreaterThan(40);
+  expect(Math.abs((await shape.boundingBox())!.x - at.x)).toBeLessThan(1);
+
+  await screen(page).getByRole('button', { name: 'Dupliquer' }).click();
+  await expect(shape).toHaveCount(2);
+  await screen(page).getByRole('button', { name: 'Supprimer' }).click();
+  await expect(shape).toHaveCount(1);
+  await screen(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(shape).toHaveCount(2);
+  await page.keyboard.press('Control+z');
+  await expect(shape).toHaveCount(1);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => Math.abs((await shape.boundingBox())!.width - at.width)).toBeLessThan(1);
+});
+
+test('pages take the order one gives them, of this notebook, and tags keep some', async ({ page }) => {
+  await notebook(page);
+  await page.evaluate(async () => {
+    const db = (window as unknown as { alveaTestDb: { get<T>(sql: string): Promise<T>; execute(sql: string, args?: unknown[]): Promise<unknown> } }).alveaTestDb;
+    const { id: space } = await db.get<{ id: string }>("SELECT id FROM spaces WHERE kind = 'personal' LIMIT 1");
+    for (const [i, [title, tag]] of [['Une', 'Dessert'], ['Deux', 'Soupe'], ['Trois', 'Dessert']].entries())
+      await db.execute("INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at) VALUES (?, ?, 'type.sheet', ?, ?, NULL, ?, ?)", [crypto.randomUUID(), space, title, JSON.stringify({ tags: [tag] }), `2026-01-0${i + 1}T00:00:00.000Z`, `2026-01-0${i + 1}T00:00:00.000Z`]);
+  });
+  const order = () => leaves(page).evaluateAll((all) => all.map((l) => l.querySelector('button')!.getAttribute('aria-label')!.split(', ')[1]));
+  await expect.poll(order).toEqual(['Une', 'Deux', 'Trois']);
+  const [a, c] = [(await leaves(page).nth(0).boundingBox())!, (await leaves(page).nth(2).boundingBox())!];
+  await page.mouse.move(c.x + 40, c.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(c.x + 20, c.y + 70, { steps: 4 });
+  await page.mouse.move(a.x + 50, a.y + 60, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(order).toEqual(['Trois', 'Une', 'Deux']);
+  await page.reload();
+  await expect.poll(order).toEqual(['Trois', 'Une', 'Deux']);
+
+  await page.getByRole('group', { name: 'Tags' }).getByRole('button', { name: 'Dessert' }).click();
+  await expect.poll(order).toEqual(['Trois', 'Une']);
+  // One reads those one kept to.
+  await page.getByTestId('notebook-view').getByRole('button', { name: 'Lire' }).click();
+  await expect(screen(page)).toContainText('1 sur 2');
+  await page.keyboard.press('ArrowRight');
+  await expect(screen(page)).toContainText('2 sur 2');
+  await expect(screen(page)).toHaveAttribute('aria-label', 'Une');
+});
+
+test('someone else changes the same page: what each did stays', async ({ page }) => {
+  await notebook(page);
+  await make(page, 'Page blanche', '');
+  await screen(page).getByRole('button', { name: 'Forme', exact: true }).click();
+  await expect(on(page, 'shape')).toHaveCount(1);
+  type Db = { get<T>(sql: string): Promise<T>; execute(sql: string, args?: unknown[]): Promise<unknown> };
+  const kept = () => page.evaluate(() => (window as unknown as { alveaTestDb: Db }).alveaTestDb.get<{ id: string; content: string }>("SELECT id, content FROM objects WHERE type_id = 'type.sheet'"));
+  await expect.poll(async () => (await kept()).content).toContain('sheet:shape');
+  const { id, content } = await kept();
+  const theirs = (text: string, z: string) => {
+    const doc = readSheet(JSON.parse(content), id);
+    addElement(doc, { id: text, kind: 'text', x: 10, y: 20, w: 90, text, z });
+    return JSON.stringify(writeSheet(doc));
+  };
+  const write = (next: string) => page.evaluate(({ id, next }) => (window as unknown as { alveaTestDb: Db }).alveaTestDb.execute('UPDATE objects SET content = ?, updated_at = ? WHERE id = ?', [next, new Date().toISOString(), id]), { id, next });
+
+  // It comes while one looks at the page.
+  await write(theirs('Écrit ailleurs', 'x'));
+  await expect(on(page, 'text')).toContainText('Écrit ailleurs');
+  // It comes while one is changing it, from before one's own change.
+  await screen(page).getByRole('button', { name: 'Dupliquer' }).click();
+  await write(theirs('Écrit en même temps', 'y'));
+  await expect(on(page, 'shape')).toHaveCount(2);
+  await expect(on(page, 'text').filter({ hasText: 'Écrit en même temps' })).toBeVisible();
+  await expect.poll(async () => {
+    const now = (await kept()).content;
+    return [now.split('"sheet:shape"').length - 1, now.includes('Écrit ailleurs'), now.includes('Écrit en même temps')];
+  }).toEqual([2, true, true]);
+  await page.reload();
+  await expect(on(page, 'shape')).toHaveCount(2);
+  await expect(on(page, 'text')).toHaveCount(2);
+});

@@ -124,6 +124,7 @@
   --color-type-event: #ffd27a;
   --color-type-diagram: #b9e08c;
   --color-type-family_tree: #ffab5e;
+  --color-type-sheet: #f3c4a0;
   --type-miel: #ffc65c;
   --type-corail: #ff8a70;
   --type-rose: #ff9ccc;
@@ -793,6 +794,99 @@ html[data-lens] .liquid.liquid-dense {
   pointer-events: none;
 }
 
+/* Pages of a notebook (decision 0048): a sheet of paper lying in the light, and one's hands on it. */
+:root {
+  --sheet-shadow: 0 0 0 1px rgb(255 226 178 / 0.16), 0 2px 6px rgb(0 0 0 / 0.3), 0 26px 50px -22px rgb(0 0 0 / 0.85);
+  /* Seen on any paper, light or dark. */
+  --sheet-mark: #e27a1c;
+  --sheet-guide: #ff4f4f;
+}
+.sheet-lying {
+  position: relative;
+  border-radius: 2px;
+  box-shadow: var(--sheet-shadow);
+}
+.sheet-editing [data-element] { cursor: move; }
+.sheet-editing[data-writing] .sheet-writing { cursor: text; }
+.sheet-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--sheet-mark), 0 0 0 2.5px rgb(255 255 255 / 0.55);
+}
+.sheet-grip,
+.sheet-turn {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+}
+.sheet-grip {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--sheet-mark);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+.sheet-grip[data-side='h'] { width: 9px; height: 24px; border-radius: 6px; cursor: ew-resize; }
+.sheet-grip[data-side='v'] { width: 24px; height: 9px; border-radius: 6px; cursor: ns-resize; }
+/* What one touches is larger than what one sees. */
+.sheet-grip::after,
+.sheet-turn::after {
+  content: '';
+  position: absolute;
+  inset: -14px;
+}
+.sheet-turn {
+  left: 50%;
+  top: calc(100% + 28px);
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--sheet-mark);
+  background: #fff;
+  box-shadow: 0 0 0 1.5px var(--sheet-mark), 0 2px 8px rgb(0 0 0 / 0.35);
+  cursor: grab;
+}
+.sheet-frame[data-held] :is(.sheet-grip, .sheet-turn) { opacity: 0; }
+.sheet-angle {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 28px);
+  padding: 3px 10px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: var(--sheet-mark);
+}
+.sheet-guide {
+  position: absolute;
+  background: var(--sheet-guide);
+  pointer-events: none;
+}
+.sheet-guide { margin: -0.75px; }
+.sheet-drop { background: var(--color-amber); }
+.sheet-add {
+  background: var(--color-well);
+  box-shadow: inset 0 0 0 1.5px var(--color-line-strong);
+  transition: background 120ms;
+}
+.sheet-add:hover { background: var(--color-surface-2); }
+.sheet-swatch {
+  display: block;
+  box-shadow: inset 0 0 0 1px rgb(120 90 60 / 0.45);
+}
+.sheet-swatch[data-on] { box-shadow: inset 0 0 0 1px rgb(120 90 60 / 0.45), 0 0 0 2px var(--panel-bg), 0 0 0 4px var(--color-amber); }
+/* No colour of its own: half ink, half paper. */
+.sheet-swatch[data-none] { background: linear-gradient(135deg, #2b1a0f 50%, #fdf6ea 50%); }
+
 /* A book open: a quiet page, no light behind the text. */
 .reader {
   background: var(--panel-bg);
@@ -905,6 +999,7 @@ html[data-theme="miel"] {
   --color-type-event: #a33f00;
   --color-type-diagram: #3d5f12;
   --color-type-family_tree: #7a3503;
+  --color-type-sheet: #8a4320;
   --type-miel: #7d4300;
   --type-corail: #a32c14;
   --type-rose: #9b2360;
@@ -1237,6 +1332,7 @@ html[data-theme="miel"] .on-ink {
   --color-type-event: #ffd27a;
   --color-type-diagram: #b9e08c;
   --color-type-family_tree: #ffab5e;
+  --color-type-sheet: #f3c4a0;
   --type-miel: #ffc65c;
   --type-corail: #ff8a70;
   --type-rose: #ff9ccc;
@@ -1315,6 +1411,11 @@ html[data-theme="miel"][data-lens] .liquid.panel-slab {
   backdrop-filter: url(#alv-lens) blur(16px) saturate(140%);
 }
 
+html[data-theme="miel"] {
+  --sheet-shadow: 0 0 0 1px rgb(120 60 0 / 0.14), 0 2px 5px rgb(120 50 0 / 0.22), 0 26px 44px -22px rgb(120 45 0 / 0.65);
+  --sheet-mark: #1c0f05;
+  --sheet-guide: #c81e1e;
+}
 html[data-theme="miel"] .reader {
   background: #fff0cf;
 }

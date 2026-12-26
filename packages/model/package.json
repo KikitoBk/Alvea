@@ -5,12 +5,16 @@
   "type": "module",
   "description": "Modèle de données d'Alvéa : espaces, types, objets, relations, vues. Aucune dépendance à l'interface ni au stockage.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./sheet-doc": "./src/sheet-doc.ts"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@types/node": "^22.20.8"

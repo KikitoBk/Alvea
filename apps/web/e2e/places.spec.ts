@@ -78,7 +78,7 @@ test('everything at once is the alvéole’s own: all, a group, one in it', asyn
 test('every alvéole is looked at in the same ways, one that was a list too', async ({ page }) => {
   await page.goto('/');
   await goInto(page, 'Alvéa');
-  const ways = ['Alvéoles', 'Liste', 'Galerie', 'Tableau', 'Kanban', 'Calendrier', 'Canvas', 'Graphe', 'Pages', 'Bilan'];
+  const ways = ['Alvéoles', 'Liste', 'Galerie', 'Tableau', 'Kanban', 'Calendrier', 'Canvas', 'Graphe', 'Pages', 'Carnet', 'Bilan'];
   await expect(views(page).getByRole('button')).toHaveText(ways);
   // As written before: a list of games, in what is mine.
   await page.evaluate(async () => {

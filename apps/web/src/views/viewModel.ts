@@ -10,7 +10,7 @@ export function viewTypes(view: ViewDef, types: TypeIndex): ObjectType[] {
   return keys.map((k) => types.byKey.get(k)).filter((t): t is ObjectType => !!t);
 }
 
-const FIRST_MADE: Partial<Record<ViewRenderer, string>> = { calendar: 'event', gallery: 'media_item', pages: 'document' };
+const FIRST_MADE: Partial<Record<ViewRenderer, string>> = { calendar: 'event', gallery: 'media_item', pages: 'document', notebook: 'sheet' };
 /** The type new objects get when created from this view. */
 export function defaultTypeFor(view: ViewDef, types: TypeIndex): ObjectType | undefined {
   // Nothing there to go by, or everything there is (canvas, graph): what one most often makes that way.

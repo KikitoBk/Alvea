@@ -90,7 +90,7 @@ export interface PropertyDef {
 }
 
 /** Which specialised editor opens the object. */
-export type ObjectRenderer = 'default' | 'document' | 'design' | 'model3d' | 'diagram' | 'family_tree';
+export type ObjectRenderer = 'default' | 'document' | 'design' | 'model3d' | 'diagram' | 'family_tree' | 'sheet';
 
 export interface ObjectType {
   id: Id;
@@ -160,7 +160,7 @@ export interface Relation {
 // Views — a projection of the data, never a copy
 // ---------------------------------------------------------------------------
 
-export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery' | 'calendar' | 'pages';
+export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery' | 'calendar' | 'pages' | 'notebook';
 
 export type FilterOperator =
   | 'eq'

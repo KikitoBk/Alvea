@@ -498,8 +498,8 @@ async function change(api: SupabaseClient, { table, id, values, previous }: Extr
     if (!there) return null; // gone, or no longer ours to see
     const row = { ...values };
     if ('content' in values && there.content !== values.content && there.content !== previous.content && there.content && values.content) {
-      const { mergePages } = await import('../pages/liveDoc');
-      row.content = JSON.stringify(mergePages(read(values.content), read(there.content), id, read(previous.content)));
+      const { mergeContents } = await import('../pages/merge');
+      row.content = JSON.stringify(await mergeContents(read(values.content), read(there.content), id, read(previous.content)));
     }
     if ('properties' in values && there.properties !== previous.properties) {
       const props = (json: unknown) => (read(json) ?? {}) as Record<string, unknown>;
