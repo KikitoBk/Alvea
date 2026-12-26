@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addTags, enter, look, make, newView, only, tasks, views } from './nav';
+import { addTags, enter, look, make, newView, only, setView, tasks, views } from './nav';
 
 /** Tags, filters and sorts: one way for each, wherever one is (decision 0053). */
 
@@ -93,7 +93,11 @@ test('one keeps to what one looks for: nothing is settled until one makes a view
   await expect(rows(page).filter({ hasText: 'Une de plus' })).toBeVisible();
 
   await active.getByRole('button', { name: 'En faire une vue' }).click();
+  // It is named after what it keeps to; one may say it better.
+  await expect(views(page).getByRole('button', { name: 'Statut : En cours', exact: true })).toHaveAttribute('aria-current', 'page');
+  await setView(page);
   await page.getByRole('dialog', { name: 'Réglages de la vue' }).getByLabel('Nom de la vue').fill('Sur le feu');
+  await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
   await expect(views(page).getByRole('button', { name: 'Sur le feu', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(rows(page)).toHaveCount(doing + 1);

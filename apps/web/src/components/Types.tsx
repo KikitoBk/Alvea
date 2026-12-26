@@ -335,6 +335,16 @@ function TypeSettings({ spaceId, type, types, adding }: { spaceId: Id; type: Obj
             <Plus size={16} /> Ajouter une propriété
           </button>
         )}
+        {(type.archived?.length ?? 0) > 0 && (
+          <p className="mt-2 flex flex-wrap items-center gap-1.5 px-1 text-[13px] text-ink-faint">
+            Retirées, à remettre avec leurs valeurs
+            {type.archived!.map((d) => (
+              <button key={d.key} type="button" onClick={() => void edit((defs) => withProperty(defs, d))} className={`${PILL} text-ink-muted ring-line hover:text-ink`}>
+                <Undo2 size={13} /> {d.label}
+              </button>
+            ))}
+          </p>
+        )}
       </section>
 
       <ShowThem spaceId={spaceId} type={type} />
@@ -571,7 +581,6 @@ function AddProperty({ type, onAdd, onClose }: { type: ObjectType; onAdd(def: Pr
   const input = useRef<HTMLInputElement>(null);
   const taken = new Set([...type.properties, ...(type.archived ?? [])].map((d) => d.key));
   const common = COMMON_PROPERTIES.filter((d) => !taken.has(d.key));
-  const removed = type.archived ?? [];
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!label.trim()) return input.current?.focus();
@@ -606,16 +615,6 @@ function AddProperty({ type, onAdd, onClose }: { type: ObjectType; onAdd(def: Pr
           {common.map((d) => (
             <button key={d.key} type="button" onClick={() => onAdd(d)} className={`${PILL} text-ink-muted ring-line hover:text-ink`}>
               {d.label}
-            </button>
-          ))}
-        </p>
-      )}
-      {removed.length > 0 && (
-        <p className="mt-2 flex flex-wrap items-center gap-1.5 text-[13px] text-ink-faint">
-          Retirées, à remettre avec leurs valeurs
-          {removed.map((d) => (
-            <button key={d.key} type="button" onClick={() => onAdd(d)} className={`${PILL} text-ink-muted ring-line hover:text-ink`}>
-              <Undo2 size={13} /> {d.label}
             </button>
           ))}
         </p>

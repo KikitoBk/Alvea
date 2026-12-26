@@ -8,7 +8,7 @@ Date : 2026-12-26. Suite de 0052, qui avait revu les grands trajets (ouvrir, dé
 
 ## Maintenant
 
-**Tags.** Partout pareil : « + Ajouter », on écrit, ce qui existe déjà est proposé, Entrée. Tout ce qu'on écrit soi-même en porte. On les voit sur les cartes et dans les listes ; on les pose aussi par le clic droit, sous le titre d'un document, sur une page de carnet. « Renommer, supprimer » vaut pour toute l'alvéole, et s'annule.
+**Tags.** Partout pareil : « + Ajouter », on écrit, ce qui existe déjà est proposé, Entrée. Tout ce qu'on écrit soi-même en porte. On les voit sur les cartes et dans les listes ; on les pose aussi par le clic droit, sous le titre d'un document, sur une page de carnet (qui a aussi son bouton « Détails »). « Renommer, supprimer » vaut pour toute l'alvéole, et s'annule.
 
 **Étiquettes et personnes GitHub.** La même liste que les tags, avec les couleurs du dépôt. On en met dès la création des issues, et en écrire une qui manque la crée. Rien à enregistrer.
 
@@ -16,7 +16,7 @@ Date : 2026-12-26. Suite de 0052, qui avait revu les grands trajets (ouvrir, dé
 
 **Trier.** Un clic sur l'en-tête d'une colonne : croissant, décroissant, ordre de départ.
 
-**Ajouter une propriété.** Là où elle manque (dans la fiche, au bout du tableau) : un nom, puis sa sorte. La fenêtre des types sert au reste.
+**Ajouter une propriété.** Là où elle manque (dans la fiche, au bout du tableau) : un nom, puis sa sorte. La fenêtre des types sert au reste, et montre celles qu'on a retirées, à remettre avec leurs valeurs.
 
 **Où c'est rangé.** Une seule réponse, « dans … », en haut de la fiche : elle dit l'alvéole, y mène, range ailleurs ou en crée une. Il y avait deux commandes, à deux endroits, qui ne disaient pas la même chose.
 
@@ -30,7 +30,7 @@ Date : 2026-12-26. Suite de 0052, qui avait revu les grands trajets (ouvrir, dé
 
 **Bilan.** Les chiffres et les barres mènent à ce qu'ils comptent.
 
-**Graphe.** Les groupes remplissent l'écran et leurs noms se lisent sans zoomer.
+**Graphe.** Les groupes remplissent l'écran, ne passent jamais l'un sur l'autre, et leurs noms se lisent sans zoomer.
 
 **Au doigt.** La barre du canvas tient dans la largeur d'un téléphone, le nom d'une ligne de tableau reste quand on la fait défiler, rien ne passe sous les filtres, le haut d'un document tient sur une ligne. Échap ou « Retour » ferme ce qui est ouvert, et rien d'autre.
 
@@ -41,7 +41,7 @@ Date : 2026-12-26. Suite de 0052, qui avait revu les grands trajets (ouvrir, dé
 - `PickList` est la seule liste à choix : recherche, flèches, Entrée, « Créer … ». `Popover` est la seule bulle. `TagEditor`, `GitHubPick`, `WhereChip`, `AddProperty` et les choix d'une propriété s'en servent.
 - `foldFields` (`own-types.ts`) dit ce qu'une fiche montre d'abord ; `startsAs` (`today.ts`) par quel statut une chose commence.
 - `Marked` dessine tags et étiquettes d'un objet, partout où on ne fait que les lire.
-- Graphe : `groupAnchors` range les groupes selon la forme de l'écran ; `--reads` compense le zoom pour les noms.
+- Graphe : `groupAnchors` range les groupes selon la forme de l'écran, `forceZones` les écarte tels qu'ils sont dessinés (`zoneAround`), nom compris ; `--reads` compense le zoom pour les noms.
 
 ## Limites
 

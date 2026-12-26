@@ -66,7 +66,7 @@ test('makes a type with its properties, and uses it in every kind of view', asyn
   await expect(row(page, 'Mira')).toContainText('Allié');
   // A choice that is missing is made on the spot.
   await row(page, 'Orso').getByRole('button', { name: 'Camp' }).click();
-  await page.getByLabel('Chercher ou ajouter : Camp').fill('Neutre');
+  await page.getByRole('combobox', { name: 'Chercher ou ajouter' }).fill('Neutre');
   await page.keyboard.press('Enter');
   await expect(row(page, 'Orso')).toContainText('Neutre');
 
