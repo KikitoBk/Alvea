@@ -36,15 +36,14 @@ Aucune table, aucune colonne : rien à relancer dans Supabase.
 
 ## Le PDF
 
-Fait sur l'appareil, sans service : `@cantoo/pdf-lib` et `fontkit` (libres, MIT), chargés à la demande. Un essai à part a produit un PDF A5 dont le texte se sélectionne et se cherche, accents et polices compris. Il reste à le brancher.
+Tout le carnet, ou les pages filtrées : décision 0051.
 
 ## Ce qui est fait, et pas encore
 
-Fait : la vue, l'ordre, les tags, l'éditeur, la lecture et la page qui se tourne, les modèles, la réunion de deux versions, la recherche, l'envoi des images et leur place dans la sauvegarde.
+Fait : la vue, l'ordre, les tags, l'éditeur, la lecture et la page qui se tourne, les modèles, la réunion de deux versions, la recherche, l'envoi des images et leur place dans la sauvegarde, l'export PDF.
 
 Pas encore :
 
-- l'export PDF ;
 - enregistrer sa propre page comme modèle ;
 - choisir plusieurs éléments à la fois ;
 - voir en direct ce que fait l'autre (les changements arrivent avec la synchro) ;

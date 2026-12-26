@@ -4,8 +4,10 @@ import { BookOpen, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDb, type TypeIndex } from '../data/hooks';
+import { useHere } from '../data/places';
 import { movePage, shelf, useNotebook, usePageLayouts } from '../data/sheets';
 import { useUi } from '../state/ui';
+import { ExportPdf } from './ExportPdf';
 import { TemplateGrid } from './NewSheet';
 import { Paper } from './Paper';
 
@@ -16,6 +18,7 @@ import { Paper } from './Paper';
 export default function NotebookView({ view, objects, types, spaceId }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaceId: Id | null }) {
   const db = useDb();
   const pages = useNotebook(view, objects);
+  const { name } = useHere();
   const layouts = usePageLayouts(view);
   const [chosen, setChosen] = useState<string[]>([]);
   const [carried, setCarried] = useState<Id | null>(null);
@@ -69,6 +72,7 @@ export default function NotebookView({ view, objects, types, spaceId }: { view: 
             ))}
           </div>
         )}
+        <ExportPdf pages={shown} name={[name, ...chosen].join(', ')} />
       </div>
       <DndContext sensors={sensors} onDragStart={(e) => setCarried(String(e.active.id))} onDragCancel={() => setCarried(null)} onDragEnd={(e) => (setCarried(null), e.over && drop(String(e.active.id), String(e.over.id)))}>
         <ul ref={list} className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(176px,1fr))] content-start gap-x-5 gap-y-6 overflow-y-auto px-1 pt-1 pb-10 max-sm:grid-cols-2 max-sm:gap-x-4">

@@ -1,5 +1,6 @@
-import { BACKUP_TABLES, compareBackup, designOf, fileOf, makeBackup, newId, planRestore, readBackup, withDesignId, type AlvObject, type Backup, type Id, type Row, type SpaceDiff, type TableRows } from '@alvea/model';
+import { BACKUP_TABLES, compareBackup, designOf, fileNameOf, fileOf, makeBackup, newId, planRestore, readBackup, withDesignId, type AlvObject, type Backup, type Id, type Row, type SpaceDiff, type TableRows } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
+import { saveFile } from '../components/saveFile';
 import { useAccount } from './account';
 import { getBlob, putBlob } from './blobs';
 import { keepAllDesigns, pack, unpack } from './designs';
@@ -98,16 +99,13 @@ export async function makeArchive(db: PowerSyncDatabase, spaces: ReadonlySet<Id>
   const blob = await writer.close();
   const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
   const all = (rows.spaces ?? []).length === spaces.size;
-  const name = all || spaces.size !== 1 ? 'Alvéa' : String((rows.spaces ?? []).find((s) => spaces.has(s.id))?.name ?? 'Alvéa').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-');
-  return { blob, name: `Sauvegarde ${name} ${day}.zip`, objects: backup.tables.objects!.length, files: [...written].filter((k) => !k.endsWith('.thumb')).length, missing };
+  const name = all || spaces.size !== 1 ? 'Alvéa' : String((rows.spaces ?? []).find((s) => spaces.has(s.id))?.name ?? 'Alvéa');
+  return { blob, name: `Sauvegarde ${fileNameOf(name, 'Alvéa')} ${day}.zip`, objects: backup.tables.objects!.length, files: [...written].filter((k) => !k.endsWith('.thumb')).length, missing };
 }
 
 /** Gives the file to the browser, which puts it with the other downloads. */
 export function download({ blob, name }: Made): void {
-  const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  saveFile(blob, name);
   noteBackup();
 }
 

@@ -1,4 +1,6 @@
+import { PDFDocument, PDFName, PDFRawStream } from '@cantoo/pdf-lib';
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { addElement, readSheet, writeSheet } from '../../../packages/model/src/sheet-doc';
 import { fakeBackend, signIn } from './fake-backend';
 import { accountStorage, fileRepository, forgetBytes } from './fake-files';
@@ -271,4 +273,43 @@ test('they stay on the account when the repository is one everyone can read', as
   await expect.poll(() => online.size, { timeout: 15_000 }).toBe(2);
   for (const path of online.keys()) expect(path).toMatch(/^[\w-]+\/[0-9a-f]{64}(\.thumb)?$/);
   expect(stored.size).toBe(0);
+});
+
+test('a notebook becomes a PDF: all of it, or only the pages one kept to', async ({ page, context }) => {
+  await notebook(page);
+  await make(page, 'Recette', 'Tarte aux pommes');
+  await putPicture(page);
+  await back(page);
+  await make(page, 'Page blanche', '');
+  await screen(page).getByRole('button', { name: 'Note', exact: true }).click();
+  await expect(on(page, 'note')).toHaveCount(1);
+  await back(page);
+  await expect(leaves(page)).toHaveCount(2);
+  type Db = { execute(sql: string): Promise<unknown> };
+  await page.evaluate(() => (window as unknown as { alveaTestDb: Db }).alveaTestDb.execute(`UPDATE objects SET properties = '{"tags":["Dessert"]}' WHERE title = 'Tarte aux pommes'`));
+
+  const pdf = async (pages: number) => {
+    const coming = page.waitForEvent('download');
+    await page.getByRole('button', { name: `Exporter en PDF, ${pages} page${pages > 1 ? 's' : ''}` }).click();
+    const file = await coming;
+    const doc = await PDFDocument.load(await readFile(await file.path()), { updateMetadata: false });
+    const kinds = doc.context.enumerateIndirectObjects().flatMap(([, o]) => (o instanceof PDFRawStream ? [String(o.dict.get(PDFName.of('Subtype')) ?? '')] : []));
+    return { name: file.suggestedFilename(), title: doc.getTitle(), sizes: doc.getPages().map((p) => [Math.round((p.getWidth() / 72) * 25.4), Math.round((p.getHeight() / 72) * 25.4)]), images: kinds.filter((k) => k === '/Image').length };
+  };
+  expect(await pdf(2)).toEqual({ name: 'Personnel.pdf', title: 'Personnel', sizes: [[148, 210], [148, 210]], images: 1 });
+  await page.getByRole('group', { name: 'Tags' }).getByRole('button', { name: 'Dessert' }).click();
+  expect(await pdf(1)).toEqual({ name: 'Personnel, Dessert.pdf', title: 'Personnel, Dessert', sizes: [[148, 210]], images: 1 });
+
+  // Without network too: what makes it is on the device since the app is.
+  await page.evaluate(async () => void (await navigator.serviceWorker.ready));
+  await page.reload();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(leaves(page)).toHaveCount(2);
+  expect((await pdf(2)).images).toBe(1);
+
+  // A picture that is nowhere: the PDF is made without it, and says so.
+  await forgetBytes(page);
+  await pdf(2);
+  await expect(page.getByRole('status').filter({ hasText: 'Le PDF est prêt' })).toContainText('1 image manque');
 });

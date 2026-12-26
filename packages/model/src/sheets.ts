@@ -171,6 +171,25 @@ export function inkOn(color: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Drawn the same on a screen and on paper
+
+/** Where the whole picture is, in parts of its frame: it covers it, whatever the shape of each. */
+export function pictureIn(e: Pick<SheetElement, 'w' | 'h' | 'ratio' | 'cx' | 'cy' | 'zoom'>): { left: number; top: number; w: number; h: number } {
+  const ratio = (e.ratio ?? 1) / (e.w / (e.h ?? 1));
+  const zoom = e.zoom ?? 1;
+  const [w, h] = [Math.max(1, ratio) * zoom, Math.max(1, 1 / ratio) * zoom];
+  return { left: (1 - w) * (e.cx ?? 0.5), top: (1 - h) * (e.cy ?? 0.5), w, h };
+}
+/** A point up, as everywhere in Alvéa: its corners, in parts of its box. */
+export const HEXAGON = [[0.5, 0], [1, 0.25], [1, 0.75], [0.5, 1], [0, 0.75], [0, 0.25]] as const;
+export const noteColor = (fill: string | undefined): string => NOTE_COLORS[fill as NoteColor] ?? NOTE_COLORS.honey;
+/** null: only its outline. */
+export const shapeColor = (fill: string | undefined): string | null => (fill === 'none' ? null : (SHEET_COLORS[fill as SheetColor] ?? SHEET_COLORS.honey));
+
+/** What a file is called: the name of what is in it, without what a device refuses. */
+export const fileNameOf = (title: string, or: string): string => title.replace(/[\\/:*?"<>|\p{Cc}]+/gu, '-').trim().slice(0, 80) || or;
+
+// ---------------------------------------------------------------------------
 // Ranks: a place between two others, without touching them
 
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';

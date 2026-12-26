@@ -1,8 +1,9 @@
-import { DIAGRAM_STARTERS, diagramsIn, type AlvObject, type ObjectType } from '@alvea/model';
+import { DIAGRAM_STARTERS, diagramsIn, fileNameOf, type AlvObject, type ObjectType } from '@alvea/model';
 import { ArrowLeft, Copy, Download, LoaderCircle, Maximize, Minus, Plus, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { DiagramImage, diagramText, errorText, useDiagram } from '../components/Diagrams';
 import { Crumbs } from '../components/PageTree';
+import { saveFile } from '../components/saveFile';
 import { SpaceChip } from '../components/SpaceChip';
 import { TypeIcon } from '../components/ui';
 import { useDraft } from '../components/useDraft';
@@ -356,12 +357,7 @@ function Exports({ source, title, disabled }: { source: string; title: string; d
   }, [said]);
   const save = async (format: 'svg' | 'png') => {
     try {
-      const url = URL.createObjectURL(await exportDiagram(source, format));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${title.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'diagramme'}.${format}`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveFile(await exportDiagram(source, format), `${fileNameOf(title, 'diagramme')}.${format}`);
     } catch (e) {
       setSaid(e instanceof Error ? e.message : String(e));
     }

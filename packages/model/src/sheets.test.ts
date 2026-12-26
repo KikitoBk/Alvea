@@ -7,10 +7,12 @@ import {
   blockTexts,
   boundsOf,
   centreOf,
+  fileNameOf,
   inTheirOrder,
   inkOn,
   isSheetContent,
   pageBlocks,
+  pictureIn,
   rankBetween,
   ranks,
   ranksToMove,
@@ -193,5 +195,28 @@ describe('moving things on a page', () => {
     const f = { x: 50, y: 50, w: 20, h: 10, turn: 90 };
     expect(boundsOf(aligned(f, 'right')).right).toBeCloseTo(138);
     expect(centreOf(aligned(f, 'middle')).y).toBeCloseTo(105);
+  });
+});
+
+describe('a page drawn', () => {
+  it('fills the frame of a picture, whatever its shape', () => {
+    // Twice as wide as its frame: as high as it, and its sides are out.
+    expect(pictureIn({ w: 50, h: 50, ratio: 2 })).toEqual({ left: -0.5, top: 0, w: 2, h: 1 });
+    expect(pictureIn({ w: 50, h: 50, ratio: 2, cx: 0 }).left).toBeCloseTo(0);
+    const next = random(7);
+    for (let i = 0; i < 300; i++) {
+      const p = pictureIn({ w: 5 + 100 * next(), h: 5 + 100 * next(), ratio: 0.2 + 4 * next(), cx: next(), cy: next(), zoom: 1 + 3 * next() });
+      expect(p.left).toBeLessThanOrEqual(1e-9);
+      expect(p.top).toBeLessThanOrEqual(1e-9);
+      expect(p.left + p.w).toBeGreaterThanOrEqual(1 - 1e-9);
+      expect(p.top + p.h).toBeGreaterThanOrEqual(1 - 1e-9);
+    }
+  });
+
+  it('gives a file a name every device takes', () => {
+    expect(fileNameOf('Cuisine, été / hiver', 'Carnet')).toBe('Cuisine, été - hiver');
+    expect(fileNameOf('Voyage : Lisbonne ?\n', 'Carnet')).toBe('Voyage - Lisbonne -');
+    expect(fileNameOf('  ', 'Carnet')).toBe('Carnet');
+    expect(fileNameOf('a'.repeat(300), 'Carnet')).toHaveLength(80);
   });
 });

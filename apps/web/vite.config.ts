@@ -41,7 +41,8 @@ export default defineConfig({
       workbox: {
         // Notifications (decision 0030).
         importScripts: ['notices-sw.js'],
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,webmanifest}'],
+        // The .woff are those of the notebooks, for their PDF (decision 0051).
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,webmanifest}', 'assets/*-latin-{400,700}-*.woff'],
         // The encrypted SQLite builds are never used.
         // Penpot (88 MB) has a service worker of its own, that keeps it once opened.
         // PlantUML's emoji (2 MB) are kept the first time a diagram uses one.

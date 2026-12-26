@@ -1,4 +1,4 @@
-import { NOTE_COLORS, PAPERS, SHEET, SHEET_COLORS, flows, inkOn, keptPlace, rankBetween, thumbKey, thumbPath, type Frame, type Id, type Sheet, type SheetElement, type SheetItem } from '@alvea/model';
+import { HEXAGON, PAPERS, SHEET, SHEET_COLORS, flows, inkOn, keptPlace, noteColor, pictureIn, rankBetween, shapeColor, thumbKey, thumbPath, type Frame, type Id, type Sheet, type SheetElement, type SheetItem } from '@alvea/model';
 import { Check, ImageOff, ImagePlus } from 'lucide-react';
 import { memo, useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useBlob, useBlobUrl } from '../data/files';
@@ -40,7 +40,7 @@ export const Paper = memo(function Paper({ sheet, title, spaceId, kept, width, s
 
 function Element({ e, ground, title, spaceId, kept, small, bare, hands }: { e: SheetElement; ground: string; title: string; spaceId: Id; kept: unknown; small: boolean; bare: boolean; hands: PaperHands }) {
   const font = FONTS[e.font ?? 'plain'];
-  const behind = e.kind === 'note' ? noteColor(e.fill) : e.kind === 'shape' && e.shape !== 'line' ? fillColor(e.fill) : null;
+  const behind = e.kind === 'note' ? noteColor(e.fill) : e.kind === 'shape' && e.shape !== 'line' ? shapeColor(e.fill) : null;
   const style: CSSProperties = {
     left: `${e.x}mm`,
     top: `${e.y}mm`,
@@ -71,9 +71,6 @@ function Element({ e, ground, title, spaceId, kept, small, bare, hands }: { e: S
     </div>
   );
 }
-
-const noteColor = (fill: string | undefined) => NOTE_COLORS[fill as keyof typeof NOTE_COLORS] ?? NOTE_COLORS.honey;
-const fillColor = (fill: string | undefined) => (fill === 'none' ? null : (SHEET_COLORS[fill as keyof typeof SHEET_COLORS] ?? SHEET_COLORS.honey));
 
 /** Text one reads, and writes in place: the same box, so that nothing moves when one starts. */
 function Words({ text, hint, writing, onText, onKey, focus = true }: { text: string; hint: string; writing: boolean; onText?: (text: string) => void; onKey?(e: KeyboardEvent<HTMLElement>): void; focus?: boolean }) {
@@ -127,7 +124,7 @@ function NotePaper({ color, children }: { color: string; children: ReactNode }) 
 
 function Shape({ e, children }: { e: SheetElement; children: ReactNode }) {
   const [w, h] = [e.w * MM, (e.h ?? 1) * MM];
-  const paint = { fill: fillColor(e.fill) ?? 'none', stroke: e.stroke ? SHEET_COLORS[e.stroke] : 'none', strokeWidth: e.stroke ? 2 : 0 };
+  const paint = { fill: shapeColor(e.fill) ?? 'none', stroke: e.stroke ? SHEET_COLORS[e.stroke] : 'none', strokeWidth: e.stroke ? 2 : 0 };
   const inset = e.stroke ? 1 : 0;
   const box = { x: inset, y: inset, width: Math.max(0, w - 2 * inset), height: Math.max(0, h - 2 * inset) };
   return (
@@ -136,7 +133,7 @@ function Shape({ e, children }: { e: SheetElement; children: ReactNode }) {
         {e.shape === 'ellipse' ? (
           <ellipse cx={w / 2} cy={h / 2} rx={box.width / 2} ry={box.height / 2} {...paint} />
         ) : e.shape === 'hexagon' ? (
-          <polygon points={[[0.5, 0], [1, 0.25], [1, 0.75], [0.5, 1], [0, 0.75], [0, 0.25]].map(([u, v]) => `${box.x + u! * box.width},${box.y + v! * box.height}`).join(' ')} strokeLinejoin="round" {...paint} />
+          <polygon points={HEXAGON.map(([u, v]) => `${box.x + u * box.width},${box.y + v * box.height}`).join(' ')} strokeLinejoin="round" {...paint} />
         ) : e.shape === 'line' ? (
           <line x1={0} x2={w} y1={h / 2} y2={h / 2} stroke={SHEET_COLORS[e.stroke ?? 'ink']} strokeWidth={2.4} strokeLinecap="round" />
         ) : (
@@ -155,9 +152,7 @@ function Picture({ e, spaceId, kept, small, bare }: { e: SheetElement; spaceId: 
   const { blob, error } = useBlob(spaceId, small ? null : (e.hash ?? null), { place });
   const whole = useBlobUrl(blob);
   const url = whole ?? thumb;
-  const ratio = (e.ratio ?? 1) / (e.w / (e.h ?? 1));
-  const zoom = e.zoom ?? 1;
-  const [w, h] = [Math.max(1, ratio) * zoom, Math.max(1, 1 / ratio) * zoom];
+  const seen = pictureIn(e);
   if (!e.hash)
     return bare ? null : (
       <div className="sheet-empty-picture" style={{ borderRadius: `${e.round ?? 0}mm` }}>
@@ -173,7 +168,7 @@ function Picture({ e, spaceId, kept, small, bare }: { e: SheetElement; spaceId: 
           {(e.h ?? 0) > 34 && e.w > 50 && <p>{error}</p>}
         </div>
       )}
-      {url && <img src={url} alt="" draggable={false} decoding="async" style={{ width: `${w * 100}%`, height: `${h * 100}%`, left: `${(1 - w) * (e.cx ?? 0.5) * 100}%`, top: `${(1 - h) * (e.cy ?? 0.5) * 100}%` }} />}
+      {url && <img src={url} alt="" draggable={false} decoding="async" style={{ width: `${seen.w * 100}%`, height: `${seen.h * 100}%`, left: `${seen.left * 100}%`, top: `${seen.top * 100}%` }} />}
     </div>
   );
 }

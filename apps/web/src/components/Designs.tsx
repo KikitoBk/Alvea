@@ -1,10 +1,11 @@
-import { anchorOf, designOf, type AlvObject } from '@alvea/model';
+import { anchorOf, designOf, fileNameOf, type AlvObject } from '@alvea/model';
 import { Crosshair, Download, PenTool, Play } from 'lucide-react';
 import { useState } from 'react';
 import { EDITOR, closeDesign, openDesign } from '../data/designs';
 import { useDb, useObject } from '../data/hooks';
 import { useUi } from '../state/ui';
 import { FileThumb, Whereabouts } from './Files';
+import { saveFile } from './saveFile';
 
 /** A design in its panel and on its page: its first board, and the ways in. */
 export function DesignPreview({ object, large = false }: { object: AlvObject; large?: boolean }) {
@@ -83,12 +84,7 @@ function Export({ object }: { object: AlvObject }) {
       await openDesign(db, object, { person: '', theme: 'dark' });
       const res = await fetch(`${EDITOR}alvea/file/${object.id}`);
       if (!res.ok) throw new Error('Ce design n’a pas pu être exporté.');
-      const url = URL.createObjectURL(await res.blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${object.title.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'design'}.penpot`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveFile(await res.blob(), `${fileNameOf(object.title, 'design')}.penpot`);
       await closeDesign(db, object.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

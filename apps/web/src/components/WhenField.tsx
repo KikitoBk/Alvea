@@ -2,6 +2,7 @@ import {
   dayOf,
   DAY_REMINDERS,
   daysOf,
+  fileNameOf,
   fitReminders,
   formatWhen,
   momentOf,
@@ -23,6 +24,7 @@ import { useEffect, useRef, useState } from 'react';
 import { allowNotifications, useNotifier } from '../data/notices';
 import { usePush } from '../data/push';
 import { Popover } from './Menu';
+import { saveFile } from './saveFile';
 
 const FIELD = 'h-10 min-w-0 rounded-xl bg-field px-3 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -238,11 +240,5 @@ function Reminders({ def, reminders, properties, allDay, onChange }: { def: Prop
 
 /** A file any calendar opens, with its reminders: a phone hands it to its own. */
 export async function saveCalendar(items: readonly CalendarItem[], title: string): Promise<void> {
-  const name = `${title.trim().replace(/[\\/:*?"<>|]+/g, '-').slice(0, 60) || 'calendrier'}.ics`;
-  const url = URL.createObjectURL(new Blob([toIcs(items, new Date())], { type: 'text/calendar;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  saveFile(new Blob([toIcs(items, new Date())], { type: 'text/calendar;charset=utf-8' }), `${fileNameOf(title, 'calendrier')}.ics`);
 }
