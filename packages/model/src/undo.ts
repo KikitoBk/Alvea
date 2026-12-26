@@ -93,9 +93,11 @@ export const inverse = (changes: readonly RowChange[]): RowChange[] => changes.m
 export function together(last: readonly RowChange[], next: readonly RowChange[]): RowChange[] | null {
   const made = new Set(last.filter((c) => c.table === 'objects' && !c.before).map((c) => c.id));
   if (made.size === 0 || next.length === 0) return null;
+  // Placing it can also write the view itself: kept from then on, or no longer as the app laid it out.
+  const views = new Set(next.filter((c) => c.table === 'view_items').map((c) => String((c.after ?? c.before)?.view_id)));
   const about = (c: RowChange) => {
     const row = c.after ?? c.before;
-    return (c.table === 'view_items' && made.has(String(row?.object_id))) || (c.table === 'relations' && (made.has(String(row?.from_id)) || made.has(String(row?.to_id))));
+    return (c.table === 'views' && views.has(c.id)) || (c.table === 'view_items' && made.has(String(row?.object_id))) || (c.table === 'relations' && (made.has(String(row?.from_id)) || made.has(String(row?.to_id))));
   };
   return next.every(about) ? [...last, ...next] : null;
 }

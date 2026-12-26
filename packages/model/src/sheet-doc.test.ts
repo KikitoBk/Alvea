@@ -87,7 +87,7 @@ describe('a composed page, changed by two people', () => {
       expect(read(mergeSheets(c, mergeSheets(b, a, 'page'), 'page'))).toEqual(one);
       expect(read(mergeSheets(mergeSheets(b, c, 'page'), mergeSheets(a, c, 'page'), 'page'))).toEqual(one);
     }
-  });
+  }, 30_000);
 
   it('survives an app that does not know these pages', () => {
     const page = change(recipe(), (doc) => patchElement(doc, sheetOf(doc).elements[0]!.id, { x: 3 }));

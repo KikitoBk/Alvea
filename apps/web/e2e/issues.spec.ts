@@ -48,9 +48,14 @@ async function drag(page: Page, title: string, to: string) {
   await expect(card(page, title)).toHaveCount(1);
   const from = (await card(page, title).boundingBox())!;
   const there = (await column(page, to).boundingBox())!;
-  await page.mouse.move(from.x + 20, from.y + 10);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 40, from.y + 20, { steps: 4 });
+  // Under a loaded machine the press can be lost: it is carried only once it is lifted, seen twice.
+  await expect(async () => {
+    await page.mouse.up();
+    await page.mouse.move(from.x + 20, from.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 20, { steps: 4 });
+    await expect(card(page, title)).toHaveCount(2, { timeout: 2000 });
+  }).toPass({ timeout: 10_000 });
   await page.mouse.move(there.x + 60, there.y + 90, { steps: 10 });
   await page.mouse.up();
 }

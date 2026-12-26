@@ -2,7 +2,7 @@ import { expect, test, type FrameLocator, type Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fakeBackend, signIn } from './fake-backend';
-import { alveole, goInto } from './nav';
+import { alveole, goInto, look } from './nav';
 
 // Hestia is built apart (pnpm hestia): without it there is nothing to open.
 test.skip(!existsSync(fileURLToPath(new URL('../public/hestia/index.html', import.meta.url))), 'pnpm hestia n’a pas été lancé');
@@ -238,8 +238,9 @@ test('a tree has its cell where it is kept, and is made in the project one is in
   await expect(tree.locator('[data-person]')).toHaveCount(21);
   await tree.getByRole('button', { name: 'Retour à Alvéa' }).click();
 
-  // Back in the project, where it now stands among the alvéoles.
-  await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeVisible();
+  // Back in the project, on the board one was on; it now stands among the alvéoles.
+  await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeAttached();
+  await look(page, 'Alvéoles');
   await expect(alveole(page, '21 personnes')).toBeVisible();
   await alveole(page, '21 personnes').click();
   await expect(tree.locator('[data-person]')).toHaveCount(21);

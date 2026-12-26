@@ -77,6 +77,8 @@ test('every other way is behind the +: it stays there, and goes when one takes i
   await looking(page, 'Tableau');
   await expect(page.getByTestId('table-row')).toHaveCount(2);
   await shown(page, ['Kanban', 'Liste', 'Tableau']);
+  // Open, it is there at once; closed too soon, the app has not written it yet.
+  await expect.poll(() => page.evaluate(async () => (await (window as unknown as { alveaTestDb: Db }).alveaTestDb.get<{ n: number }>(`SELECT count(*) AS n FROM views WHERE config LIKE '%"tab":true%'`)).n)).toBe(1);
   await page.reload();
   await looking(page, 'Tableau');
   // Here, and in no other.

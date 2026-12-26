@@ -92,6 +92,8 @@ function watched(tx: Transaction, seen: Map<string, { table: string; id: Id; bef
   });
 }
 
+const elided = (label: string) => label.replace('de un élément', 'd’un élément');
+
 /**
  * One action of the person, in one transaction, that they can take back.
  * `name` says what it is; without a name, or when nothing changed, there is
@@ -102,7 +104,7 @@ export async function act<T>(db: PowerSyncDatabase, work: (tx: Transaction, name
   let label = '';
   const changes: RowChange[] = [];
   const result = await db.writeTransaction(async (tx) => {
-    const out = await work(watched(tx, seen), (l) => (label = l));
+    const out = await work(watched(tx, seen), (l) => (label = elided(l)));
     const now = new Map<string, Map<Id, StoredRow>>();
     for (const table of new Set([...seen.values()].map((s) => s.table))) now.set(table, await rowsOf(tx, table, [...seen.values()].flatMap((s) => (s.table === table ? [s.id] : []))));
     for (const { table, id, before } of seen.values()) {
@@ -136,6 +138,6 @@ export async function asOne<T>(label: string, work: () => Promise<T>): Promise<T
     if (mine.length > 0 && said === before.said) useActs.setState({ said: null });
     if (nothing) useActs.setState({ done: done.filter((a) => !mine.includes(a)), undone: before.undone });
     // One that cannot be taken back stands for all: half of it would be left otherwise.
-    else if (mine.length > 0) useActs.setState({ done: [...done.filter((a) => !mine.includes(a)), mine.findLast((a) => a.why) ?? { label, changes: mine.flatMap((a) => a.changes), at: Date.now() }], undone: [] });
+    else if (mine.length > 0) useActs.setState({ done: [...done.filter((a) => !mine.includes(a)), mine.findLast((a) => a.why) ?? { label: elided(label), changes: mine.flatMap((a) => a.changes), at: Date.now() }], undone: [] });
   }
 }

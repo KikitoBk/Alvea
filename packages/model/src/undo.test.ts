@@ -43,8 +43,13 @@ describe('taking back an action', () => {
   });
   it('sees as one action making something and placing it', () => {
     const made = [change(null, row())];
-    const placed: RowChange[] = [{ table: 'view_items', id: 'v.o', before: null, after: { id: 'v.o', object_id: 'o' } }];
+    const placed: RowChange[] = [{ table: 'view_items', id: 'v.o', before: null, after: { id: 'v.o', view_id: 'v', object_id: 'o' } }];
     expect(together(made, placed)).toHaveLength(2);
+    // The first thing one places there says so in the view too; another view has nothing to do with it.
+    const view = (id: string): RowChange => ({ table: 'views', id, before: { id, config: '{"auto":true}' }, after: { id, config: '{}' } });
+    expect(together(made, [view('v'), ...placed])).toHaveLength(3);
+    expect(together(made, [view('w'), ...placed])).toBeNull();
+    expect(together(made, [view('v')])).toBeNull();
     expect(together(made, [change(row(), row({ title: 'B' }))])).toBeNull();
     expect(together([change(row(), row({ title: 'B' }))], placed)).toBeNull();
   });

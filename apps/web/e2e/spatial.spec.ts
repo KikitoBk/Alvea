@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enter } from './nav';
+import { enter, look } from './nav';
 
 /** Canvas and graph: the same objects and relations, laid out in space. */
 
 async function openView(page: Page, space: 'Alvéa' | null, view: string) {
   await page.goto('/?ensemble');
   if (space) await enter(page, space);
-  await page.getByRole('button', { name: view, exact: true }).click();
+  await look(page, view);
 }
 
 test('Home opens on the global graph, with one zone per alvéole', async ({ page }) => {

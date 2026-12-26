@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fakeBackend, signIn } from './fake-backend';
-import { enter } from './nav';
+import { enter, look, only } from './nav';
 
 /** Taking back, the trash, and backups (decision 0034). */
 
@@ -14,7 +14,7 @@ async function open(page: Page, view?: string) {
   await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await enter(page, 'Alvéa');
-  if (view) await page.getByRole('button', { name: view, exact: true }).click();
+  if (view) await look(page, view);
 }
 async function find(page: Page, title: string) {
   await page.keyboard.press('Control+k');
@@ -30,7 +30,8 @@ const said = (page: Page) => page.getByTestId('act-toast');
 const panel = (page: Page) => page.getByTestId('context-panel');
 
 test('Ctrl+Z takes back what was just done, anywhere, and Ctrl+Shift+Z does it again', async ({ page }) => {
-  await open(page, 'Tâches');
+  await open(page);
+  await only(page, 'Tâches');
   const row = page.getByTestId('table-row').filter({ has: page.locator('input[value^="Intégration GitHub"]') });
   const status = row.getByRole('button', { name: 'Statut' });
   const before = await status.textContent();
@@ -76,8 +77,10 @@ test('Ctrl+Z takes back what was just done, anywhere, and Ctrl+Shift+Z does it a
 test('on a canvas, a move is taken back, and making something goes as one', async ({ page }) => {
   await open(page, 'Canvas');
   const card = page.locator('.react-flow__node').filter({ hasText: 'Penpot' }).first();
-  await expect(card).toBeVisible();
-  await page.waitForTimeout(1500);
+  // Laid out and framed, and no longer moving: one aims at it.
+  await expect(page.locator('[data-testid="canvas-view"][data-ready="true"]')).toBeVisible();
+  const box = async () => JSON.stringify(await card.boundingBox());
+  await expect.poll(async () => (await box()) === (await page.waitForTimeout(200), await box())).toBe(true);
   const id = (await card.getAttribute('data-id'))!;
   const layout = async () => (await sql(page, 'SELECT layout FROM view_items WHERE object_id = ?', [id]))[0]?.layout;
   const was = await layout();

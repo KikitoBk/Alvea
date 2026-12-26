@@ -1,6 +1,6 @@
 import type { AlvObject, Id } from '@alvea/model';
 import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Expand, PencilLine, Redo2, Shrink, Tag, Undo2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDb, useObject, type TypeIndex } from '../data/hooks';
 import { patchObject } from '../data/repo';
@@ -25,8 +25,18 @@ export default function SheetScreen({ first, types }: { first: Id; types: TypeIn
   const [editing, setEditing] = useState(() => justMade.has(first));
   // Not while it is drawn: React may draw it twice before showing it.
   useEffect(() => void justMade.delete(first), [first]);
-  const object = useObject(id);
+  // Out of those already read: asked for one by one, the page before would answer for a moment, and a second turn right after the first be lost.
+  const opened = useObject(first);
+  const last = useRef<AlvObject | null>(null);
+  const object = all.find((p) => p.id === id) ?? (id === first ? opened : last.current);
+  useEffect(() => void (last.current = object), [object]);
   const at = pages.findIndex((p) => p.id === id);
+  // Gone to the trash while one was at it: the next one takes its place, or the one before.
+  const was = useRef(0);
+  useEffect(() => {
+    if (at >= 0) was.current = at;
+    else if (id !== first && pages.length > 0) setId(pages[Math.min(was.current, pages.length - 1)]!.id);
+  }, [at, pages, id, first]);
   // A page has the whole screen; what it is and where it is come beside it when asked.
   useLayoutEffect(() => useUi.getState().select(null), [id]);
   if (!object) return null;
