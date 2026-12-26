@@ -471,10 +471,16 @@ export async function setViewLayouts(
   await act(db, async (tx, name) => {
     if (!auto) name(layouts.length === 1 ? `déplacement de ${await titleIn(tx, layouts[0]!.objectId)}` : `déplacement de ${layouts.length} éléments`);
     if (view.config.way) await keepWay(tx, view);
-    const row = await tx.getOptional<{ space_id: string | null; owner_id: string | null }>(
-      'SELECT space_id, owner_id FROM views WHERE id = ?',
+    const row = await tx.getOptional<{ space_id: string | null; owner_id: string | null; config: string | null }>(
+      'SELECT space_id, owner_id, config FROM views WHERE id = ?',
       [view.id],
     );
+    // A canvas one only went through has things in it too: it is not one where someone placed them (decision 0049).
+    if (row && view.config.way) {
+      const { auto: before = false, ...config } = JSON.parse(row.config ?? '{}') as ViewConfig;
+      const after = auto && (before || !(await tx.getOptional('SELECT id FROM view_items WHERE view_id = ? LIMIT 1', [view.id])));
+      if (after !== before) await tx.execute('UPDATE views SET config = ? WHERE id = ?', [JSON.stringify(after ? { ...config, auto: true } : config), view.id]);
+    }
     for (const { objectId, layout } of layouts) {
       const id = `${view.id}.${objectId}`;
       const json = JSON.stringify(layout);
@@ -1004,6 +1010,17 @@ export async function updateView(db: PowerSyncDatabase, view: ViewDef, given: Pa
     name(`réglages de la vue ${view.config.way ? quoted(view.name) : await viewIn(tx, id)}`);
     if (view.config.way) await keepWay(tx, view);
     await tx.execute(`UPDATE views SET ${sets.join(', ')} WHERE id = ?`, [...values, id]);
+  });
+}
+
+/** Puts one of the ways of looking among the tabs of an alvéole, or takes it away. `tab`: what to keep of it (`tabOf`). */
+export async function setTab(db: PowerSyncDatabase, view: ViewDef, on: boolean, tab: boolean | undefined): Promise<void> {
+  await act(db, async (tx, name) => {
+    name(`${on ? 'ajout' : 'retrait'} de l’onglet ${quoted(view.name)}`);
+    await keepWay(tx, view);
+    const { tab: _, ...config } = view.config;
+    // Whole, as when one sets it: what is stored of it may be from before it was one of them.
+    await tx.execute('UPDATE views SET name = ?, query = ?, config = ? WHERE id = ?', [view.name, JSON.stringify(view.query), JSON.stringify(tab === undefined ? config : { ...config, tab }), view.id]);
   });
 }
 

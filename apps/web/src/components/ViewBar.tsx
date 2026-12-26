@@ -1,20 +1,69 @@
-import type { Kind, ViewDef } from '@alvea/model';
-import { ChevronDown, Hexagon as HexIcon, LayoutGrid } from 'lucide-react';
+import { CELLS, type Kind, type Tabs as TabSet, type ViewDef, type ViewRenderer } from '@alvea/model';
+import { ChevronDown, Hexagon as HexIcon, LayoutGrid, Plus, SlidersHorizontal } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { RENDERER_ICONS } from '../views/rendererIcons';
 import { Menu, MenuGroup, MenuItem } from './Menu';
 import { useNarrow } from './narrow';
 
-/** The first tab: the alvéoles there are in this one. It is not a view: nothing to set in it. */
-const CELLS = 'cells';
 const iconOf = (v: ViewDef) => RENDERER_ICONS[v.renderer] ?? LayoutGrid;
 
+/** What each is for, when one looks for another. */
+const FOR: Record<ViewRenderer, string> = {
+  notebook: 'pages composées',
+  pages: 'pages écrites',
+  gallery: 'les images d’abord',
+  kanban: 'par étapes',
+  list: 'tout, ligne par ligne',
+  calendar: 'par date',
+  table: 'lignes et colonnes',
+  canvas: 'poser où l’on veut',
+  graph: 'ce qui est relié',
+  dashboard: 'où ça en est',
+};
+
+interface Bar extends TabSet {
+  /** Of the alvéole: a phone has nowhere else to say it. */
+  name: string;
+  /** null: the alvéoles, the first tab. It is not a view: nothing to set in it. */
+  openId: string | null;
+  onCells(): void;
+  onOpen(id: string): void;
+  /** Puts one of the others among the tabs, and opens it. */
+  onAdd(view: ViewDef): void;
+  onNew(): void;
+}
+
+/** The ways of looking that are not among the tabs: any alvéole can have them all. */
+function Others({ more, onAdd, onNew, close }: Pick<Bar, 'more' | 'onAdd' | 'onNew'> & { close(): void }) {
+  const run = (action: () => void) => () => {
+    close();
+    action();
+  };
+  return (
+    <>
+      {more.map((v) => {
+        const Icon = iconOf(v);
+        return (
+          <MenuItem key={v.id} icon={<Icon size={16} />} hint={FOR[v.renderer]} onClick={run(() => onAdd(v))}>
+            {v.name}
+          </MenuItem>
+        );
+      })}
+      <MenuItem icon={<SlidersHorizontal size={16} />} hint="filtrée, triée" onClick={run(onNew)}>
+        Une vue à toi…
+      </MenuItem>
+    </>
+  );
+}
+
 /**
- * The ways to look at the alvéole one is in, the same everywhere (decision
- * 0045): its alvéoles first, then the views; one's own come last. The open one
- * always says its name, the others when there is room. A phone has one button for them.
+ * The ways to look at the alvéole one is in: those that have something to show
+ * there (decision 0049), its alvéoles first, one's own views last. The others
+ * are behind the +. The open one always says its name, the others when there is
+ * room. A phone has one button for them all.
  */
-export function ViewBar({ views, openId, onCells, onOpen }: { views: readonly ViewDef[]; /** null: the alvéoles. */ openId: string | null; onCells(): void; onOpen(id: string): void }) {
+export function ViewBar(bar: Bar) {
+  const { name, shown: views, openId, cells, onCells, onOpen } = bar;
   const narrow = useNarrow();
   const open = views.find((v) => v.id === openId);
   if (narrow) {
@@ -24,11 +73,16 @@ export function ViewBar({ views, openId, onCells, onOpen }: { views: readonly Vi
       <Menu
         label="Vues"
         buttonTitle="Regarder autrement ce qu’il y a ici"
-        width={250}
+        width={290}
         buttonClass="flex h-10 min-w-0 shrink items-center gap-1.5 rounded-full px-3 font-medium transition-colors hover:bg-ink/[0.07]"
         button={(on) => (
           <>
-            <Icon size={16} className="shrink-0" /> <span className="truncate">{open?.name ?? 'Alvéoles'}</span>
+            <Icon size={16} className="shrink-0" />
+            <span className="min-w-0 text-left leading-tight">
+              {/* Going through the alvéoles, the screen says its name. */}
+              {open && <span className="block truncate text-[11.5px] text-ink-muted">{name}</span>}
+              <span className="block truncate">{open?.name ?? 'Alvéoles'}</span>
+            </span>
             <ChevronDown size={14} className={`shrink-0 text-ink-faint transition-transform ${on ? 'rotate-180' : ''}`} />
           </>
         )}
@@ -55,24 +109,34 @@ export function ViewBar({ views, openId, onCells, onOpen }: { views: readonly Vi
           };
           return (
             <>
-              {item(null, 'Alvéoles', <HexIcon size={16} />)}
+              {cells && item(null, 'Alvéoles', <HexIcon size={16} />)}
               {views.filter((v) => v.config.way).map(of)}
               {own.length > 0 && (
                 <MenuGroup title="Tes vues" className="mt-1 !pb-0">
                   {own.map(of)}
                 </MenuGroup>
               )}
+              <MenuGroup title="Ajouter une vue" className="mt-1 !pb-0">
+                <Others {...bar} close={close} />
+              </MenuGroup>
             </>
           );
         }}
       </Menu>
     );
   }
-  return <Tabs views={views} openId={open?.id ?? CELLS} onOpen={(id) => (id === CELLS ? onCells() : onOpen(id))} />;
+  return (
+    <div className="flex min-w-0 items-center">
+      <Tabs views={views} cells={cells} openId={open?.id ?? CELLS} onOpen={(id) => (id === CELLS ? onCells() : onOpen(id))} />
+      <Menu label="Ajouter une vue" buttonTitle="Regarder autrement ce qu’il y a ici" width={310} buttonClass="ml-0.5 grid size-9 shrink-0 place-items-center rounded-full text-ink-faint transition-colors hover:bg-ink/[0.07] hover:text-ink" button={() => <Plus size={16} />}>
+        {(close) => <Others {...bar} close={close} />}
+      </Menu>
+    </div>
+  );
 }
 
 /** Segmented control; the amber lens slides to the one you pick. */
-function Tabs({ views, openId, onOpen }: { views: readonly ViewDef[]; openId: string; onOpen(id: string): void }) {
+function Tabs({ views, cells, openId, onOpen }: { views: readonly ViewDef[]; cells: boolean; openId: string; onOpen(id: string): void }) {
   const nav = useRef<HTMLElement>(null);
   const [lens, setLens] = useState<{ left: number; right: number; forward: boolean } | null>(null);
   const [wide, setWide] = useState(window.innerWidth);
@@ -91,12 +155,12 @@ function Tabs({ views, openId, onOpen }: { views: readonly ViewDef[]; openId: st
     // `right` of an absolute child in a scroller counts from the visible box, not the content.
     const right = bar.clientWidth - left - el.offsetWidth;
     setLens((prev) => ({ left, right, forward: prev ? left > prev.left : true }));
-  }, [openId, views, wide]);
+  }, [openId, views, cells, wide]);
 
   const ways = views.filter((v) => v.config.way);
   const own = views.filter((v) => !v.config.way);
   // Every name, as soon as the bar has room for them: a drawing alone says little.
-  const named = wide >= 1400 + own.length * 120;
+  const named = wide >= 520 + (ways.length + Number(cells)) * 96 + own.length * 130;
   const tab = (id: string, name: string, Icon: typeof HexIcon) => {
     const active = id === openId;
     return (
@@ -120,7 +184,7 @@ function Tabs({ views, openId, onOpen }: { views: readonly ViewDef[]; openId: st
         // How the lens moves is up to the theme (it can stretch: see `.view-lens`).
         <span aria-hidden data-forward={lens.forward} className="view-lens absolute top-0 bottom-0 rounded-full" style={{ left: lens.left, right: lens.right }} />
       )}
-      {tab(CELLS, 'Alvéoles', HexIcon)}
+      {cells && tab(CELLS, 'Alvéoles', HexIcon)}
       {ways.map((v) => tab(v.id, v.name, iconOf(v)))}
       {own.length > 0 && <span className="mx-1 h-5 w-px shrink-0 bg-ink/15" aria-hidden />}
       {own.map((v) => tab(v.id, v.name, iconOf(v)))}

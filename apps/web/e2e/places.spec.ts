@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alveole, dock, goInto, look, only, views } from './nav';
+import { alveole, dock, goInto, look, looking, only, openSettings, views } from './nav';
 
 /** Alvéoles in alvéoles (decision 0038). */
 
@@ -26,10 +26,10 @@ test('one goes from the Home to an alvéole in an alvéole, and back up, each st
 
   await alveole(page, 'Projet Alvéa').click();
   await here(page, 'Projet Alvéa');
-  await expect(way(page)).toHaveText('AccueilPartagéAlvéa');
+  // None in this one: it opens on what is in it (decision 0049), and the comb says where it is.
+  await looking(page, 'Kanban');
+  await expect(page.getByTestId('kanban-card').first()).toBeVisible();
   await expect(dock(page).getByRole('button', { name: 'Projet Alvéa' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('region', { name: 'Pages' })).toContainText('Stack v1');
-  await expect(page.getByRole('region', { name: 'Aussi ici' })).toContainText('Fichiers et 3D');
 
   // A reload stays; the phone's back goes one step up; the way too.
   await page.reload();
@@ -38,6 +38,9 @@ test('one goes from the Home to an alvéole in an alvéole, and back up, each st
   await here(page, 'Alvéa');
   await page.goForward();
   await here(page, 'Projet Alvéa');
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Remonter à Alvéa' }).click();
+  await here(page, 'Alvéa');
   await way(page).getByRole('button', { name: 'Partagé' }).click();
   await here(page, 'Partagé');
   // Opened again, the app is at its Home.
@@ -78,8 +81,6 @@ test('everything at once is the alvéole’s own: all, a group, one in it', asyn
 test('every alvéole is looked at in the same ways, one that was a list too', async ({ page }) => {
   await page.goto('/');
   await goInto(page, 'Alvéa');
-  const ways = ['Alvéoles', 'Liste', 'Galerie', 'Tableau', 'Kanban', 'Calendrier', 'Canvas', 'Graphe', 'Pages', 'Carnet', 'Bilan'];
-  await expect(views(page).getByRole('button')).toHaveText(ways);
   // As written before: a list of games, in what is mine.
   await page.evaluate(async () => {
     const db = (window as unknown as { alveaTestDb: { get<T>(sql: string): Promise<T>; execute(sql: string, args?: unknown[]): Promise<unknown> } }).alveaTestDb;
@@ -96,7 +97,7 @@ test('every alvéole is looked at in the same ways, one that was a list too', as
   await expect(alveole(page, 'Vieux jeux')).toContainText('2 jeux');
   await alveole(page, 'Vieux jeux').click();
   await here(page, 'Vieux jeux');
-  await expect(views(page).getByRole('button')).toHaveText(ways);
+  await looking(page, 'Galerie');
 
   await look(page, 'Liste');
   await expect(page.getByTestId('list-row')).toHaveCount(2);
@@ -108,6 +109,8 @@ test('every alvéole is looked at in the same ways, one that was a list too', as
   await expect(page.getByTestId('poster')).toHaveCount(2);
   await look(page, 'Canvas');
   await expect(page.getByTestId('canvas-card')).toHaveCount(2);
+  // The games give the board nothing to follow: it is there because one asked for it.
+  await expect(views(page).getByRole('button')).toHaveText(['Galerie', 'Kanban', 'Liste', 'Tableau', 'Canvas']);
 
   // Set for this one, and for no other.
   await look(page, 'Liste');
@@ -124,7 +127,7 @@ test('every alvéole is looked at in the same ways, one that was a list too', as
   // Never said to be a list, a project or a collection, in its settings either.
   await look(page, 'Alvéoles');
   await alveole(page, 'Vieux jeux').click();
-  await page.getByRole('button', { name: 'Réglages de Vieux jeux' }).click();
+  await openSettings(page);
   await expect(page.getByRole('dialog')).not.toContainText(/liste|projet|collection/i);
   await page.getByRole('dialog').getByLabel('Nom de l’alvéole').fill('Rétro');
   await page.keyboard.press('Enter');
@@ -149,15 +152,16 @@ test('an alvéole is made where one is, and what is made in it stays there', asy
   await page.keyboard.type('Game design');
   await page.keyboard.press('Enter');
   await page.getByTestId('page-view').getByRole('button', { name: 'Retour' }).click();
-  await here(page, 'Jeu spatial');
-  await expect(page.getByRole('region', { name: 'Pages' })).toContainText('Game design');
+  // Which is how it is looked at from then on.
+  await looking(page, 'Pages');
+  await expect(page.getByTestId('page-row')).toHaveText([/Game design/]);
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Tâche', exact: true }).click();
   await expect(page.getByTestId('context-panel').getByTestId('in-places').getByRole('button', { name: 'Jeu spatial', exact: true })).toBeVisible();
   await page.getByTestId('context-panel').getByRole('button', { name: 'Fermer' }).click();
 
   // Another one in it.
-  await page.getByRole('main').getByRole('button', { name: 'Nouvelle alvéole' }).click();
+  await dock(page).getByRole('button', { name: 'Nouvelle alvéole' }).click();
   await expect(dialog.getByLabel('Dans').locator('option:checked')).toHaveText('Jeu spatial');
   await dialog.getByPlaceholder('Nom de l’alvéole').fill('Références');
   await page.keyboard.press('Enter');

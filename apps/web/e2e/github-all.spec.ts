@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { EMAIL, USER_ID, fakeBackend, fakeJwt, signIn } from './fake-backend';
-import { alveole, dock, goInto, look } from './nav';
+import { alveole, dock, goInto, look, openSettings } from './nav';
 
 /** GitHub for someone who never opens it: repositories, a pull request to read, review and merge. */
 function makeGitHub() {
@@ -238,7 +238,9 @@ test('a repository is added where one is, also when GitHub had to be asked first
   await expect(projects.getByRole('combobox', { name: 'Ajouter dans' }).locator('option:checked')).toHaveText(/Alvéa › Projet Alvéa/);
   await projects.getByRole('button', { name: 'Ajouter kilian/alvea' }).click();
   await expect(projects).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeAttached();
+  // One stays on the board, where its issues are; the repository has the first tab.
+  await look(page, 'Alvéoles');
   await expect(alveole(page, '2 éléments')).toBeVisible();
   expect((await rows(page)).map((r) => r.space)).toEqual(['Alvéa', 'Alvéa', 'Alvéa']);
 });
@@ -295,7 +297,7 @@ test('a repository added in the wrong place comes here with its issues, and goes
   // And back the same way, from its settings this time.
   await page.keyboard.press('Escape');
   await alveole(page, /^alvea/).click();
-  await page.getByRole('button', { name: 'Réglages de alvea' }).click();
+  await openSettings(page);
   await page.getByRole('button', { name: 'Déplacer…' }).click();
   await page.getByRole('dialog', { name: /^Déplacer/ }).getByRole('button', { name: /Personnel/ }).first().click();
   await expect.poll(async () => (await rows(page)).map((r) => r.space)).toEqual(['Personnel', 'Personnel', 'Personnel']);

@@ -1,4 +1,4 @@
-import { SHEET_TYPE, inTheirOrder, insideOf, ranksToMove, thumbKey, type AlvObject, type Id, type ViewDef } from '@alvea/model';
+import { SHEET_TYPE, inTheirOrder, ranksToMove, thumbKey, type AlvObject, type Id, type ViewDef } from '@alvea/model';
 import { absorbSheet, readSheet, sheetOf, sheetRoots, writeSheet } from '@alvea/model/sheet-doc';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,9 +6,10 @@ import * as Y from 'yjs';
 import { useUi } from '../state/ui';
 import { putBlob } from './blobs';
 import { hashOf, imageThumb, sendFiles, typed } from './files';
-import { useDb, useObjects, useSpaces, useViewLayouts, useViews } from './hooks';
+import { useDb, useViewLayouts, useViews } from './hooks';
 import { useHere } from './places';
 import { saveSheet, setViewLayouts } from './repo';
+import { objectsAt } from './tabs';
 
 /** Notebooks (decision 0048): the pages of an alvéole in the order one gave them, and a page being changed. */
 
@@ -34,15 +35,9 @@ export const shelf: { ids: ReadonlySet<Id> | null } = { ids: null };
 /** The notebook of where one is: to turn the pages from one of them. */
 export function useNotebookHere(): AlvObject[] {
   const { spaceId, insideId, door } = useUi();
-  const { places } = useHere();
-  const spaces = useSpaces();
-  const all = useObjects(null);
+  const { places, spaces } = useHere();
   const view = useViews(spaceId, insideId).find((v) => v.renderer === 'notebook');
-  const here = useMemo(() => {
-    const held = insideId ? insideOf(places, insideId) : null;
-    const mine = door ? new Set(spaces.filter((s) => s.kind === door).map((s) => s.id)) : null;
-    return all.filter((o) => (held ? held.has(o.id) : spaceId ? o.spaceId === spaceId : !mine || mine.has(o.spaceId)));
-  }, [all, places, spaces, spaceId, insideId, door]);
+  const here = useMemo(() => objectsAt({ places, spaces }, { spaceId, insideId, door }), [places, spaces, spaceId, insideId, door]);
   return useNotebook(view, here) ?? [];
 }
 

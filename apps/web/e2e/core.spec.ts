@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enter, tasks } from './nav';
+import { enter, look, tasks } from './nav';
 
 /**
  * The core promise of Alvéa: one piece of data, several views. A change made
@@ -26,7 +26,7 @@ test('a status changed in the table moves the card in the kanban, and persists',
   await row.getByRole('button', { name: 'Statut' }).click();
   await page.getByRole('option', { name: 'Terminé' }).click();
 
-  await page.getByRole('button', { name: 'Kanban', exact: true }).click();
+  await look(page, 'Kanban');
   const done = page.locator('[data-testid="kanban-column"][data-value="done"]');
   await expect(done.getByTestId('kanban-card').filter({ hasText: 'Intégration GitHub' })).toBeVisible();
 
@@ -38,7 +38,7 @@ test('a status changed in the table moves the card in the kanban, and persists',
 
 test('dragging a card changes its status in the table', async ({ page }) => {
   await openAlveaSpace(page);
-  await page.getByRole('button', { name: 'Kanban', exact: true }).click();
+  await look(page, 'Kanban');
 
   const card = page.getByTestId('kanban-card').filter({ hasText: 'Fichiers et 3D' });
   const target = page.locator('[data-testid="kanban-column"][data-value="review"]');
@@ -58,7 +58,7 @@ test('dragging a card changes its status in the table', async ({ page }) => {
 
 test('the context panel shows relations and history', async ({ page }) => {
   await openAlveaSpace(page);
-  await page.getByRole('button', { name: 'Kanban', exact: true }).click();
+  await look(page, 'Kanban');
   await page.getByTestId('kanban-card').filter({ hasText: 'Documentation : éditeur' }).click();
 
   const panel = page.getByTestId('context-panel');

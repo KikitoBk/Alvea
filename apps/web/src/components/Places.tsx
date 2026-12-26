@@ -1,5 +1,5 @@
-import { QUIET_TYPE_KEYS, TREE_TYPE, addDays, calendarItems, contentOf, coverOf, dayOf, formatWhen, insideOf, isAgendaOnly, isPage, isPlace, isWritten, kindsIn, seeThrough, tellInside, type AlvObject, type Id, type PropertyValues, type Space, type SpaceKind } from '@alvea/model';
-import { ArrowRight, CalendarDays, ChevronRight, Clapperboard, FileText, Hexagon as HexIcon, Paperclip, Plus, SlidersHorizontal, SquareCheck } from 'lucide-react';
+import { QUIET_TYPE_KEYS, SHEET_TYPE, TREE_TYPE, addDays, calendarItems, contentOf, coverOf, dayOf, formatWhen, insideOf, isAgendaOnly, isPage, isPlace, isWritten, kindsIn, seeThrough, tellInside, type AlvObject, type Id, type PropertyValues, type Space, type SpaceKind, type ViewRenderer } from '@alvea/model';
+import { ArrowRight, CalendarDays, ChevronRight, Clapperboard, FileText, Hexagon as HexIcon, NotebookText, Paperclip, Plus, SlidersHorizontal, SquareCheck, StickyNote } from 'lucide-react';
 import { Suspense, useCallback, useMemo, type ReactNode } from 'react';
 import { DOOR_NAMES, doorStep, glyphOf, spaceStep, useHere, type Here, type Step } from '../data/places';
 import { useViews, type TypeIndex } from '../data/hooks';
@@ -15,13 +15,14 @@ import { Glyph, Hexagon, TypeIcon } from './ui';
 
 /**
  * Going through one's alvéoles (decision 0038): the Home and its two, then any
- * other, always the same screen whatever is in it (decision 0045). It is the
- * first of the ways to look at where one is; the others are in the bar.
+ * other, when there are alvéoles in it. It is the first of the ways to look at
+ * where one is; the others are in the bar. `empty`: there is nothing in it yet.
  */
-export function PlaceScreen({ types, onCreate, onMake, onFiles }: { types: TypeIndex } & Making) {
+export function PlaceScreen({ empty, types, onCreate, onMake, onFiles }: { empty: boolean; types: TypeIndex } & Making) {
   const here = useHere();
   if (here.spaces.length === 0) return null;
-  if (here.space) return <Inside key={here.inside?.id ?? here.space.id} here={here} space={here.space} types={types} onCreate={onCreate} onMake={onMake} onFiles={onFiles} />;
+  if (here.space && empty) return <Beginning key={here.inside?.id ?? here.space.id} here={here} space={here.space} onCreate={onCreate} onMake={onMake} onFiles={onFiles} />;
+  if (here.space) return <Inside key={here.inside?.id ?? here.space.id} here={here} space={here.space} types={types} onCreate={onCreate} onMake={onMake} />;
   if (here.door) return <Door key={here.door} here={here} kind={here.door} types={types} />;
   return <Home here={here} types={types} />;
 }
@@ -105,13 +106,60 @@ const OTHERS = 12;
 const COMING = 5;
 const WAY_BUTTON = 'grid size-10 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink';
 
-function Inside({ here, space, types, onCreate, onMake, onFiles }: { here: Here; space: Space; types: TypeIndex } & Making) {
+/** The name of where one is, the way there, and its settings. */
+function Heading({ here, id }: { here: Here; id: Id }) {
+  const { inside } = here;
+  return (
+    <>
+      <Way here={here}>
+        <button type="button" onClick={() => useUi.getState().setSpaceDialog({ mode: 'settings', id })} title="Réglages et membres" aria-label={`Réglages de ${here.name}`} className={WAY_BUTTON}>
+          <SlidersHorizontal size={17} />
+        </button>
+      </Way>
+      {inside && isPage(inside) && !isWritten(inside) && (
+        <button type="button" onClick={() => useUi.getState().openPage(inside.id)} className="mb-5 -mt-2 flex items-center gap-1.5 rounded-lg px-1 text-ink-muted hover:text-ink">
+          Lire sa présentation <ArrowRight size={14} />
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * Nothing in it yet. What one begins with is the first thing in it, and so how
+ * it is looked at from then on (decision 0049): nothing else is settled by it.
+ */
+function Beginning({ here, space, onCreate, onMake, onFiles }: { here: Here; space: Space } & Making) {
+  const { setSpaceDialog, setAddDialog, setSheetDialog } = useUi.getState();
+  const placeId = here.inside?.id;
+  return (
+    <Arrive className={SCROLL}>
+      <Heading here={here} id={placeId ?? space.id} />
+      <section aria-label="Par quoi commencer" className="max-w-[860px] px-1 pt-1">
+        <p className="mb-5 text-[17px] text-ink-muted">Par quoi veux-tu commencer ? Tu pourras tout mélanger ensuite.</p>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <Start icon={<NotebookText size={20} />} name="Un carnet" more="Recettes, voyage, artbook : des pages à composer" onClick={() => setSheetDialog({ spaceId: space.id, placeId })} />
+          <Start icon={<SquareCheck size={20} />} name="Des tâches" more="À faire, en cours, fait" onClick={() => onMake('task')} />
+          <Start icon={<Clapperboard size={20} />} name="Des jeux, films, livres" more="Leurs couvertures, et où tu en es" onClick={() => setAddDialog({ spaceId: space.id, placeId })} />
+          <Start icon={<FileText size={20} />} name="Une page" more="Du texte, comme un document" onClick={() => onMake('document')} />
+          <Start icon={<CalendarDays size={20} />} name="Un événement" more="Sur un calendrier" onClick={() => void onCreate({ date: dayOf(new Date()) }, 'event')} />
+          <Start icon={<StickyNote size={20} />} name="Des notes" more="Posées où tu veux sur un canvas" onClick={() => onMake('note')} />
+          <Start icon={<Paperclip size={20} />} name="Des fichiers" more="Images, PDF, modèles 3D" onClick={onFiles} />
+          <Start icon={<HexIcon size={20} />} name="Une alvéole" more="Pour ranger à l’intérieur" onClick={() => setSpaceDialog({ mode: 'create' })} />
+        </div>
+      </section>
+    </Arrive>
+  );
+}
+
+function Inside({ here, space, types, onCreate, onMake }: { here: Here; space: Space; types: TypeIndex } & Omit<Making, 'onFiles'>) {
   const { places, inside } = here;
   const { openPage, openView, setKind, setSpaceDialog, setAddDialog } = useUi.getState();
   const quiet = useMemo(() => quietIn(types), [types]);
   const content = useMemo(() => contentOf(places, space.id, inside?.id ?? null, quiet), [places, space.id, inside?.id, quiet]);
   const spaceMap = useMemo(() => new Map(here.spaces.map((s) => [s.id, s])), [here.spaces]);
   const views = useViews(space.id, inside?.id ?? null);
+  const wayTo = (renderer: ViewRenderer) => views.find((v) => v.renderer === renderer && v.config.way)!;
   const id = inside?.id ?? space.id;
 
   const items = content.places.map((o): CombItem => {
@@ -132,7 +180,6 @@ function Inside({ here, space, types, onCreate, onMake, onFiles }: { here: Here;
     const people = Number(o.properties.people ?? 0);
     items.push({ key: o.id, name: o.title || 'Sans titre', hint: people > 0 ? count(people, 'personne', 'personnes') : 'vide', glyph: <TypeIcon name={types.of(o)?.icon ?? 'tree'} size={26} />, movable: true, onClick: () => openPage(o.id) });
   }
-  const bare = items.length === 0;
   const make = () => setSpaceDialog({ mode: 'create' });
   items.push({ key: 'new', name: 'Nouvelle alvéole', glyph: <Plus size={24} />, empty: true, onClick: make });
 
@@ -141,7 +188,8 @@ function Inside({ here, space, types, onCreate, onMake, onFiles }: { here: Here;
 
   // Films, games, books: their covers. The rest: a few lines. The hundreds an agenda brings: what comes next.
   const media = content.others.filter((o) => MEDIA.has(o.typeId));
-  const rest = content.others.filter((o) => !MEDIA.has(o.typeId) && !isTree(o) && !isAgendaOnly(o));
+  const sheets = content.others.filter((o) => o.typeId === SHEET_TYPE);
+  const rest = content.others.filter((o) => !MEDIA.has(o.typeId) && o.typeId !== SHEET_TYPE && !isTree(o) && !isAgendaOnly(o));
   const hasAgenda = content.others.some(isAgendaOnly);
   const coming = useMemo(() => {
     if (!hasAgenda) return [];
@@ -150,7 +198,6 @@ function Inside({ here, space, types, onCreate, onMake, onFiles }: { here: Here;
     const until = addDays(today, 60);
     return calendarItems(content.others.filter((o) => o.typeId === 'type.event'), (o) => types.of(o), undefined, { first: today, last: until }).filter((i) => i.last >= today && i.first <= until && (i.allDay || i.end >= now)).slice(0, COMING);
   }, [hasAgenda, content.others, types]);
-  const nothing = bare && media.length === 0 && rest.length === 0 && content.pages.length === 0 && !hasAgenda;
   const beside = [content.pages.length > 0, hasAgenda, rest.length > 0].filter(Boolean).length > 1;
   const view = { types, spaces: spaceMap, showSpace: false, spaceId: space.id };
   const kindsOf = (objects: AlvObject[]) => kindsIn(objects, (o) => types.of(o));
@@ -163,116 +210,92 @@ function Inside({ here, space, types, onCreate, onMake, onFiles }: { here: Here;
 
   return (
     <Arrive className={SCROLL}>
-      <Way here={here}>
-        <button type="button" onClick={() => setSpaceDialog({ mode: 'settings', id })} title="Réglages et membres" aria-label={`Réglages de ${here.name}`} className={WAY_BUTTON}>
-          <SlidersHorizontal size={17} />
-        </button>
-      </Way>
-      {inside && isPage(inside) && !isWritten(inside) && (
-        <button type="button" onClick={() => openPage(inside.id)} className="mb-5 -mt-2 flex items-center gap-1.5 rounded-lg px-1 text-ink-muted hover:text-ink">
-          Lire sa présentation <ArrowRight size={14} />
-        </button>
-      )}
-      {nothing ? (
-        <section aria-label="Rien ici pour l’instant" className="max-w-[640px] px-1 pt-2">
-          <p className="mb-4 text-[17px] text-ink-muted">Rien ici pour l’instant. Mets-y ce que tu veux :</p>
-          <div className="flex flex-wrap gap-2.5">
-            <Start icon={<FileText size={18} />} onClick={() => onMake('document')}>Une page</Start>
-            <Start icon={<SquareCheck size={18} />} onClick={() => onMake('task')}>Une tâche</Start>
-            <Start icon={<Clapperboard size={18} />} onClick={() => void add()}>Un jeu, un film, un livre…</Start>
-            <Start icon={<Paperclip size={18} />} onClick={onFiles}>Un fichier</Start>
-            <Start icon={<HexIcon size={18} />} onClick={make}>Une alvéole</Start>
-          </div>
+      <Heading here={here} id={id} />
+      <div className="mb-9">
+        <Comb label={`Alvéoles de ${here.name}`} items={items} size={cellSize} />
+      </div>
+      {sheets.length > 0 && (
+        <section aria-label="Carnet" className="mb-6">
+          <Suspense fallback={null}>
+            <ViewBody view={wayTo('notebook')} objects={sheets} {...view} onCreate={onCreate} />
+          </Suspense>
         </section>
-      ) : (
-        <>
-          {!bare && (
-            <div className="mb-9">
-              <Comb label={`Alvéoles de ${here.name}`} items={items} size={cellSize} />
-            </div>
-          )}
-          {media.length > 0 && (
-            <div className="mb-6">
-              <Suspense fallback={null}>
-                <ViewBody view={gallery} objects={media} {...view} onCreate={add} />
-              </Suspense>
-            </div>
-          )}
-          <div className={`grid gap-x-10 gap-y-8 ${beside ? 'lg:grid-cols-2' : 'max-w-[820px]'}`}>
-            {content.pages.length > 0 && (
-              <section aria-label="Pages" className="min-w-0">
-                <h2 className="font-display mb-2 px-2 text-[20px] font-bold">Pages</h2>
-                <PageTree spaceId={space.id} root={inside?.id ?? null} types={types} wanted={wanted} />
-              </section>
-            )}
-            {hasAgenda && (
-              <section aria-label="À venir" className="min-w-0">
-                <h2 className="font-display mb-2 px-3 text-[20px] font-bold">À venir</h2>
-                <ul>
-                  {coming.map((i) => (
-                    <li key={i.id}>
-                      <button type="button" onClick={() => useUi.getState().select(i.object.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-ink/[0.06]">
-                        <span className="min-w-0 flex-1 truncate font-medium">{i.title || i.object.title || 'Sans titre'}</span>
-                        <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{formatWhen(i.value)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {coming.length === 0 && <p className="px-3 py-1.5 text-ink-faint">Rien dans les deux mois qui viennent.</p>}
-                <button type="button" onClick={() => openView(space.id, views.find((v) => v.renderer === 'calendar')!.id)} className="ml-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-ink-muted hover:text-ink">
-                  <CalendarDays size={15} /> Tout voir dans le calendrier <ArrowRight size={14} />
-                </button>
-              </section>
-            )}
-            {rest.length > 0 && (
-              <section aria-label="Aussi ici" className="min-w-0">
-                <h2 className="font-display mb-2 flex items-baseline gap-2 px-3 text-[20px] font-bold">
-                  {kindsOf(rest).length === 1 ? kindsOf(rest)[0]!.label : 'Aussi ici'} <span className="text-[14px] font-medium text-ink-faint tabular-nums">{rest.length}</span>
-                </h2>
-                <Suspense fallback={null}>
-                  <ViewBody view={lines} objects={rest.slice(0, OTHERS)} {...view} onCreate={(p) => onCreate(p, defaultTypeFor(lines, types)?.key)} />
-                </Suspense>
-                {rest.length > OTHERS && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setKind(id, null);
-                      openView(space.id, views[0]!.id);
-                    }}
-                    className="-mt-9 ml-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:text-ink"
-                  >
-                    Tout voir en liste <ArrowRight size={14} />
+      )}
+      {media.length > 0 && (
+        <div className="mb-6">
+          <Suspense fallback={null}>
+            <ViewBody view={gallery} objects={media} {...view} onCreate={add} />
+          </Suspense>
+        </div>
+      )}
+      <div className={`grid gap-x-10 gap-y-8 ${beside ? 'lg:grid-cols-2' : 'max-w-[820px]'}`}>
+        {content.pages.length > 0 && (
+          <section aria-label="Pages" className="min-w-0">
+            <h2 className="font-display mb-2 px-2 text-[20px] font-bold">Pages</h2>
+            <PageTree spaceId={space.id} root={inside?.id ?? null} types={types} wanted={wanted} />
+          </section>
+        )}
+        {hasAgenda && (
+          <section aria-label="À venir" className="min-w-0">
+            <h2 className="font-display mb-2 px-3 text-[20px] font-bold">À venir</h2>
+            <ul>
+              {coming.map((i) => (
+                <li key={i.id}>
+                  <button type="button" onClick={() => useUi.getState().select(i.object.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-ink/[0.06]">
+                    <span className="min-w-0 flex-1 truncate font-medium">{i.title || i.object.title || 'Sans titre'}</span>
+                    <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{formatWhen(i.value)}</span>
                   </button>
-                )}
-              </section>
+                </li>
+              ))}
+            </ul>
+            {coming.length === 0 && <p className="px-3 py-1.5 text-ink-faint">Rien dans les deux mois qui viennent.</p>}
+            <button type="button" onClick={() => openView(space.id, wayTo('calendar').id)} className="ml-1 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-ink-muted hover:text-ink">
+              <CalendarDays size={15} /> Tout voir dans le calendrier <ArrowRight size={14} />
+            </button>
+          </section>
+        )}
+        {rest.length > 0 && (
+          <section aria-label="Aussi ici" className="min-w-0">
+            <h2 className="font-display mb-2 flex items-baseline gap-2 px-3 text-[20px] font-bold">
+              {kindsOf(rest).length === 1 ? kindsOf(rest)[0]!.label : 'Aussi ici'} <span className="text-[14px] font-medium text-ink-faint tabular-nums">{rest.length}</span>
+            </h2>
+            <Suspense fallback={null}>
+              <ViewBody view={lines} objects={rest.slice(0, OTHERS)} {...view} onCreate={(p) => onCreate(p, defaultTypeFor(lines, types)?.key)} />
+            </Suspense>
+            {rest.length > OTHERS && (
+              <button
+                type="button"
+                onClick={() => {
+                  setKind(id, null);
+                  openView(space.id, wayTo('list').id);
+                }}
+                className="-mt-9 ml-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-ink-muted hover:text-ink"
+              >
+                Tout voir en liste <ArrowRight size={14} />
+              </button>
             )}
-          </div>
-          {/* What there is none of yet is one line away. */}
-          {(bare || content.pages.length === 0) && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {content.pages.length === 0 && (
-                <button type="button" onClick={() => onMake('document')} className={MORE_LINE}>
-                  <FileText size={16} /> Nouvelle page
-                </button>
-              )}
-              {bare && (
-                <button type="button" onClick={make} className={MORE_LINE}>
-                  <HexIcon size={16} /> Nouvelle alvéole
-                </button>
-              )}
-            </div>
-          )}
-        </>
+          </section>
+        )}
+      </div>
+      {/* What there is none of yet is one line away. */}
+      {content.pages.length === 0 && (
+        <button type="button" onClick={() => onMake('document')} className={`mt-2 ${MORE_LINE}`}>
+          <FileText size={16} /> Nouvelle page
+        </button>
       )}
     </Arrive>
   );
 }
 const MORE_LINE = 'flex h-10 items-center gap-2 rounded-xl px-3 text-ink-faint transition-colors hover:bg-ink/[0.05] hover:text-ink-muted';
 
-function Start({ icon, onClick, children }: { icon: ReactNode; onClick(): void; children: ReactNode }) {
+function Start({ icon, name, more, onClick }: { icon: ReactNode; name: string; more: string; onClick(): void }) {
   return (
-    <button type="button" onClick={onClick} className="glass-lite flex h-12 items-center gap-2.5 rounded-2xl px-4 font-medium text-ink-muted transition-colors hover:text-ink">
-      {icon} {children}
+    <button type="button" onClick={onClick} className="glass-lite group flex items-center gap-3.5 rounded-2xl p-3.5 text-left transition-colors hover:bg-ink/[0.06]">
+      <span className="text-ink-muted transition-colors group-hover:text-amber-strong">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-[15.5px] leading-snug font-semibold">{name}</span>
+        <span className="block text-[13.5px] text-ink-muted">{more}</span>
+      </span>
     </button>
   );
 }

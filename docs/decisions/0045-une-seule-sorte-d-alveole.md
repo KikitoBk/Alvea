@@ -1,6 +1,6 @@
 # 0045 — Une seule sorte d'alvéole
 
-Date : 2026-12-24. Complète 0038, 0039 et 0041. Remplace ce que 0018 et 0044 disent des listes, et les vues données à la naissance d'une alvéole (0008).
+Date : 2026-12-24. Complète 0038, 0039 et 0041. Les onglets qu'on y voit suivent maintenant ce qu'il y a dedans : 0049. Remplace ce que 0018 et 0044 disent des listes, et les vues données à la naissance d'une alvéole (0008).
 
 ## Le besoin
 

@@ -1,7 +1,8 @@
 /**
  * Ways of looking at an alvéole (decision 0045). Every alvéole has the same
- * ones, in the same order, wherever it is: what differs is what is in it. They
- * are not stored until one is set, or things are placed in it. Pure.
+ * ones, in the same order, wherever it is: what differs is what is in it, and
+ * so which are in its bar (tabs.ts). They are not stored until one is set, or
+ * things are placed in it. Pure.
  */
 import { isAgendaOnly } from './agenda';
 import { QUIET_TYPE_KEYS } from './base-types';
@@ -9,7 +10,7 @@ import { MEDIA_KINDS } from './media';
 import type { AlvObject, Id, ObjectType, PropertyValues, ViewConfig, ViewDef, ViewQuery, ViewRenderer } from './types';
 import { RENDERER_LABELS } from './views';
 
-export const WAYS: readonly ViewRenderer[] = ['list', 'gallery', 'table', 'kanban', 'calendar', 'canvas', 'graph', 'pages', 'notebook', 'dashboard'];
+export const WAYS: readonly ViewRenderer[] = ['notebook', 'pages', 'gallery', 'kanban', 'list', 'calendar', 'table', 'canvas', 'graph', 'dashboard'];
 
 const wayConfig = (renderer: ViewRenderer, placeId: Id | null): ViewConfig => ({ way: true, ...(placeId ? { place: placeId } : {}), ...(renderer === 'dashboard' ? { groupBy: 'status' } : {}) });
 
@@ -89,8 +90,11 @@ export function viewsHere(stored: readonly ViewDef[], { spaceId, placeId }: View
   return [...ways, ...mine.filter((v) => v.id === asked ? !taken.has(v.id) : isOwnView(v) && !taken.has(v.id))];
 }
 
-/** As it was before one set it. */
-export const plainWay = (view: ViewDef): Pick<ViewDef, 'query' | 'config'> => ({ query: {}, config: wayConfig(view.renderer, view.config.place ?? null) });
+/** As it was before one set it. Whether it has a tab is not one of its settings. */
+export const plainWay = ({ renderer, config: { place, tab, auto } }: ViewDef): Pick<ViewDef, 'query' | 'config'> => ({
+  query: {},
+  config: { ...wayConfig(renderer, place ?? null), ...(tab === undefined ? {} : { tab }), ...(auto ? { auto } : {}) },
+});
 export const isPlainWay = (view: ViewDef): boolean => Boolean(view.config.way) && same(plainWay(view), { query: view.query, config: view.config });
 
 // ---------------------------------------------------------------------------
@@ -151,7 +155,9 @@ export function tellInside(places: number, kinds: readonly Kind[]): string {
   // The hundreds an agenda brings are only told when there is nothing else.
   const told = kinds.some((k) => !k.quiet) ? kinds.filter((k) => !k.quiet) : kinds;
   const only = told[0]!;
-  if (told.length === 1) return count(only.own ?? only.count, only.one.toLocaleLowerCase('fr'), only.label.toLocaleLowerCase('fr'));
+  // In a notebook, a page is a page.
+  const [one, many] = only.type.key === 'sheet' ? ['page', 'pages'] : [only.one.toLocaleLowerCase('fr'), only.label.toLocaleLowerCase('fr')];
+  if (told.length === 1) return count(only.own ?? only.count, one, many);
   return `${told.reduce((n, k) => n + (k.own ?? k.count), 0)} éléments`;
 }
 

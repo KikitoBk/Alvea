@@ -4,7 +4,7 @@ Date : 2026-12-26. **Proposée, à valider.** Rien n'est sur `main`. Suit 0045 :
 
 ## Ce que ça donne
 
-- Toute alvéole a une vue de plus, « Carnet » : ses pages en miniature, dans l'ordre qu'on leur donne en les glissant. Des tags n'en gardent que certaines. Elle ne montre que des pages de carnet ; le reste de l'alvéole se voit dans les autres vues, où les pages apparaissent aussi.
+- Une alvéole où il y a des pages de carnet a un onglet « Carnet » (0049), et s'ouvre dessus si c'est surtout ça : ses pages en miniature, dans l'ordre qu'on leur donne en les glissant. Des tags n'en gardent que certaines. Elle ne montre que des pages de carnet ; le reste de l'alvéole se voit dans les autres vues, où les pages apparaissent aussi.
 - Une page s'ouvre en lecture, sur tout l'écran : la page se tourne comme du papier et suit le doigt, avec les flèches ou les boutons aussi (sans mouvement si l'appareil en demande moins), l'écran reste allumé, les cases se cochent. Sur téléphone, un double appui sur les ingrédients les amène à la largeur de l'écran.
 - « Modifier » montre les outils sur la même page, au même endroit. Une seule barre, en bas : sans rien de choisi elle ajoute (texte, image, forme, note, liste, papier) ; avec un élément choisi, elle le règle.
 - Une nouvelle page part d'un modèle : Page blanche, Recette, Journée, Planche, Pleine image, À cocher.
@@ -54,7 +54,7 @@ Pas encore :
 
 ## À valider
 
-1. **L'onglet « Carnet » dans toutes les alvéoles.** C'est la règle de 0045. Cela fait onze vues : sur une tablette tenue droite, la barre glisse un peu quand le nom de l'alvéole est long.
+1. **Les onglets qui suivent ce qu'il y a dedans** : décision 0049. « Carnet » n'est plus dans toutes les alvéoles.
 2. **Les photos réduites** à ce qu'une page A5 montre à l'impression (300 points par pouce), quand on les met directement sur une page. L'original reste sur l'appareil d'où il vient. Une image déjà dans l'alvéole n'est pas touchée.
 3. **Un modèle est une copie**, pas un lien comme pour les pages écrites (0025).
 

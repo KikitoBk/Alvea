@@ -1,9 +1,10 @@
-import { viewLike, viewsHere, type ViewDef } from '@alvea/model';
+import { staysIn, viewLike, viewsHere, type ViewDef } from '@alvea/model';
 import { Glyph } from './ui';
 import { House, Plus, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useAllViews } from '../data/hooks';
+import { useAllViews, type TypeIndex } from '../data/hooks';
 import { spaceStep, useHere, type Step } from '../data/places';
+import { holdsAt } from '../data/tabs';
 import { currentUserId } from '../data/user';
 import { placeKey, useUi } from '../state/ui';
 import { usePlaceDrop } from './MovePlace';
@@ -17,10 +18,11 @@ const STEP = 1.5 * R + 3; // vertical distance between rows, with a hairline gap
 /**
  * Navigation as an actual piece of comb: cells zig-zag down the left edge,
  * each one a hexagon of liquid glass. Search, the Home and its two alvéoles, the
- * way to where one is: that one is filled with molten amber. In the views it
- * leads from one to the next: a canvas to the canvas there (decision 0041).
+ * way to where one is: that one is filled with molten amber. The view one chose
+ * stays from one to the next, a canvas to the canvas there (decision 0041);
+ * without one, or where there is nothing for it, each opens its own way.
  */
-export function CombDock({ view }: { /** The one that is open. */ view?: ViewDef }) {
+export function CombDock({ view, types }: { /** The one that is open. */ view?: ViewDef; types: TypeIndex }) {
   // Narrow screens: the comb lies along the bottom edge instead of the left one.
   const narrow = useNarrow();
   const here = useHere();
@@ -30,8 +32,8 @@ export function CombDock({ view }: { /** The one that is open. */ view?: ViewDef
   const go = (step: Pick<Step, 'at' | 'go'>) => () => {
     const { viewBySpace, openViewAt } = useUi.getState();
     const last = viewBySpace[placeKey(step.at)];
-    const there = overview ? viewLike(viewsHere(views, { spaceId: step.at.spaceId, placeId: step.at.insideId }, currentUserId(), last), view, last) : undefined;
-    if (there) openViewAt(step.at, there.id);
+    const there = overview && view ? viewLike(viewsHere(views, { spaceId: step.at.spaceId, placeId: step.at.insideId }, currentUserId(), last), view, last) : undefined;
+    if (there && (!there.config.way || staysIn(there.renderer, holdsAt(here, step.at, types)))) openViewAt(step.at, there.id);
     else step.go();
     select(null);
   };
@@ -40,7 +42,7 @@ export function CombDock({ view }: { /** The one that is open. */ view?: ViewDef
   const at = here.path.at(-1)?.key;
   const way = here.path.slice(1).slice(narrow ? -1 : -3);
   // In a view nothing else on the screen leads to the alvéoles behind a door. On a phone, when there is room.
-  const behind = overview && here.door ? here.spaces.filter((s) => s.kind === here.door).map(spaceStep) : [];
+  const behind = view && here.door ? here.spaces.filter((s) => s.kind === here.door).map(spaceStep) : [];
   const next = narrow && behind.length > 1 ? [] : behind.slice(0, 5);
   const steps = here.doors.flatMap((d) => (d.key === here.path[0]?.key ? [d, ...way, ...next] : [d]));
   const home = { at: { spaceId: null, door: null, insideId: null }, go: () => goToSpace(null) };

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { makeRepo } from './fake-github';
-import { enter } from './nav';
+import { enter, look } from './nav';
 
 async function setup(page: Page, prepare?: (repo: ReturnType<typeof makeRepo>) => void) {
   const repo = makeRepo();
@@ -86,7 +86,7 @@ test('from an issue to its branch, its commits and its pull request', async ({ p
 test('commits stay out of the views that do not ask for them, and cannot be renamed', async ({ page }) => {
   await setup(page);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Tableau', exact: true }).click();
+  await look(page, 'Tableau');
   // 20 seeded objects (the alvéole in it has its tab), the repository and its issue.
   await expect(page.getByTestId('table-row')).toHaveCount(22);
 

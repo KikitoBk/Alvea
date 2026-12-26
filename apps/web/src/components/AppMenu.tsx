@@ -1,5 +1,5 @@
-import { sinceBackup, type Space } from '@alvea/model';
-import { Archive, ChevronDown, Cloud, Download, FolderInput, Link2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
+import { isPage, isWritten, sinceBackup, type Space } from '@alvea/model';
+import { Archive, ArrowUp, BookOpen, ChevronDown, Cloud, Download, FolderInput, Link2, GitBranch, LogIn, Menu as MenuIcon, Palette, Redo2, RotateCcw, Search, Settings2, Shapes, Trash, Undo2 } from 'lucide-react';
 import { useAccount } from '../data/account';
 import { useActs } from '../data/acts';
 import { useHere } from '../data/places';
@@ -21,7 +21,8 @@ export function AppMenu({ space, name }: { space: Space | null; /** Of where one
   const openInstall = usePwa((s) => s.setInstallDialog);
   const reset = useResetDevice();
   const db = useDb();
-  const inside = useHere().inside;
+  const { inside, path } = useHere();
+  const up = path.at(-2);
   const last = useActs((s) => s.done.at(-1));
   const undone = useActs((s) => s.undone.at(-1));
   const trashed = useTrash(space?.id ?? null).length;
@@ -51,6 +52,16 @@ export function AppMenu({ space, name }: { space: Space | null; /** Of where one
           <>
             {space && (
               <MenuGroup title="Cette alvéole">
+                {up && (
+                  <MenuItem icon={<ArrowUp size={16} />} onClick={run(up.go)}>
+                    Remonter à {up.name}
+                  </MenuItem>
+                )}
+                {inside && isPage(inside) && !isWritten(inside) && (
+                  <MenuItem icon={<BookOpen size={16} />} onClick={run(() => ui.openPage(inside.id))}>
+                    Lire sa présentation
+                  </MenuItem>
+                )}
                 <MenuItem icon={<Settings2 size={16} />} onClick={run(() => ui.setSpaceDialog({ mode: 'settings', id: inside?.id ?? space.id }))}>
                   Réglages et membres
                 </MenuItem>

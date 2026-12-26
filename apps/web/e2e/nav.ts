@@ -5,20 +5,41 @@ export const alveole = (page: Page, name: string | RegExp) => page.getByTestId('
 /** The ways every alvéole has (decision 0045). */
 export const views = (page: Page) => page.getByRole('navigation', { name: 'Vues' });
 
-/** Another way to look at where one is: a tab, or a line of the list on a phone. */
+const ADD = 'Ajouter une vue';
+/**
+ * Another way to look at where one is: a tab, one of those behind the + (which
+ * then has its tab), or a line of the list on a phone (decision 0049).
+ */
 export async function look(page: Page, way: string) {
   const list = page.getByRole('button', { name: 'Vues', exact: true });
-  await expect(views(page).or(list)).toBeVisible();
+  const tab = views(page).getByRole('button', { name: way, exact: true });
+  // The tabs follow from what is there: a moment for it to be read.
+  await expect(tab.or(list)).toBeVisible({ timeout: 600 }).catch(() => {});
+  if (await tab.isVisible()) return tab.click();
   if (await list.isVisible()) {
     await list.click();
-    await page.getByRole('menu', { name: 'Vues' }).getByText(way, { exact: true }).click();
-  } else await views(page).getByRole('button', { name: way, exact: true }).click();
+    return page.getByRole('menu', { name: 'Vues' }).getByText(way, { exact: true }).click();
+  }
+  const add = page.getByRole('button', { name: ADD, exact: true });
+  if (await add.isVisible()) {
+    await add.click();
+    return page.getByRole('menu', { name: ADD }).getByText(way, { exact: true }).click();
+  }
+  // Nothing there yet, so no tabs.
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder(/Chercher/).fill(`Vue : ${way}`);
+  await page.getByRole('option', { name: `Vue : ${way}` }).click();
 }
 export async function looking(page: Page, way: string) {
   const list = page.getByRole('button', { name: 'Vues', exact: true });
   await expect(views(page).or(list)).toBeVisible();
-  if (await list.isVisible()) await expect(list).toHaveText(way);
+  if (await list.isVisible()) await expect(list).toContainText(way);
   else await expect(views(page).getByRole('button', { name: way, exact: true })).toHaveAttribute('aria-current', 'page');
+}
+/** The settings of the alvéole one is in, wherever one looks at it from. */
+export async function openSettings(page: Page) {
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
 }
 /** Only one kind of what is there: the tasks, the games. */
 export async function only(page: Page, kind: string) {
@@ -33,11 +54,11 @@ export async function tasks(page: Page) {
 
 /** Into an alvéole of the starter content, going through (decision 0038). */
 export async function goInto(page: Page, name: string) {
-  // From the views, the comb leads to other views (decision 0041).
-  await expect(dock(page)).toBeVisible();
+  // From a view one chose, the comb leads to the same one elsewhere (decision 0041): from the alvéoles of the Home, each opens its own way.
+  await dock(page).getByRole('button', { name: 'Accueil', exact: true }).click();
   await look(page, 'Alvéoles');
-  if (name === 'Personnel' || name === 'Accueil') await dock(page).getByRole('button', { name, exact: true }).click();
-  else {
+  if (name === 'Personnel') await dock(page).getByRole('button', { name, exact: true }).click();
+  else if (name !== 'Accueil') {
     await dock(page).getByRole('button', { name: 'Partagé', exact: true }).click();
     await alveole(page, name).click();
   }

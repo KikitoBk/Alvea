@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alveole, dock, goInto } from './nav';
+import { alveole, dock, goInto, look } from './nav';
 
 /** An alvéole changes place (decision 0039): carried, or sent from the list. */
 
@@ -153,13 +153,16 @@ test('an alvéole made for a repository goes in the group: the repository itself
     await add(`github:${space}:kilian/jeu#1`, 'type.issue', 'Un bug', { repo: 'kilian/jeu', number: 1 });
     await db.execute("INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES ('lien', ?, ?, 'depot', 'relation.belongs_to', ?)", [space, `github:${space}:kilian/jeu#1`, at]);
   });
+  // It opens on its issues; the repository is in the first tab.
+  await look(page, 'Alvéoles');
   await expect(alveole(page, 'Jeu')).toBeVisible();
   await move(page, 'Jeu');
   await choose(page).getByRole('button', { name: /^A? ?Alvéa/ }).click();
   await page.getByRole('dialog', { name: /Mettre/ }).getByRole('button', { name: 'Déplacer', exact: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Chemin' })).toHaveText('AccueilPartagéAlvéa');
+  await expect.poll(() => rows(page, "SELECT id FROM spaces WHERE name = 'Jeu'")).toHaveLength(0);
   await here(page, 'Jeu');
-  expect(await rows(page, "SELECT id FROM spaces WHERE name = 'Jeu'")).toHaveLength(0);
+  await expect(dock(page).getByRole('button', { name: 'Jeu', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(dock(page).getByRole('button', { name: 'Alvéa', exact: true })).toBeVisible();
   const kept = await rows<{ id: string; space: string }>(page, "SELECT o.id, s.name AS space FROM objects o JOIN spaces s ON s.id = o.space_id WHERE o.title IN ('Jeu', 'Un bug')");
   expect(kept.map((k) => k.space)).toEqual(['Alvéa', 'Alvéa']);
 });

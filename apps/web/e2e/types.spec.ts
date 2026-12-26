@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { enter, tasks } from './nav';
+import { enter, look, tasks } from './nav';
 
 test.setTimeout(120_000);
 
@@ -84,7 +84,7 @@ test('makes a type with its properties, and uses it in every kind of view', asyn
   await expect(column('Ennemi')).toBeVisible();
 
   // On the canvas, a card says its choices; the palette makes another one.
-  await page.getByRole('button', { name: 'Canvas', exact: true }).click();
+  await look(page, 'Canvas');
   await expect(page.getByTestId('canvas-card').filter({ hasText: 'Mira' })).toContainText('Allié');
   await palette(page, 'créer personnage', 'Créer : Personnage');
   await expect(panel(page)).toContainText('Personnage');

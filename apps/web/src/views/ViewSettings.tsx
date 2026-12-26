@@ -42,6 +42,8 @@ export function ViewSettings({
   about,
   views,
   types,
+  tab,
+  onTab,
   onClose,
   inPage,
 }: {
@@ -50,6 +52,9 @@ export function ViewSettings({
   about?: ViewDef;
   views: ViewDef[];
   types: TypeIndex;
+  /** Whether it is among the tabs for good, or only while it is open (decision 0049). */
+  tab?: boolean;
+  onTab?(on: boolean): void;
   onClose(): void;
   /** A view that is written in a page, and only there: it is saved with it. */
   inPage?: { onSave(next: ViewDef): void; onRemove(): void; /** One of the alvéole's, shown there. */ shared: boolean };
@@ -370,6 +375,19 @@ export function ViewSettings({
         {way && !isPlainWay(view) && (
           <button type="button" onClick={() => save(plainWay(view))} className="ml-auto flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
             <RotateCcw size={15} /> Remettre comme au départ
+          </button>
+        )}
+        {/* The list shows everything: it is always there. */}
+        {way && onTab && view.renderer !== 'list' && (
+          <button
+            type="button"
+            onClick={() => {
+              onTab(!tab);
+              if (tab) onClose();
+            }}
+            className={`${isPlainWay(view) ? 'ml-auto' : ''} flex h-9 items-center gap-1.5 rounded-xl px-3 text-ink-muted hover:bg-ink/[0.07] hover:text-ink`}
+          >
+            {tab ? <X size={15} /> : <Plus size={15} />} {tab ? 'Retirer des onglets' : 'Garder dans les onglets'}
           </button>
         )}
         {!way && (

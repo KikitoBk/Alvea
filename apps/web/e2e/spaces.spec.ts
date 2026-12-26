@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { enter } from './nav';
+import { enter, look } from './nav';
 
 test('creating and renaming an alvéole', async ({ page }) => {
   await page.goto('/?ensemble');
@@ -11,11 +11,12 @@ test('creating and renaming an alvéole', async ({ page }) => {
   await page.getByLabel('Dans').selectOption({ label: 'Partagé, avec ses propres membres' });
   await page.getByRole('button', { name: 'Créer l’alvéole' }).click();
 
-  // It opens at once, under its letter in the comb; its views are a click away.
+  // It opens at once, under its letter in the comb; nothing is in it: it asks what to begin with.
   const dock = page.getByRole('navigation', { name: 'Navigation principale' });
   const cell = dock.getByRole('button', { name: 'atelier bois', exact: true });
   await expect(cell).toContainText('A');
-  await page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name: 'Tableau', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Par quoi commencer' })).toBeVisible();
+  await look(page, 'Tableau');
   await expect(page.getByTestId('table-view')).toBeVisible();
 
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();

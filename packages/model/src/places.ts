@@ -42,6 +42,32 @@ export function insideOf({ held }: Pick<Places, 'held'>, id: Id): Set<Id> {
   return out;
 }
 
+/**
+ * What is in an alvéole itself, not in one that is in it: that is what it is
+ * about. A repository is not one: what GitHub says of it is followed from here.
+ */
+export function ownIn(places: Pick<Places, 'objects' | 'held'>, spaceId: Id, insideId: Id | null): AlvObject[] {
+  const { objects, held } = places;
+  const isAlveole = (id: Id) => objects.get(id)?.typeId === PLACE_TYPE;
+  if (insideId) {
+    const own = new Set<Id>();
+    const queue = [insideId];
+    for (const at of queue)
+      for (const id of held.get(at) ?? [])
+        if (id !== insideId && !own.has(id)) {
+          own.add(id);
+          if (!isAlveole(id)) queue.push(id);
+        }
+    return [...own].map((id) => objects.get(id)!);
+  }
+  const here = [...objects.values()].filter((o) => o.spaceId === spaceId && !o.deletedAt);
+  const alveoles = here.filter((o) => isAlveole(o.id));
+  const elsewhere = new Set<Id>();
+  for (const { id } of alveoles) if (!elsewhere.has(id)) for (const inIt of insideOf(places, id)) elsewhere.add(inIt);
+  // Of two that hold each other, the first one read stays.
+  return here.filter((o) => !elsewhere.has(o.id));
+}
+
 /** The places around an object, outermost first. */
 export function placesAround({ objects, parents }: Places, id: Id): Id[] {
   const out: Id[] = [];

@@ -8,6 +8,7 @@ export * from './spaces';
 export * from './document';
 export * from './views';
 export * from './ways';
+export * from './tabs';
 export * from './github';
 export * from './issues';
 

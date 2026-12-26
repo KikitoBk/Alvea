@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { alveole, enter, goInto, look } from './nav';
+import { alveole, enter, goInto, look, openSettings } from './nav';
 
 /** One test for each thing that was found broken, in the words of who meets it. */
 
@@ -21,7 +21,6 @@ async function start(page: Page, address = '/') {
   await page.goto(address);
   await expect(page.getByTestId(address === '/' ? 'alveole' : 'graph-node').first()).toBeVisible();
 }
-const view = (page: Page, name: string) => page.getByRole('navigation', { name: 'Vues' }).getByRole('button', { name, exact: true }).click();
 
 /** The same repository in both alvéoles: what holds one cannot go where the other is. */
 async function twoRepositories(page: Page, holder: string) {
@@ -55,7 +54,7 @@ test('an alvéole that cannot go to another alvéole says why, and there is noth
   await goInto(page, 'Alvéa');
   await alveole(page, 'Boîte').click();
   await alveole(page, 'Dossier').click();
-  await page.getByRole('button', { name: 'Réglages de Dossier' }).click();
+  await openSettings(page);
   await page.getByRole('button', { name: 'Déplacer…' }).click();
   await page.getByRole('dialog', { name: /^Déplacer/ }).getByRole('button', { name: /Personnel/ }).first().click();
   await expect(said(page)).toContainText('Le dépôt a/b est déjà dans Personnel.');
@@ -118,7 +117,9 @@ test('a film held by a page of an alvéole is seen in it', async ({ page }) => {
   await put(page, alvea, 'film', 'seance');
   await goInto(page, 'Alvéa');
   await alveole(page, 'Ciné-club').click();
+  await look(page, 'Pages');
   await expect(page.getByTestId('page-row').filter({ hasText: 'Séance de mars' })).toBeVisible();
+  await look(page, 'Galerie');
   await expect(page.getByTestId('poster').filter({ hasText: 'Chihiro' })).toBeVisible();
 });
 
@@ -164,7 +165,7 @@ async function listCanvas(page: Page) {
   await put(page, alvea, 'dedans', 'liste');
   await run(page, "INSERT INTO views (id, space_id, name, renderer, query, config, position) VALUES ('canvas-liste', ?, 'Canvas des idées', 'canvas', ?, '{}', 99)", [alvea, JSON.stringify({ within: 'liste' })]);
   await enter(page, 'Alvéa');
-  await view(page, 'Canvas des idées');
+  await look(page, 'Canvas des idées');
   await expect(page.locator('[data-testid="canvas-view"][data-ready="true"]')).toBeVisible();
 }
 
@@ -193,7 +194,7 @@ test('a file dropped on the canvas of an alvéole in another goes in it', async 
   await put(page, alvea, 'dedans', 'projet');
   await goInto(page, 'Alvéa');
   await alveole(page, 'Maquette').click();
-  await view(page, 'Canvas');
+  await look(page, 'Canvas');
   await expect(page.getByTestId('canvas-card').filter({ hasText: 'Déjà dedans' })).toBeVisible();
   await page.evaluate(() => {
     const data = new DataTransfer();

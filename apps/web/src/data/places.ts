@@ -1,7 +1,7 @@
 import { PLACE_TYPE, isPlace, placesAround, readPlaces, spaceGlyph, type AlvObject, type Places, type Space, type SpaceKind } from '@alvea/model';
 import { createContext, useContext, useMemo } from 'react';
 import { useUi, type Place } from '../state/ui';
-import { useAllRelations, useObjectIndex } from './hooks';
+import { isRead, useAllRelations, useObjects } from './hooks';
 
 /** Alvéoles in alvéoles (decision 0038): where one is, and the way there. */
 
@@ -15,6 +15,8 @@ export interface Step {
 }
 
 export interface Here {
+  /** Before that, an alvéole that seems empty may not be. */
+  read: boolean;
   places: Places;
   spaces: readonly Space[];
   space: Space | null;
@@ -43,8 +45,10 @@ export function doorStep(kind: SpaceKind, spaces: readonly Space[]): Step {
 }
 
 export function useWhere(spaces: readonly Space[], iconOf: (o: AlvObject) => string): Here {
-  const objects = useObjectIndex();
+  const all = useObjects(null);
+  const objects = useMemo(() => new Map(all.map((o) => [o.id, o])), [all]);
   const relations = useAllRelations();
+  const read = isRead(all) && isRead(relations);
   const { spaceId, door, insideId } = useUi();
   const places = useMemo(() => readPlaces(objects, relations), [objects, relations]);
   return useMemo(() => {
@@ -60,8 +64,8 @@ export function useWhere(spaces: readonly Space[], iconOf: (o: AlvObject) => str
     if (first) path.push(doors[first === 'personal' ? 0 : 1]!);
     if (space && path[0]!.key !== space.id) path.push(spaceStep(space));
     if (inside) path.push(...[...placesAround(places, inside.id), inside.id].map((id) => placeStep(objects.get(id)!)));
-    return { places, spaces, space, door: at, inside, name: path.at(-1)?.name ?? 'Accueil', path, doors };
-  }, [places, objects, spaces, spaceId, door, insideId, iconOf]);
+    return { read, places, spaces, space, door: at, inside, name: path.at(-1)?.name ?? 'Accueil', path, doors };
+  }, [read, places, objects, spaces, spaceId, door, insideId, iconOf]);
 }
 
 export const HereContext = createContext<Here | null>(null);

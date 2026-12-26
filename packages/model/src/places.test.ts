@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canGoIn, contentOf, insideOf, looseIn, placeRows, placesAround, readPlaces, type AlvObject } from './index';
+import { canGoIn, contentOf, insideOf, looseIn, ownIn, placeRows, placesAround, readPlaces, type AlvObject } from './index';
 
 const o = (id: string, type = 'task', over: Partial<AlvObject> = {}): AlvObject => ({ id, spaceId: 's', typeId: `type.${type}`, title: id, properties: {}, content: null, createdAt: '1', updatedAt: '1', deletedAt: null, ...over });
 const inside = (fromId: string, toId: string, createdAt = '1') => ({ fromId, toId, typeId: 'relation.belongs_to', createdAt });
@@ -25,6 +25,18 @@ describe('places', () => {
     expect(names(c.pages).sort()).toEqual(['GDD', 'Règles']);
     expect(names(c.others).sort()).toEqual(['Coder', 'Jalon']);
     expect(placesAround(places, 'Règles')).toEqual(['Jeu']);
+  });
+  it('what is its own is not what an alvéole in it holds, but a repository holds nothing back', () => {
+    const own = (places: ReturnType<typeof read>, at: string | null) => names(ownIn(places, 's', at)).sort();
+    expect(own(read(list, links), null)).toEqual(['Films', 'Jeu', 'Notes', 'Ranger']);
+    expect(own(read(list, links), 'Jeu')).toEqual(['Coder', 'GDD', 'Jalon', 'Musique', 'Règles']);
+    expect(own(read([o('A', 'project'), o('B', 'project'), o('Dune', 'media_item')], [inside('B', 'A'), inside('Dune', 'B')]), 'A')).toEqual(['B']);
+    // Also what is right here and in one of them.
+    expect(own(read([o('A', 'project'), o('B', 'project'), o('Dune', 'media_item')], [inside('B', 'A'), inside('Dune', 'A'), inside('Dune', 'B')]), 'A')).toEqual(['B', 'Dune']);
+    const code = [o('Dépôt', 'repository'), o('Un bug', 'issue')];
+    expect(own(read(code, [inside('Un bug', 'Dépôt')]), null)).toEqual(['Dépôt', 'Un bug']);
+    // Two that hold each other are not lost.
+    expect(own(read([o('A', 'project'), o('B', 'project')], [inside('B', 'A'), inside('A', 'B')]), null)).toEqual(['A']);
   });
   it('what is in two lists is in both', () => {
     const places = read([o('A', 'project'), o('B', 'project'), o('Dune', 'media_item')], [inside('Dune', 'A'), inside('Dune', 'B')]);

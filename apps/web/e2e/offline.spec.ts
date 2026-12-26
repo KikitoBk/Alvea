@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enter, tasks } from './nav';
+import { enter, look, tasks } from './nav';
 
 test('once visited, the app opens and works without network', async ({ page, context }) => {
   await page.goto('/?ensemble');
@@ -16,7 +16,7 @@ test('once visited, the app opens and works without network', async ({ page, con
 
   // Views loaded on demand are there too, and writing works.
   await enter(page, 'Alvéa');
-  await page.getByRole('button', { name: 'Kanban', exact: true }).click();
+  await look(page, 'Kanban');
   await expect(page.getByTestId('kanban-card').first()).toBeVisible();
   await tasks(page);
   await page.getByRole('button', { name: 'Créer', exact: true }).click();

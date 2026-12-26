@@ -206,6 +206,10 @@ export interface ViewConfig {
   way?: boolean;
   /** The alvéole it is a view of, when that one is in another. Missing: that of `spaceId` itself. */
   place?: Id;
+  /** Among the tabs because one put it there, or not because one took it away. Missing: as what is there decides (decision 0049). */
+  tab?: boolean;
+  /** Canvas: laid out by the app when it was first looked at, and nothing moved since. */
+  auto?: boolean;
 }
 
 export interface ViewDef {

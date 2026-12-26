@@ -15,7 +15,7 @@ const way = (at: typeof S | typeof P, renderer: string, stored: ViewDef[] = []) 
 describe('the ways of looking', () => {
   it('are the same in an alvéole, in one inside it, and at the Home', () => {
     const names = (at: { spaceId: string | null; placeId: string | null }) => viewsHere([], at, 'me').map((x) => x.name);
-    expect(names(S)).toEqual(['Liste', 'Galerie', 'Tableau', 'Kanban', 'Calendrier', 'Canvas', 'Graphe', 'Pages', 'Carnet', 'Bilan']);
+    expect(names(S)).toEqual(['Carnet', 'Pages', 'Galerie', 'Kanban', 'Liste', 'Calendrier', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
     expect(names(P)).toEqual(names(S));
     expect(names({ spaceId: null, placeId: null })).toEqual(names(S));
   });
@@ -23,7 +23,7 @@ describe('the ways of looking', () => {
   it('have an id each device finds by itself, and the Home one for each person', () => {
     expect(way(S, 'list').id).toBe('s:list');
     expect(way(P, 'list').id).toBe('p:list');
-    expect(viewsHere([], { spaceId: null, placeId: null }, 'me')[0]!.id).toBe('home:me:list');
+    expect(viewsHere([], { spaceId: null, placeId: null }, 'me')[0]!.id).toBe('home:me:notebook');
   });
 
   it('take over the views given at birth, with what was placed in them', () => {
@@ -58,6 +58,10 @@ describe('the ways of looking', () => {
     expect(way(P, 'table', [set]).query.typeKeys).toEqual(['task']);
     expect(isPlainWay(way(P, 'table', [set]))).toBe(false);
     expect(isPlainWay({ ...set, ...plainWay(set) })).toBe(true);
+    // Whether it has a tab is not one of its settings: it is plain, and stays so (decision 0049).
+    const kept = way(P, 'graph', [v({ id: 'p:graph', name: 'Graphe', renderer: 'graph', config: { way: true, place: 'p', tab: true } })]);
+    expect(isPlainWay(kept)).toBe(true);
+    expect(plainWay(kept).config.tab).toBe(true);
     expect(way(S, 'table', [set]).query).toEqual({});
   });
 
@@ -76,6 +80,7 @@ describe('what is in it', () => {
     expect(kinds(film, ...games, o('c', 'commit')).map((k) => [k.label, k.count])).toEqual([['Jeux', 2], ['Films', 1]]);
     expect(tellInside(0, kinds(...games))).toBe('2 jeux');
     expect(tellInside(0, kinds(film))).toBe('1 film');
+    expect(tellInside(0, kinds(o('a', 'sheet'), o('b', 'sheet')))).toBe('2 pages');
     expect(tellInside(0, kinds(film, ...games))).toBe('3 éléments');
     expect(tellInside(2, kinds(film))).toBe('2 alvéoles');
     expect(tellInside(0, [])).toBe('vide');

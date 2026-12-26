@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enter } from './nav';
+import { enter, look } from './nav';
 
 async function openCanvas(page: Page) {
   await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
   await enter(page, 'Alvéa');
-  await page.getByRole('button', { name: 'Canvas', exact: true }).click();
+  await look(page, 'Canvas');
   await expect(page.locator('[data-testid="canvas-view"][data-ready="true"]')).toBeVisible();
 }
 

@@ -10,6 +10,10 @@ import { toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEnt
  * the change (this view, another view, another tab, later the sync).
  */
 
+/** Nothing read yet, which is not the same as nothing there. */
+const UNREAD: never[] = [];
+export const isRead = (rows: readonly unknown[]) => rows !== UNREAD;
+
 export const useDb = () => usePowerSync() as PowerSyncDatabase;
 
 export function useSpaces(): Space[] {
@@ -70,13 +74,13 @@ export function useRelationTypes(): Map<Id, RelationType> {
 
 /** spaceId = null → every space (Home). Deleted objects are excluded. */
 export function useObjects(spaceId: Id | null): AlvObject[] {
-  const { data } = useQuery(
+  const { data, isLoading } = useQuery(
     spaceId === null
       ? 'SELECT * FROM objects WHERE deleted_at IS NULL'
       : 'SELECT * FROM objects WHERE deleted_at IS NULL AND space_id = ?',
     spaceId === null ? [] : [spaceId],
   );
-  return useMemo(() => data.map(toObject), [data]);
+  return useMemo(() => (isLoading ? UNREAD : data.map(toObject)), [data, isLoading]);
 }
 
 export function useObject(id: Id | null): AlvObject | null {
@@ -129,8 +133,8 @@ export function useMembersOf(objectId: Id | null): ReadonlySet<Id> {
 
 /** Every relation; views keep those whose two ends they display. */
 export function useAllRelations(): Relation[] {
-  const { data } = useQuery('SELECT * FROM relations');
-  return useMemo(() => data.map(toRelation), [data]);
+  const { data, isLoading } = useQuery('SELECT * FROM relations');
+  return useMemo(() => (isLoading ? UNREAD : data.map(toRelation)), [data, isLoading]);
 }
 
 /** Who is in each family tree, by name. */

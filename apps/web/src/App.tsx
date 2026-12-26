@@ -1,6 +1,6 @@
 import { PowerSyncContext } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { insideOf, kindsIn, seeThrough, withIssues, type AlvObject, type Id, type ViewDef } from '@alvea/model';
+import { CELLS, START, insideOf, seeThrough, tabOf, tabsFor, type AlvObject, type Id, type ViewDef } from '@alvea/model';
 import { SlidersHorizontal } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDialog, SyncBadge } from './components/Account';
@@ -14,6 +14,7 @@ import { useShareMyGitHub } from './components/GitHubAccess';
 import { FileDrop, pickFiles, useAddFiles } from './components/Files';
 import { useGitHubReturn } from './components/GitHubProjects';
 import { ContextPanel } from './components/ContextPanel';
+import { Arrive } from './components/Comb';
 import { CombDock } from './components/CombDock';
 import { Crash } from './components/Crash';
 import { LiquidLens } from './components/LiquidLens';
@@ -26,9 +27,10 @@ import { useFileSender } from './data/files';
 import { useDb, useObjectTypes, useObjects, useSpaces, useViews, type TypeIndex } from './data/hooks';
 import { useAgenda, useAgendaSync } from './data/agenda';
 import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
-import { createRelation, createView } from './data/repo';
+import { createRelation, createView, setTab } from './data/repo';
 import { HereContext, useWhere } from './data/places';
 import { useNoticeKeeper, useOpenFromNotice } from './data/notices';
+import { kindsAt, ownHoldsAt, useOpening, usePlaced } from './data/tabs';
 import { useAgendaSender, usePushKeeper } from './data/push';
 import { useReleaseKeeper } from './data/releases';
 import { NoticeBell, NoticeToast } from './components/Notices';
@@ -194,16 +196,25 @@ function Workspace() {
     const mine = new Set(spaces.filter((s) => s.kind === door).map((s) => s.id));
     return ofSpace.filter((o) => mine.has(o.spaceId));
   }, [ofSpace, inside, door, spaces, here.places]);
-  // Everything one has, from the start: how it all holds together.
-  const view: ViewDef | undefined = views.find((v) => v.id === requestedView) ?? (space || door ? undefined : views.find((v) => v.renderer === 'graph')) ?? views[0];
-  const viewPending = Boolean(requestedView) && view?.id !== requestedView && views.length > 0 && Date.now() - lastViewRequest.current < 3000;
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
   // The same view everywhere, about what there is here (decision 0045).
   const chosenKind = useUi((s) => s.kindByPlace[place] ?? null);
-  const there = useMemo(() => withIssues(kindsIn(objects, (o) => types.of(o)), inside ? [...objects, inside] : objects, types.byKey.get('issue')), [objects, types, inside]);
+  const there = useMemo(() => kindsAt(objects, inside, types), [objects, types, inside]);
+  // Its tabs follow from what is in it, and how it opens too (decision 0049).
+  const placed = usePlaced();
+  const holds = useMemo(() => ownHoldsAt(here, { spaceId: currentSpaceId, door, insideId: inside?.id ?? null }, types), [here, currentSpaceId, door, inside, types]);
+  const opens = useOpening(place, views, holds);
+  const way = (renderer: ViewDef['renderer']) => views.find((v) => v.config.way && v.renderer === renderer)!;
+  const asked = !overview ? undefined : requestedView === CELLS ? (holds.cells ? CELLS : undefined) : views.find((v) => v.id === requestedView)?.id;
+  const isThrough = opens === CELLS || opens === START;
+  // Everything one has, from the start: how it all holds together. And what was asked for may be gone, or on its way.
+  const at = asked ?? (!overview || !isThrough ? opens : way(space || door ? 'list' : 'graph').id);
+  const view: ViewDef | undefined = views.find((v) => v.id === at);
+  const tabs = useMemo(() => tabsFor(views, holds, placed, view?.id), [views, holds, placed, view?.id]);
+  const viewPending = overview && Boolean(requestedView) && at !== requestedView && Date.now() - lastViewRequest.current < 3000;
   const seen = useMemo(() => view && seeThrough(view, there, chosenKind), [view, there, chosenKind]);
   /** Going through the alvéoles, rather than in a view or on a page. */
-  const comb = !pageId && !overview;
+  const comb = !pageId && !view;
 
   /** New objects go to the current space; from Home, to the one chosen when creating, else the one last opened. */
   const [homeTarget, setHomeTarget] = useState<Id | null>(null);
@@ -211,11 +222,11 @@ function Workspace() {
   // In what is shared, or mine: one of these.
   const within = door ? spaces.filter((s) => s.kind === door) : spaces;
   const target = space ?? spaces.find((s) => s.id === homeTarget) ?? within.find((s) => s.id === lastSpaceId) ?? within.find((s) => s.kind === 'group') ?? within[0] ?? spaces[0];
-  const adds = overview ? libraryKind(seen?.view, types) : null;
+  const adds = view ? libraryKind(seen?.view, types) : null;
   // Going through one's alvéoles, one makes a page; in a view, what it shows.
-  const makes = overview ? seen && defaultTypeFor(seen.view, types) : types.byKey.get('document');
+  const makes = view ? seen && defaultTypeFor(seen.view, types) : types.byKey.get('document');
   const create = useCreate({
-    view: comb ? undefined : seen?.view,
+    view: seen?.view,
     types,
     allTypes,
     spaceId: target?.id,
@@ -238,7 +249,7 @@ function Workspace() {
     else if (typeKey === 'note') select(id);
   };
   const createFromView = async () => {
-    if (!overview && makes) return make(makes.key);
+    if (!view && makes) return make(makes.key);
     const id = await create();
     if (id && (makes?.key === 'document' || makes?.key === 'diagram' || makes?.key === 'family_tree')) openPage(id);
   };
@@ -260,7 +271,17 @@ function Workspace() {
   };
 
   const panelOpen = useUi((s) => s.selectedId !== null);
-  const spatial = !pageId && overview && (view?.renderer === 'graph' || view?.renderer === 'canvas');
+  const spatial = !pageId && (view?.renderer === 'graph' || view?.renderer === 'canvas');
+  const addView = async () => {
+    openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: inside ? { place: inside.id } : {} }));
+    setSettingsOpen(true);
+  };
+  /** A tab one adds is opened; the one that is open and goes leaves the alvéole as it opens. */
+  const onTab = async (tab: ViewDef, on: boolean) => {
+    if (on) openView(currentSpaceId, tab.id);
+    else setOverview(false);
+    await setTab(db, tab, on, tabOf(tab, on, holds, placed));
+  };
 
   return (
     <HereContext.Provider value={here}>
@@ -281,14 +302,15 @@ function Workspace() {
       >
         {/* Going through, the place says its name itself. */}
         {(!comb || here.path.length === 0) && <h1 className="sr-only">{here.name}</h1>}
-        <Crash shows={`${place} ${pageId ?? (overview ? view?.id : '')}`}>
+        <Crash shows={`${place} ${pageId ?? view?.id ?? ''}`}>
         <Suspense fallback={<p className="p-6 text-ink-faint">Ouverture de la vue…</p>}>
           {pageId ? (
             <PageView key={pageId} id={pageId} types={types} />
           ) : comb ? (
-            <PlaceScreen types={types} onCreate={create} onMake={(key) => void make(key)} onFiles={onAddFiles} />
+            // What is there is still being read: nothing is said of it yet.
+            at === START && !here.read ? null : <PlaceScreen empty={at === START} types={types} onCreate={create} onMake={(key) => void make(key)} onFiles={onAddFiles} />
           ) : viewProps ? (
-            <div className="flex h-full flex-col">
+            <Stage key={place} lands={!overview && !spatial}>
               <Kinds
                 kinds={seen.kinds}
                 chosen={seen.kind?.key ?? null}
@@ -297,22 +319,34 @@ function Workspace() {
                 className={spatial ? 'absolute top-[80px] right-[132px] left-[132px] z-10 max-md:right-0 max-md:left-4' : 'mb-3 shrink-0 px-1'}
               />
               <div className="min-h-0 flex-1">
-                <ViewBody key={place} {...viewProps} spaceId={target?.id ?? null} onCreate={create} />
+                <ViewBody {...viewProps} spaceId={target?.id ?? null} onCreate={create} />
               </div>
-            </div>
+            </Stage>
           ) : null}
         </Suspense>
         </Crash>
       </main>
 
-      <CombDock view={overview ? view : undefined} />
+      <CombDock view={view} types={allTypes} />
 
       {/* Lens bar: one floating capsule for views, count and the main action. */}
       <header className="liquid fixed top-4 left-1/2 z-20 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-full p-1.5 max-sm:gap-1">
         <AppMenu space={space} name={here.name} />
         <span className="mr-1 h-5 w-px shrink-0 bg-ink/15 max-sm:hidden" aria-hidden />
-        <ViewBar views={views} openId={overview ? (view?.id ?? null) : null} onCells={() => setOverview(false)} onOpen={(id) => openView(currentSpaceId, id)} />
-        {overview && view && (
+        {/* Nothing there yet, and nothing one put there: there is nothing to look at in one way or another. */}
+        {(at !== START || (here.read && tabs.shown.length > 1)) && (
+          <ViewBar
+            {...tabs}
+            name={here.name}
+            openId={view?.id ?? null}
+            onCells={() => (opens === CELLS ? setOverview(false) : openView(currentSpaceId, CELLS))}
+            // The one that is open: out of the page one is on, and nothing else.
+            onOpen={(id) => (id === view?.id ? setOverview(overview) : openView(currentSpaceId, id))}
+            onAdd={(v) => void onTab(v, true)}
+            onNew={() => void addView()}
+          />
+        )}
+        {view && (
           <button
             type="button"
             data-view-settings-toggle
@@ -338,10 +372,7 @@ function Workspace() {
           onFiles={onAddFiles}
           onGddTemplate={() => void onGddTemplate()}
           comb={comb}
-          onView={async () => {
-            openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: inside ? { place: inside.id } : {} }));
-            setSettingsOpen(true);
-          }}
+          onView={() => void addView()}
         />
       </header>
 
@@ -356,9 +387,9 @@ function Workspace() {
         onAddFiles={onAddFiles}
       />
       {/* A view just created is opened before it is read back: wait for it, so settings never edit the previous one. */}
-      {settingsOpen && overview && view && !viewPending && (
+      {settingsOpen && view && !viewPending && (
         <Suspense fallback={null}>
-          <ViewSettings key={view.id} view={view} about={seen?.view} views={views} types={types} onClose={() => setSettingsOpen(false)} />
+          <ViewSettings key={view.id} view={view} about={seen?.view} views={views} types={types} tab={!tabs.more.includes(view)} onTab={(on) => void onTab(view, on)} onClose={() => setSettingsOpen(false)} />
         </Suspense>
       )}
       <AccountDialog />
@@ -386,6 +417,14 @@ function Workspace() {
     </CarryPlaces>
     </HereContext.Provider>
   );
+}
+
+/** What a view is drawn on. When it is how the alvéole opens, it opens as one does, from the cell one clicked. */
+function Stage({ lands, children }: { lands: boolean; children: React.ReactNode }) {
+  // As it was when one came: a tab one clicks changes nothing to it.
+  const [opens] = useState(lands);
+  if (opens) return <Arrive className="flex h-full flex-col">{children}</Arrive>;
+  return <div className="flex h-full flex-col">{children}</div>;
 }
 
 /** The light field behind the glass: amber and copper glows, honeycomb lattice, grain. */

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
 import { DENTIST, google, MOVED, TEAM } from './fake-google';
-import { alveole, goInto, look, only } from './nav';
+import { alveole, dock, goInto, look, looking, only } from './nav';
 
 test.setTimeout(90_000);
 test.use({ timezoneId: 'Europe/Paris', locale: 'fr-FR' });
@@ -128,6 +128,15 @@ test('an agenda goes in the alvéole one chooses, which says what comes next, an
   await expect.poll(() => page.evaluate(async () => (await (window as unknown as TestDb).alveaTestDb.get<{ n: number }>("SELECT count(*) AS n FROM relations WHERE from_id LIKE 'google:%'")).n)).toBe(3);
   await page.keyboard.press('Escape');
 
+  await goInto(page, 'Personnel');
+  await alveole(page, 'Lectures').click();
+  // Nothing but events: it opens on its calendar. With an alvéole in it, one sees that first, and what comes next beside.
+  await looking(page, 'Calendrier');
+  await expect(item(page, 'Point d’équipe')).toHaveCount(5);
+  await dock(page).getByRole('button', { name: 'Nouvelle alvéole', exact: true }).click();
+  await page.getByPlaceholder('Nom de l’alvéole').fill('Romans');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Par quoi commencer' })).toBeVisible();
   await goInto(page, 'Personnel');
   await alveole(page, 'Lectures').click();
   const coming = page.getByRole('region', { name: 'À venir' });

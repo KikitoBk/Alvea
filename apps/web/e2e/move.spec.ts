@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { dock, goInto, look } from './nav';
+import { dock, goInto, look, openSettings } from './nav';
 
 /** Alvéoles one can put right: things move between them, and one can be deleted (decision 0035). */
 
@@ -52,11 +52,12 @@ test('an alvéole made in the wrong one goes to the right one, with its games', 
   await page.getByRole('option', { name: /Mes jeux/ }).first().click();
   // One is in it, where its games are.
   await expect(page.getByTestId('poster')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Réglages de Mes jeux' }).click();
+  await openSettings(page);
   await page.getByRole('button', { name: 'Déplacer…' }).click();
   await page.getByRole('dialog', { name: /^Déplacer/ }).getByRole('button', { name: /Mes loisirs/ }).click();
   await expect(said(page)).toContainText('« Mes jeux » est dans Mes loisirs');
-  await expect(page.getByRole('navigation', { name: 'Chemin' })).toHaveText('AccueilPartagéMes loisirs');
+  await expect(dock(page).getByRole('button', { name: 'Mes loisirs', exact: true })).toBeVisible();
+  await expect(dock(page).getByRole('button', { name: 'Mes jeux', exact: true })).toHaveAttribute('aria-current', 'page');
   expect(await where(page, 'Mes jeux')).toEqual(['Mes loisirs']);
   expect(await where(page, 'Outer Wilds')).toEqual(['Mes loisirs']);
   expect(await sql(page, "SELECT r.id FROM relations r JOIN spaces s ON s.id = r.space_id WHERE s.name = 'Films'")).toEqual([]);
