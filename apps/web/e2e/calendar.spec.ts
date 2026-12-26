@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { enter, look } from './nav';
+import { enter, look, setView } from './nav';
 
 test.setTimeout(90_000);
 test.use({ timezoneId: 'Europe/Paris', locale: 'fr-FR' });
@@ -255,7 +255,7 @@ test('the calendar of an alvéole is about what one chooses, and goes back to ho
   await start(page);
   await add(page, [['event', 'Playtest', { date: '2026-12-16' }], ['task', 'Écran noir', { due: '2026-12-16' }]]);
   await openCalendar(page);
-  await page.getByRole('button', { name: 'Régler la vue' }).click();
+  await setView(page);
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   await settings.getByRole('group', { name: 'Dates montrées' }).getByRole('button', { name: 'Date', exact: true }).click();
   await expect(item(page, 'Écran noir')).toBeVisible();

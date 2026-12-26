@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fakeBackend, signIn } from './fake-backend';
-import { enter, look, only } from './nav';
+import { enter, look, only, inApp, details } from './nav';
 
 /** Taking back, the trash, and backups (decision 0034). */
 
@@ -137,6 +137,7 @@ test('the trash gives back, or erases for good', async ({ page }) => {
   await panel(page).getByRole('button', { name: 'Mettre à la corbeille' }).click();
   await find(page, 'Spécification v2');
   await expect(page.getByTestId('page-editor')).toBeVisible();
+  await details(page);
   await panel(page).getByRole('button', { name: 'Mettre à la corbeille' }).click();
   // The page one is on says where it went.
   await expect(page.getByText('Cette page est à la corbeille.')).toBeVisible();
@@ -171,7 +172,7 @@ test('a backup brings back what is gone, goes back in time, and fills an empty d
   await addPicture(page);
   await expect.poll(() => blobs(page)).toBe(2);
 
-  await menu(page, /^Sauvegarde/);
+  await inApp(page, /^Sauvegarde/);
   const dialog = page.getByRole('dialog', { name: 'Sauvegarde' });
   await expect(dialog).toContainText('jamais');
   await expect(dialog).toContainText('1 fichier');
@@ -205,7 +206,7 @@ test('a backup brings back what is gone, goes back in time, and fills an empty d
 
   // What is missing.
   const restoring = async (p: Page) => {
-    await menu(p, /^Sauvegarde/);
+    await inApp(p, /^Sauvegarde/);
     await p.getByRole('tab', { name: 'Restaurer' }).click();
     await p.getByTestId('backup-file').setInputFiles(file);
     return p.getByRole('dialog', { name: 'Sauvegarde' });
@@ -255,7 +256,7 @@ test('a backup brings back what is gone, goes back in time, and fills an empty d
   await expect(panel(other).locator('img').first()).toBeVisible();
 
   // A file that is not one is said to be so.
-  await menu(other, /^Sauvegarde/);
+  await inApp(other, /^Sauvegarde/);
   await other.getByRole('tab', { name: 'Restaurer' }).click();
   await other.getByTestId('backup-file').setInputFiles({ name: 'x.zip', mimeType: 'application/zip', buffer: Buffer.from('rien') });
   await expect(other.getByRole('alert')).toContainText('n’est pas une sauvegarde d’Alvéa');
@@ -280,7 +281,7 @@ test('a design restored under another id is that design, inside too', async ({ p
   }, id);
   const [{ id: space }] = (await sql(page, "SELECT id FROM spaces WHERE name = 'Alvéa'")) as [{ id: string }];
   await sql(page, "INSERT INTO objects (id, space_id, type_id, title, properties, created_at, updated_at) VALUES (?, ?, 'type.design', 'Écran', ?, '1', '1') RETURNING id", [id, space, JSON.stringify({ hash, media: '', boards: 1 })]);
-  await menu(page, /^Sauvegarde/);
+  await inApp(page, /^Sauvegarde/);
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Télécharger la sauvegarde' }).click();
   const file = info.outputPath('sauvegarde.zip');
@@ -291,7 +292,7 @@ test('a design restored under another id is that design, inside too', async ({ p
   await open(other);
   await signIn(other);
   await other.keyboard.press('Escape');
-  await menu(other, /^Sauvegarde/);
+  await inApp(other, /^Sauvegarde/);
   await other.getByRole('tab', { name: 'Restaurer' }).click();
   await other.getByTestId('backup-file').setInputFiles(file);
   await other.getByRole('checkbox', { name: /Alvéa/ }).check();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goInto } from './nav';
+import { goInto, atHome } from './nav';
 
 /** Finding anything (decision 0040): by name, by what is written, by what it is linked to. */
 
@@ -31,7 +31,7 @@ const lit = (page: Page) => page.evaluate(() => [...(CSS.highlights.get('alvea-f
 
 test('a word written in a page opens it there, and it is lit', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('alveole')).toHaveCount(2);
+  await atHome(page);
   await fill(page);
   await look(page, 'degats energetique');
   const hit = palette(page).getByRole('group', { name: 'Dans le contenu' }).getByRole('option', { name: /^Combat/ });
@@ -59,7 +59,7 @@ test('a word written in a page opens it there, and it is lit', async ({ page }) 
 
 test('names, links and people answer, each in its place, and one can narrow', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('alveole')).toHaveCount(2);
+  await atHome(page);
   await fill(page);
   // One word is its own, the other of the project it is in.
   await look(page, 'projet bouclier');
@@ -92,7 +92,7 @@ test('names, links and people answer, each in its place, and one can narrow', as
 
 test('nothing typed: what changed last, then what one can do', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('alveole')).toHaveCount(2);
+  await atHome(page);
   await fill(page);
   await page.keyboard.press('Control+k');
   await expect(palette(page).getByRole('group', { name: 'Modifiés récemment' }).getByRole('option').first()).toContainText(/Combat|Côté maternel/);

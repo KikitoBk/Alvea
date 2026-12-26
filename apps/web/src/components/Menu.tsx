@@ -13,8 +13,18 @@ function MenuPanel({ label, place, trigger, onClose, children }: { label: string
       const t = e.target as Node;
       if (!panel.current?.contains(t) && !trigger?.current?.contains(t)) close.current();
     };
+    // Under a finger, or after a click elsewhere, the keyboard may not be in it.
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || panel.current?.contains(e.target as Node)) return;
+      e.stopPropagation();
+      close.current();
+    };
     window.addEventListener('pointerdown', onDown, true);
-    return () => window.removeEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onEscape, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onEscape, true);
+    };
   }, [trigger]);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {

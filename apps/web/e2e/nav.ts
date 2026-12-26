@@ -23,12 +23,18 @@ export async function look(page: Page, way: string) {
   const add = page.getByRole('button', { name: ADD, exact: true });
   if (await add.isVisible()) {
     await add.click();
-    return page.getByRole('menu', { name: ADD }).getByText(way, { exact: true }).click();
+    const line = page.getByRole('menu', { name: ADD }).getByText(way, { exact: true });
+    if (await line.isVisible()) return line.click();
+    await page.keyboard.press('Escape');
   }
-  // Nothing there yet, so no tabs.
+  // Nothing for it there yet.
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill(`Vue : ${way}`);
   await page.getByRole('option', { name: `Vue : ${way}` }).click();
+}
+/** The Home is there, with its two alvéoles and those behind them. */
+export async function atHome(page: Page) {
+  for (const name of ['Personnel', 'Partagé']) await expect(alveole(page, name)).toBeVisible();
 }
 export async function looking(page: Page, way: string) {
   const list = page.getByRole('button', { name: 'Vues', exact: true });
@@ -46,7 +52,8 @@ export async function newPlace(page: Page) {
 export async function make(page: Page, what: string | RegExp) {
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
   const menu = page.getByRole('menu', { name: 'Créer' });
-  const item = menu.getByRole('menuitem', typeof what === 'string' ? { name: what, exact: true } : { name: what }).first();
+  // First of all, what one makes there: it says so.
+  const item = menu.getByRole('menuitem', { name: typeof what === 'string' ? new RegExp(`^${what}( ce qu’on fait ici)?$`) : what }).first();
   if (!(await item.isVisible())) await menu.getByRole('menuitem', { name: 'Tout le reste' }).click();
   await item.click();
 }
@@ -55,6 +62,17 @@ export async function setView(page: Page) {
   const list = page.getByRole('button', { name: 'Vues', exact: true });
   await ((await list.isVisible()) ? list : page.getByRole('button', { name: ADD, exact: true })).click();
   await page.getByRole('menuitem', { name: /^Régler cette vue/ }).click();
+}
+/** What goes with the page that is open: its properties, its relations, its history. A text opens without. */
+export async function details(page: Page) {
+  const button = page.getByRole('main').getByRole('button', { name: 'Détails', exact: true });
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
+}
+/** What is about the app: the last cell of the comb. */
+export async function inApp(page: Page, what: string | RegExp, role: 'menuitem' | 'menuitemradio' = 'menuitem') {
+  await dock(page).getByRole('button', { name: 'L’app', exact: true }).click();
+  await page.getByRole('menu', { name: 'L’app' }).getByRole(role, { name: what }).click();
 }
 /** The settings of the alvéole one is in, wherever one looks at it from. */
 export async function openSettings(page: Page) {

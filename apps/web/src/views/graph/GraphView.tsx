@@ -336,6 +336,7 @@ function ObjectNodeView({ id, data }: NodeProps<ObjectNode>) {
   return (
     <div
       data-testid="graph-node"
+      data-object={id}
       className={`graph-node relative cursor-pointer transition-opacity duration-200 ${selected ? 'is-selected' : ''} ${inFocus ? 'opacity-100' : 'opacity-20'}`}
       style={{ width: size, height: size }}
     >

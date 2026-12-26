@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enter, look, only, views } from './nav';
+import { enter, look, only, views, setView } from './nav';
 
 test('a view is configured in place: display, types, grouping, filters', async ({ page }) => {
   await page.goto('/?ensemble');
@@ -7,7 +7,7 @@ test('a view is configured in place: display, types, grouping, filters', async (
   await enter(page, 'Alvéa');
 
   // A new view, made a list of features, grouped by priority.
-  await page.getByRole('button', { name: 'Régler la vue' }).click();
+  await setView(page);
   await page.getByRole('button', { name: 'Nouvelle vue' }).click();
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   const name = settings.getByLabel('Nom de la vue');
@@ -45,7 +45,7 @@ test('a view is configured in place: display, types, grouping, filters', async (
 
   // Deleting it leaves the objects alone.
   page.on('dialog', (d) => void d.accept());
-  await page.getByRole('button', { name: 'Régler la vue' }).click();
+  await setView(page);
   await page.getByRole('button', { name: 'Supprimer la vue' }).click();
   await expect(views(page).getByRole('button', { name: 'Fonctionnalités', exact: true })).toHaveCount(0);
   await look(page, 'Tableau');

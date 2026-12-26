@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { alveole, dock, enter, goInto, look, only, views } from './nav';
+import { alveole, dock, enter, goInto, look, only, views, make as create } from './nav';
 
 const SVG = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${color}"/></svg>`;
 const picture = (route: Route) => route.fulfill({ contentType: 'image/svg+xml', body: SVG(route.request().url().includes('mqdefault') ? '#822' : '#268') });
@@ -30,8 +30,7 @@ async function makeLibrary(page: Page) {
   await expect(page.getByTestId('gallery-view')).toBeVisible();
 }
 const plus = async (page: Page) => {
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Jeu', exact: true }).click();
+  await create(page, 'Jeu');
 };
 
 test('a game and an anime are found, put in an alvéole, and followed', async ({ page }) => {

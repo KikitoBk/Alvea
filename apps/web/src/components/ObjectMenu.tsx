@@ -19,10 +19,12 @@ export function ObjectMenu({ types }: { types: TypeIndex }) {
   const here = useHere();
   useEffect(() => {
     const on = (e: MouseEvent) => {
+      // A finger that carries: the browser would offer to save the picture.
+      if (useCarrying.getState().carried) return e.preventDefault();
       const target = e.target as Element;
       const el = target.closest<HTMLElement>('[data-object]');
       // Where one writes, the browser has its own: paste, spelling.
-      if (!el || useCarrying.getState().carried || target.closest('input:not([readonly]), textarea, a[href]') || target.closest('[contenteditable]')?.getAttribute('contenteditable') === 'true') return;
+      if (!el || target.closest('input:not([readonly]), textarea, a[href]') || target.closest('[contenteditable]')?.getAttribute('contenteditable') === 'true') return;
       e.preventDefault();
       const box = el.getBoundingClientRect();
       // Asked for with the keyboard, it has no point.

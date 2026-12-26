@@ -47,6 +47,7 @@ export function NoteCard({ id, data, selected }: NodeProps<NoteNode>) {
   return (
     <div
       data-testid="canvas-note"
+      data-object={id}
       data-color={color}
       onDoubleClick={() => useNotes.setState({ editing: id })}
       className={`note-card alv-card relative h-full w-full rounded-[14px] transition-shadow ${selected || isOpen ? 'is-picked' : ''}`}

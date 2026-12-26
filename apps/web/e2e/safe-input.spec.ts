@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enter, look, tasks } from './nav';
+import { enter, look, tasks, setView, make as create } from './nav';
 
 /** What one is typing is kept however one leaves it, and dropped only by Escape. */
 
@@ -18,8 +18,7 @@ const count = async (page: Page, title: string) => (await sql(page, 'SELECT id F
 
 test('a page title typed just before the browser’s Back is kept', async ({ page }) => {
   await openAlvea(page);
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Document', exact: true }).click();
+  await create(page, 'Document');
   await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toBeFocused();
   await page.keyboard.type('Titre pressé');
   await page.goBack();
@@ -31,18 +30,24 @@ const panelTitle = (page: Page) => page.getByTestId('context-panel').getByRole('
 
 test('a value typed in the panel of a page is kept, for that page alone, when one goes back to another', async ({ page }) => {
   await openAlvea(page);
+  const panel = page.getByTestId('context-panel');
+  const place = panel.getByRole('textbox', { name: 'Lieu' });
   for (const name of ['Page une', 'Page deux']) {
-    await page.getByRole('button', { name: 'Créer', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Document', exact: true }).click();
-    await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toHaveValue('');
-    await page.getByRole('textbox', { name: 'Titre de la page' }).fill(name);
+    await create(page, 'Événement');
+    await expect(panelTitle(page)).toHaveValue('');
+    await panelTitle(page).fill(name);
     await page.keyboard.press('Enter');
-    await expect(panelTitle(page)).toHaveValue(name);
+    await panel.getByTestId('page-section').getByRole('button').click();
+    await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toHaveValue(name);
+    // The page says its title: beside it, the rest.
+    await expect(panelTitle(page)).toHaveCount(0);
+    await expect(place).toHaveValue('');
   }
-  await panelTitle(page).fill('Page deux, relue');
+  await place.fill('Au coin');
   await page.goBack();
-  await expect(panelTitle(page)).toHaveValue('Page une');
-  await expect.poll(() => count(page, 'Page deux, relue')).toBe(1);
+  await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toHaveValue('Page une');
+  await expect(place).toHaveValue('');
+  await expect.poll(() => page.evaluate(async () => (await (window as unknown as { alveaTestDb: { getAll<T>(sql: string): Promise<T[]> } }).alveaTestDb.getAll<{ title: string }>("SELECT title FROM objects WHERE json_extract(properties, '$.place') = 'Au coin'")).map((r) => r.title))).toEqual(['Page deux']);
 });
 
 test('what one is typing is written when the app is put away', async ({ page }) => {
@@ -59,7 +64,7 @@ test('what one is typing is written when the app is put away', async ({ page }) 
 
 test('a view renamed, then left with a click elsewhere, keeps its name', async ({ page }) => {
   await openAlvea(page);
-  await page.getByRole('button', { name: 'Régler la vue' }).click();
+  await setView(page);
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   await settings.getByRole('button', { name: 'Nouvelle vue' }).click();
   await settings.getByLabel('Nom de la vue').fill('À faire en premier');
@@ -70,7 +75,7 @@ test('a view renamed, then left with a click elsewhere, keeps its name', async (
 
 test('a filter typed, then left at once, is applied', async ({ page }) => {
   await openAlvea(page);
-  await page.getByRole('button', { name: 'Régler la vue' }).click();
+  await setView(page);
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   await settings.getByRole('button', { name: 'Ajouter un filtre' }).click();
   await settings.getByLabel('Valeur').fill('graphe');

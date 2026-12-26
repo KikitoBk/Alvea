@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { dock, goInto, look, openSettings } from './nav';
+import { dock, goInto, look, openSettings, newPlace, make as create } from './nav';
 
 /** Alvéoles one can put right: things move between them, and one can be deleted (decision 0035). */
 
@@ -18,7 +18,7 @@ async function start(page: Page) {
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
 }
 async function newSpace(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Nouvelle alvéole' }).click();
+  await newPlace(page);
   await page.getByPlaceholder('Nom de l’alvéole').fill(name);
   await page.getByLabel('Dans').selectOption({ label: 'Partagé, avec ses propres membres' });
   await page.getByRole('button', { name: 'Créer l’alvéole' }).click();
@@ -28,7 +28,7 @@ async function newSpace(page: Page, name: string) {
 test('an alvéole made in the wrong one goes to the right one, with its games', async ({ page }) => {
   await start(page);
   await newSpace(page, 'Films');
-  await page.getByRole('button', { name: 'Une alvéole' }).click();
+  await page.getByRole('button', { name: /^D’autres alvéoles/ }).click();
   await page.getByPlaceholder('Nom de l’alvéole').fill('Mes jeux');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Mes jeux', level: 1 })).toBeVisible();
@@ -74,7 +74,8 @@ test('from the Home, things go to the alvéole last opened, and say where', asyn
   await dock(page).getByRole('button', { name: 'Accueil', exact: true }).click();
   await page.getByRole('button', { name: 'Créer', exact: true }).click();
   await expect(page.getByLabel('Alvéole où créer').locator('option:checked')).toHaveText('Personnel');
-  await page.getByRole('menuitem', { name: 'Fonctionnalité', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await create(page, 'Fonctionnalité');
   await expect(panel(page).getByRole('button', { name: /Dans Personnel/ })).toBeVisible();
 });
 
@@ -100,8 +101,7 @@ test('an alvéole can be deleted, with all that is in it', async ({ page }) => {
   await signIn(page);
   await page.keyboard.press('Escape');
   await newSpace(page, 'Film');
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Tâche', exact: true }).click();
+  await create(page, 'Tâche');
   await expect(panel(page)).toBeVisible();
   await panel(page).getByRole('button', { name: 'Fermer' }).click();
   await page.getByRole('button', { name: 'Réglages', exact: true }).click();
@@ -141,8 +141,7 @@ test('a file kept online is sent to the other alvéole before it leaves the firs
   await goInto(page, 'Alvéa');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHxcCAk+Uzr4AAAAASUVORK5CYII=', 'base64');
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Fichier/ }).click();
+  await create(page, /Fichier/);
   await (await chooser).setFiles([{ name: 'carte.png', mimeType: 'image/png', buffer: png }]);
   await expect.poll(() => stored.size).toBe(2);
   const id = async (name: string) => (await sql(page, 'SELECT id FROM spaces WHERE name = ?', [name]))[0]!.id!;

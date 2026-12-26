@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { look } from './nav';
+import { look, details } from './nav';
 import { readFileSync } from 'node:fs';
 
 test.setTimeout(120_000);
@@ -60,6 +60,7 @@ test('writes a diagram, sees it drawn, and finds it again without network', asyn
   // Reloaded, it is still the page one is on.
   await page.reload();
   await expect(text).toHaveValue(/@startmindmap/);
+  await details(page);
   await expect(page.getByTestId('context-panel')).toContainText('Diagramme modifié');
   // Its picture is on its card.
   await page.getByRole('button', { name: 'Retour' }).click();

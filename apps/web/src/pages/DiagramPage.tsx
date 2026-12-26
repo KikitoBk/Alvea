@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { DiagramImage, diagramText, errorText, useDiagram } from '../components/Diagrams';
 import { Crumbs } from '../components/PageTree';
 import { saveFile } from '../components/saveFile';
+import { DetailsButton } from './DetailsButton';
 import { SpaceChip } from '../components/SpaceChip';
 import { TypeIcon } from '../components/ui';
 import { useDraft } from '../components/useDraft';
@@ -92,6 +93,7 @@ export default function DiagramPage({ object, type }: { object: AlvObject; type:
         </span>
         <Crumbs object={object} />
         <TitleField key={object.id} value={object.title} onSave={(title) => void patchObject(db, object.id, { title }, type)} />
+        <DetailsButton id={object.id} className="ml-auto" />
       </div>
 
       <div role="tablist" aria-label="Diagramme" className="mb-2 grid grid-cols-2 gap-1 rounded-2xl bg-well p-1 md:hidden">

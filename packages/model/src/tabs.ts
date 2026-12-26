@@ -136,12 +136,17 @@ const NOT_DATED = new Set(['sheet', 'file', 'model3d', 'commit', 'person']);
 const offers = (v: ViewDef, holds: Holds): boolean =>
   staysIn(v.renderer, holds) || (v.renderer === 'calendar' && holds.kinds.some((k) => !NOT_DATED.has(k.type.key))) || (v.renderer === 'kanban' && holds.kinds.some((k) => chooses(k.type)));
 
-/** `placed`: the canvases where there are things. `openId`: the view that is open has its tab, whatever happens to what it shows. */
-export function tabsFor(views: readonly ViewDef[], holds: Holds, placed?: ReadonlySet<Id>, openId?: Id | null, main?: Main): Tabs {
+/**
+ * `placed`: the canvases where there are things. `openId`: the view that is open
+ * has its tab, whatever happens to what it shows. `within`: all a view shows
+ * there, in the alvéoles in it too; its tabs are about its own things, the
+ * other ways are offered for all.
+ */
+export function tabsFor(views: readonly ViewDef[], holds: Holds, placed?: ReadonlySet<Id>, openId?: Id | null, main?: Main, within: Holds = holds): Tabs {
   const kept = new Set(views.filter((v) => isKept(v, holds, placed, main)).map((v) => v.id));
   // Everything there is, as one: said to be that, or with alvéoles in it.
   const cells = holds.cells || (main !== undefined && !main.way && holds.kinds.length > 0);
-  return { cells, shown: views.filter((v) => kept.has(v.id) || v.id === openId), more: views.filter((v) => !kept.has(v.id) && (offers(v, holds) || v.id === openId)) };
+  return { cells, shown: views.filter((v) => kept.has(v.id) || v.id === openId), more: views.filter((v) => !kept.has(v.id) && (offers(v, within) || v.id === openId)) };
 }
 
 /** How it opens: through its alvéoles, else in the view that is most about what is there. */

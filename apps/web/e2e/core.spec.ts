@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enter, look, tasks } from './nav';
+import { enter, look, tasks, details } from './nav';
 
 /**
  * The core promise of Alvéa: one piece of data, several views. A change made
@@ -80,6 +80,7 @@ test('Ctrl+K finds an object and opens its context', async ({ page }) => {
   await page.getByPlaceholder(/Chercher/).fill('stack v1');
   await expect(page.getByRole('option', { name: /^Stack v1/ })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
+  await details(page);
   await expect(page.getByTestId('context-panel')).toContainText('Décision');
 });
 

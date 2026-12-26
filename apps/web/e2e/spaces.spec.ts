@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { enter, look } from './nav';
+import { enter, look, newPlace } from './nav';
 
 test('creating and renaming an alvéole', async ({ page }) => {
   await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
 
-  await page.getByRole('button', { name: 'Nouvelle alvéole' }).click();
+  await newPlace(page);
   await page.getByPlaceholder('Nom de l’alvéole').fill('atelier bois');
   await page.getByLabel('Dans').selectOption({ label: 'Partagé, avec ses propres membres' });
   await page.getByRole('button', { name: 'Créer l’alvéole' }).click();

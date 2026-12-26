@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { look } from './nav';
+import { look, make as create } from './nav';
 
 /** Pages in pages, and views in pages (decision 0036). */
 
@@ -10,8 +10,7 @@ const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exa
 async function newDocument(page: Page, name: string) {
   await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Document', exact: true }).click();
+  await create(page, 'Document');
   await expect(title(page)).toBeFocused();
   await page.keyboard.type(name);
   await expect(page.getByTestId('page-editor')).toBeVisible();
@@ -61,8 +60,8 @@ test('a sub-page is made in the text, with a way up, back and in the tree', asyn
   await expect(page.getByRole('region', { name: 'Sous-pages' })).not.toContainText('Combat');
 
   // The tree beside.
-  await page.getByTestId('page-view').getByRole('button', { name: 'Pages', exact: true }).click();
-  const tree = page.getByRole('complementary', { name: 'Pages de l’alvéole' });
+  await page.getByTestId('page-view').getByRole('button', { name: 'Documents', exact: true }).click();
+  const tree = page.getByRole('complementary', { name: 'Documents de l’alvéole' });
   await expect(tree.getByRole('treeitem', { name: 'Règles du jeu' }).getByRole('treeitem')).toHaveCount(2);
   await tree.getByRole('button', { name: 'Personnages', exact: true }).click();
   await expect(title(page)).toHaveValue('Personnages');
@@ -79,7 +78,7 @@ test('pages are put elsewhere in the tree, and go to the trash together', async 
     await crumbs(page).getByRole('button', { name: 'Monde' }).click();
     await expect(title(page)).toHaveValue('Monde');
   }
-  await look(page, 'Pages');
+  await look(page, 'Documents');
   const pages = page.getByTestId('pages-view');
   await expect(row(page, 'Régions')).toBeVisible();
 
@@ -183,11 +182,10 @@ test('a board in a page: cards drag from one column to the other', async ({ page
   await slash(page, 'kanban', /^Kanban/);
   await page.getByRole('dialog', { name: 'Réglages de la vue' }).getByRole('button', { name: 'Fermer' }).click();
   const board = page.getByTestId('embedded-view');
-  await board.getByRole('button', { name: /Ajouter|Nouvelle/ }).first().click();
-  const panel = page.getByTestId('context-panel');
-  await expect(panel).toContainText('Tâche');
-  await panel.getByRole('textbox', { name: 'Titre' }).fill('Carte');
+  await board.getByTestId('kanban-column').first().getByRole('button', { name: 'Ajouter' }).click();
+  await board.getByPlaceholder('Un nom, puis Entrée').fill('Carte');
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const columns = board.getByTestId('kanban-column');
   await expect(columns.nth(0)).toContainText('Carte');
   await board.getByText('Carte', { exact: true }).hover();

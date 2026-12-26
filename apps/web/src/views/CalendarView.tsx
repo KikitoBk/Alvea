@@ -304,6 +304,7 @@ function Chip({ item, days, before = false, after = false, tall = false, classNa
       {...(item.movable ? { ...listeners, ...attributes } : {})}
       type="button"
       data-testid="calendar-item"
+      data-object={item.object.id}
       title={[name(item), note, hour].filter(Boolean).join(', ')}
       onClick={(e) => {
         e.stopPropagation();
@@ -356,7 +357,7 @@ function Loose({ object, types }: { object: AlvObject; types: TypeIndex }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: `loose ${object.id}`, data: { object } });
   return (
     <li>
-      <button ref={setNodeRef} {...listeners} {...attributes} type="button" data-testid="undated" onClick={() => select(object.id)} className={`flex w-full cursor-grab items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.07] ${isDragging ? 'opacity-30' : ''}`}>
+      <button ref={setNodeRef} {...listeners} {...attributes} type="button" data-testid="undated" data-object={object.id} onClick={() => select(object.id)} className={`flex w-full cursor-grab items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink/[0.07] ${isDragging ? 'opacity-30' : ''}`}>
         <span className="shrink-0" style={{ color: typeColor(type) }}>
           <TypeIcon name={type?.icon ?? 'box'} />
         </span>

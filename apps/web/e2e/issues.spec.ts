@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { makeRepo } from './fake-github';
-import { goInto, look, only } from './nav';
+import { goInto, look, only, make as create } from './nav';
 
 /** From a list of issues to their pull requests, without leaving the board (decision 0047). */
 
@@ -275,8 +275,7 @@ test('refused, an issue stays with its reason, and can be given up', async ({ pa
 test('without a repository or a token, it says what is missing', async ({ page }) => {
   await page.goto('/');
   await goInto(page, 'Alvéa');
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Issues GitHub…' }).click();
+  await create(page, 'Issues GitHub…');
   await page.getByRole('dialog', { name: 'Nouvelles issues' }).getByRole('button', { name: 'Relier un dépôt' }).click();
   await expect(page.getByRole('dialog')).toContainText('Dépôts GitHub');
   await page.keyboard.press('Escape');
@@ -327,8 +326,7 @@ test('beside tasks on the same board, and from the Home, issues keep their way',
 
   await look(page, 'Alvéoles');
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Accueil', exact: true }).click();
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Issues GitHub…' }).click();
+  await create(page, 'Issues GitHub…');
   const dialog = page.getByRole('dialog', { name: 'Nouvelles issues' });
   await dialog.getByRole('textbox').fill('Depuis l’accueil');
   await dialog.getByRole('button', { name: 'Créer l’issue' }).click();

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { addElement, readSheet, writeSheet } from '../../../packages/model/src/sheet-doc';
 import { fakeBackend, signIn } from './fake-backend';
 import { accountStorage, fileRepository, forgetBytes } from './fake-files';
-import { alveole, dock, goInto, look, openSettings } from './nav';
+import { alveole, dock, goInto, look, openSettings, newPlace } from './nav';
 
 /** Notebooks (decision 0048). */
 
@@ -15,7 +15,7 @@ const leaves = (page: Page) => page.getByTestId('leaf');
 async function notebook(page: Page) {
   await page.goto('/');
   await goInto(page, 'Personnel');
-  await look(page, 'Carnet');
+  await look(page, 'Pages');
 }
 async function make(page: Page, template: string, title: string) {
   const choice = page.getByRole('button', { name: template, exact: true });
@@ -288,12 +288,12 @@ test('an alvéole in another has a repository of its own, the others keep to the
   await page.keyboard.press('Escape');
 
   const create = async (name: string) => {
-    await dock(page).getByRole('button', { name: 'Nouvelle alvéole', exact: true }).click();
+    await newPlace(page);
     const dialog = page.getByRole('dialog', { name: 'Nouvelle alvéole' });
     await dialog.getByRole('textbox').first().fill(name);
     await dialog.getByRole('button', { name: 'Créer l’alvéole' }).click();
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
-    await look(page, 'Carnet');
+    await look(page, 'Pages');
   };
   await create('Cuisine');
   // Nothing chosen here: the same as around.
@@ -319,7 +319,7 @@ test('an alvéole in another has a repository of its own, the others keep to the
   await openSettings(page);
   await expect.poll(picked).toBe('GitHub : kilian/personnel-fichiers');
   await page.keyboard.press('Escape');
-  await look(page, 'Carnet');
+  await look(page, 'Pages');
   await make(page, 'Recette', 'Plage');
   await putPicture(page, undefined, '#a57');
   await expect.poll(nouns, { timeout: 15_000 }).toEqual(['cuisine-fichiers:fichiers/Soupe', 'personnel-fichiers:fichiers/Plage', 'personnel-fichiers:fichiers/Tarte']);
@@ -331,7 +331,7 @@ test('an alvéole in another has a repository of its own, the others keep to the
   await alveole(page, 'Cuisine').or(leaves(page).first()).first().waitFor();
   await look(page, 'Alvéoles');
   await alveole(page, 'Cuisine').click();
-  await look(page, 'Carnet');
+  await look(page, 'Pages');
   await expect(leaves(page)).toHaveCount(2);
   for (const i of [0, 1]) await expect.poll(() => drawn(page, leaves(page).nth(i))).toBe(480);
 

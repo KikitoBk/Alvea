@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alveole, dock, goInto, look, looking, views } from './nav';
+import { alveole, dock, goInto, look, looking, views, setView, newPlace } from './nav';
 
 /** The tabs of an alvéole follow what is in it (decision 0049). */
 
@@ -34,7 +34,7 @@ const open = async (page: Page, name: string) => {
   await alveole(page, name).click();
   await expect(page.getByRole('heading', { name, level: 1 })).toBeAttached();
 };
-const add = (page: Page) => page.getByRole('button', { name: 'Ajouter une vue', exact: true });
+const add = (page: Page) => page.getByRole('button', { name: 'Options des vues', exact: true });
 
 test('an alvéole opens on what is in it, with the tabs that have something to show', async ({ page }) => {
   await page.goto('/');
@@ -47,13 +47,13 @@ test('an alvéole opens on what is in it, with the tabs that have something to s
   await make(page, 'Voyage', [['sheet', 'Le premier jour'], ['task', 'Prendre les billets', { due: day }], ['event', 'Le vol', { date: day }]]);
   // Its alvéoles first, as ever; what is in them makes their tabs, not its own.
   await looking(page, 'Alvéoles');
-  await shown(page, ['Alvéoles', 'Pages', 'Kanban', 'Liste']);
+  await shown(page, ['Alvéoles', 'Documents', 'Kanban', 'Liste']);
   for (const [name, tabs, first] of [
     ['Travaux', ['Kanban', 'Liste'], 'Kanban'],
     ['Films', ['Galerie', 'Liste'], 'Galerie'],
     ['Sorties', ['Galerie', 'Liste', 'Calendrier'], 'Galerie'],
-    ['Recettes', ['Carnet', 'Liste'], 'Carnet'],
-    ['Voyage', ['Carnet', 'Kanban', 'Liste', 'Calendrier'], 'Carnet'],
+    ['Recettes', ['Pages', 'Liste'], 'Pages'],
+    ['Voyage', ['Pages', 'Kanban', 'Liste', 'Calendrier'], 'Pages'],
   ] as const) {
     await open(page, name);
     await shown(page, [...tabs]);
@@ -64,15 +64,15 @@ test('an alvéole opens on what is in it, with the tabs that have something to s
   await expect(alveole(page, 'Voyage')).toBeVisible();
 });
 
-test('every other way is behind the +: it stays there, and goes when one takes it away', async ({ page }) => {
+test('every other way is behind the dots: it stays there, and goes when one takes it away', async ({ page }) => {
   await page.goto('/');
   await goInto(page, 'Personnel');
   await make(page, 'Travaux', TASKS);
   await make(page, 'Jardin', TASKS);
   await open(page, 'Travaux');
   await add(page).click();
-  const menu = page.getByRole('menu', { name: 'Ajouter une vue' });
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Carnet/, /^Pages/, /^Galerie/, /^Calendrier/, /^Tableau/, /^Canvas/, /^Graphe/, /^Bilan/, /^Une vue à toi/]);
+  const menu = page.getByRole('menu', { name: 'Options des vues' });
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Régler cette vue/, /^Calendrier/, /^Tableau/, /^Canvas/, /^Graphe/, /^Bilan/, /^Une vue à toi/]);
   await menu.getByRole('menuitem', { name: /^Tableau/ }).click();
   await looking(page, 'Tableau');
   await expect(page.getByTestId('table-row')).toHaveCount(2);
@@ -90,14 +90,14 @@ test('every other way is behind the +: it stays there, and goes when one takes i
 
   // Taken away; that is an action like another.
   await look(page, 'Tableau');
-  await page.getByRole('button', { name: 'Régler la vue' }).click();
+  await setView(page);
   await page.getByRole('button', { name: 'Retirer des onglets' }).click();
   await looking(page, 'Kanban');
   await shown(page, ['Kanban', 'Liste']);
   await page.keyboard.press('Control+z');
   await shown(page, ['Kanban', 'Liste', 'Tableau']);
   // One that came by itself too: it opens on the next one.
-  await page.getByRole('button', { name: 'Régler la vue' }).click();
+  await setView(page);
   await page.getByRole('button', { name: 'Retirer des onglets' }).click();
   await shown(page, ['Liste', 'Tableau']);
   await looking(page, 'Liste');
@@ -112,12 +112,12 @@ test('nothing changes under one’s hands: the view one is in stays, and the tab
   // The tasks go one after the other, while one is on their board.
   const erase = (sql: string) => page.evaluate((q) => (window as unknown as { alveaTestDb: Db }).alveaTestDb.execute(q), sql);
   await erase("UPDATE objects SET type_id = 'type.document' WHERE title IN ('Peindre le mur', 'Acheter du bois')");
-  await shown(page, ['Pages', 'Kanban', 'Liste']);
+  await shown(page, ['Documents', 'Kanban', 'Liste']);
   await looking(page, 'Kanban');
   await look(page, 'Liste');
-  await shown(page, ['Pages', 'Liste']);
+  await shown(page, ['Documents', 'Liste']);
   await open(page, 'Mélange');
-  await looking(page, 'Pages');
+  await looking(page, 'Documents');
 });
 
 test('an empty one asks what to begin with, and that settles nothing else', async ({ page }) => {
@@ -128,15 +128,16 @@ test('an empty one asks what to begin with, and that settles nothing else', asyn
   await expect(beginning(page)).toBeVisible();
   await expect(views(page)).toHaveCount(0);
   await expect(add(page)).toHaveCount(0);
-  await beginning(page).getByRole('button', { name: /^Des tâches/ }).click();
+  await beginning(page).getByRole('button', { name: /^Tâches/ }).click();
   await looking(page, 'Kanban');
-  await page.getByTestId('context-panel').getByRole('textbox', { name: 'Titre' }).fill('La première');
-  await page.getByTestId('context-panel').getByRole('button', { name: 'Fermer' }).click();
+  await page.getByTestId('kanban-column').first().getByRole('button', { name: 'Ajouter' }).click();
+  await page.getByPlaceholder('Un nom, puis Entrée').fill('La première');
+  await page.keyboard.press('Enter');
   await expect(page.getByTestId('kanban-card')).toHaveText([/La première/]);
   await shown(page, ['Kanban', 'Liste']);
 
   // An alvéole in it: one goes through it from then on.
-  await dock(page).getByRole('button', { name: 'Nouvelle alvéole' }).click();
+  await newPlace(page);
   await page.getByPlaceholder('Nom de l’alvéole').fill('Dedans');
   await page.keyboard.press('Enter');
   await expect(beginning(page)).toBeVisible();
@@ -182,7 +183,7 @@ test.describe('on a phone', () => {
     await button.click();
     const menu = page.getByRole('menu', { name: 'Vues' });
     await expect(menu.getByRole('menuitemradio')).toHaveText([/^Kanban/, /^Liste/]);
-    await menu.getByRole('group', { name: 'Ajouter une vue' }).getByRole('menuitem', { name: /^Tableau/ }).click();
+    await menu.getByRole('group', { name: 'Regarder autrement' }).getByRole('menuitem', { name: /^Tableau/ }).click();
     await expect(button).toHaveText('TravauxTableau');
     await button.click();
     await expect(menu.getByRole('menuitemradio')).toHaveText([/^Kanban/, /^Liste/, /^Tableau/]);

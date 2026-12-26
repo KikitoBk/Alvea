@@ -23,8 +23,8 @@ function Line({ placeholder, onAdd, onClose }: { placeholder: string; onAdd(titl
     return false;
   });
   return (
-    <div className="flex items-center gap-2.5 rounded-xl bg-field px-3 ring-2 ring-amber ring-inset">
-      <Plus size={15} className="shrink-0 text-ink-faint" />
+    <div className="relative">
+      <Plus size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-faint" />
       <input
         autoFocus
         aria-label={placeholder}
@@ -47,7 +47,7 @@ function Line({ placeholder, onAdd, onClose }: { placeholder: string; onAdd(titl
             onClose();
           }
         }}
-        className="h-10 min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink-faint"
+        className="h-10 w-full rounded-xl bg-field pr-3 pl-9 ring-2 ring-amber outline-none ring-inset placeholder:text-ink-faint"
       />
     </div>
   );

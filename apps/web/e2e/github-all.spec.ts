@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { EMAIL, USER_ID, fakeBackend, fakeJwt, signIn } from './fake-backend';
-import { alveole, dock, goInto, look, openSettings } from './nav';
+import { alveole, dock, goInto, look, openSettings, make as create } from './nav';
 
 /** GitHub for someone who never opens it: repositories, a pull request to read, review and merge. */
 function makeGitHub() {
@@ -214,8 +214,7 @@ test('reads, reviews and merges a pull request without leaving Alvéa', async ({
 });
 
 const add = async (page: Page) => {
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Dépôt GitHub…' }).click();
+  await create(page, 'Dépôt GitHub…');
   return page.getByTestId('github-projects');
 };
 const rows = (page: Page) =>

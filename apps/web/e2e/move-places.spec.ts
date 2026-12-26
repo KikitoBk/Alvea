@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alveole, dock, goInto, look, openSettings } from './nav';
+import { alveole, dock, goInto, look, openSettings, newPlace, atHome } from './nav';
 
 /** An alvéole changes place (decision 0039): carried, or sent from the list. */
 
@@ -9,11 +9,11 @@ const here = (page: Page, name: string) => expect(page.getByRole('heading', { na
 const said = (page: Page, text: string | RegExp) => expect(page.getByRole('status').filter({ hasText: text }).first()).toBeVisible();
 const home = async (page: Page) => {
   await page.goto('/');
-  await expect(page.getByTestId('alveole')).toHaveCount(2);
+  await atHome(page);
 };
 /** Where one is, unless one says otherwise. */
 async function make(page: Page, name: string, where?: string) {
-  await dock(page).getByRole('button', { name: 'Nouvelle alvéole', exact: true }).click();
+  await newPlace(page);
   const dialog = page.getByRole('dialog', { name: 'Nouvelle alvéole' });
   if (where) await dialog.getByLabel('Dans').selectOption({ label: where });
   await dialog.getByRole('textbox').first().fill(name);
@@ -80,7 +80,7 @@ test('from the list: where one can put it, and nowhere in itself', async ({ page
   await move(page, 'Projet Alvéa');
   const list = choose(page);
   await expect(list.getByRole('button', { name: /Dedans/ })).toHaveCount(0);
-  await expect(list.getByRole('button', { name: /^A? ?Alvéa.*elle y est/ })).toBeDisabled();
+  await expect(list.getByRole('button', { name: /^A? ?Alvéa.*déjà là/ })).toBeDisabled();
   await list.getByRole('button', { name: /Jeux/ }).click();
   await said(page, /est dans/);
   // One is still in it, wherever it is.

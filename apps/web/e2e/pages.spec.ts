@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { details } from './nav';
 
 test('writing a page with an @mention links the two objects', async ({ page }) => {
   await page.goto('/?ensemble');
@@ -18,6 +19,7 @@ test('writing a page with an @mention links the two objects', async ({ page }) =
   await expect(editor.locator('.mention-chip')).toHaveText('@Graphe des relations');
 
   // The mention is a real relation, with its line in the history.
+  await details(page);
   const relations = page.getByTestId('relations');
   await expect(relations).toContainText(/mentionne(?!é)/i);
   await expect(relations).toContainText('Graphe des relations');

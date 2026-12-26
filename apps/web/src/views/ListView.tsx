@@ -30,12 +30,14 @@ export function ListView({
 }) {
   const rows = useViewObjects(view, objects, types);
   const columns = propertyColumns(view, types);
-  const groupDef = view.config.groupBy
+  const grouping = view.config.groupBy
     ? viewTypes(view, types)
         .flatMap((t) => t.properties)
         .find((d) => d.key === view.config.groupBy && d.kind === 'select')
     : undefined;
-  const groups: Group[] = groupDef ? groupBySelect(rows, groupDef).filter((g) => g.objects.length > 0 || g.value !== null) : [{ value: null, option: null, objects: rows }];
+  // One reads it: only the groups that have something. A Kanban has them all, to drop in.
+  const groupDef = rows.length > 0 ? grouping : undefined;
+  const groups: Group[] = groupDef ? groupBySelect(rows, groupDef).filter((g) => g.objects.length > 0) : [{ value: null, option: null, objects: rows }];
 
   const byName = startsByName(view, types);
   const at = (g: Group): Record<string, string> => (groupDef && groupDef.source !== 'github' && g.value ? { [groupDef.key]: g.value } : {});

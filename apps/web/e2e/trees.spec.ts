@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fakeBackend, signIn } from './fake-backend';
 import { fileRepository, forgetBytes } from './fake-files';
-import { alveole, goInto, look, openSettings } from './nav';
+import { alveole, goInto, look, openSettings, make as create } from './nav';
 
 // Hestia is built apart (pnpm hestia): without it there is nothing to open.
 test.skip(!existsSync(fileURLToPath(new URL('../public/hestia/index.html', import.meta.url))), 'pnpm hestia n’a pas été lancé');
@@ -255,8 +255,7 @@ test('a tree has its cell where it is kept, and is made in the project one is in
   await goInto(page, 'Alvéa');
   await alveole(page, 'Projet Alvéa').click();
   await expect(page.getByRole('heading', { name: 'Projet Alvéa', level: 1 })).toBeVisible();
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Arbre généalogique', exact: true }).click();
+  await create(page, 'Arbre généalogique');
   const tree = hestia(page);
   await tree.getByRole('button', { name: 'Voir un exemple' }).click();
   await expect(tree.locator('[data-person]')).toHaveCount(21);

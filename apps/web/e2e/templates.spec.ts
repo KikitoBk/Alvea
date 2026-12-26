@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { details } from './nav';
 
 test.setTimeout(120_000);
 
@@ -39,6 +40,7 @@ test('projects follow one GDD template: each keeps what it wrote, and takes the 
 
   await gddFor(page, 'GDD Phare', 'Projet Alvéa');
   await expect(bar(page)).toContainText('Suit le modèle GDD');
+  await details(page);
   await expect(page.getByTestId('context-panel').getByTestId('in-places').getByRole('button', { name: 'Projet Alvéa', exact: true })).toBeVisible();
   await rewrite(page, 'Le jeu en une phrase.', 'Un gardien répare son phare.');
   await saved(page);

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { alveole, enter, goInto, look, openSettings } from './nav';
+import { alveole, enter, goInto, look, openSettings, make as create } from './nav';
 
 /** One test for each thing that was found broken, in the words of who meets it. */
 
@@ -117,7 +117,7 @@ test('a film held by a page of an alvéole is seen in it', async ({ page }) => {
   await put(page, alvea, 'film', 'seance');
   await goInto(page, 'Alvéa');
   await alveole(page, 'Ciné-club').click();
-  await look(page, 'Pages');
+  await look(page, 'Documents');
   await expect(page.getByTestId('page-row').filter({ hasText: 'Séance de mars' })).toBeVisible();
   await look(page, 'Galerie');
   await expect(page.getByTestId('poster').filter({ hasText: 'Chihiro' })).toBeVisible();
@@ -128,14 +128,14 @@ test('from the Home, a page at the top of an alvéole is dropped at the top of a
   const [alvea, mine] = [await spaceId(page, 'Alvéa'), await spaceId(page, 'Personnel')];
   await add(page, 'a-ranger', alvea, 'document', 'Page à ranger');
   await add(page, 'autre', mine, 'document', 'Page perso');
-  await look(page, 'Pages');
+  await look(page, 'Documents');
   const row = page.getByTestId('page-row').filter({ hasText: 'Page à ranger' });
   await expect(row).toBeVisible();
   const from = (await row.boundingBox())!;
   await page.mouse.move(from.x + 80, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + 100, from.y + from.height / 2 + 14, { steps: 4 });
-  const zone = page.locator('section', { has: page.getByRole('tree', { name: 'Pages de Personnel' }) }).getByTestId('page-top');
+  const zone = page.locator('section', { has: page.getByRole('tree', { name: 'Documents de Personnel' }) }).getByTestId('page-top');
   await expect(zone).toContainText('Mettre tout en haut', { timeout: 3000 });
   const to = (await zone.boundingBox())!;
   await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 8 });
@@ -148,8 +148,7 @@ test('an address with an accent written the old way can be added', async ({ page
   page.on('pageerror', (e) => errors.push(e.message));
   await start(page);
   await goInto(page, 'Personnel');
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: /Lien/ }).first().click();
+  await create(page, 'Lien');
   const dialog = page.getByRole('dialog', { name: 'Ajouter un jeu, un film, un lien…' });
   await dialog.getByLabel('Titre ou adresse').fill('https://exemple.fr/caf%E9-du-coin');
   await expect(dialog).toBeVisible();

@@ -29,7 +29,7 @@ import { useMediaAccounts, useMediaAccountSync } from './data/mediaAccounts';
 import { createRelation, createView, setTab } from './data/repo';
 import { HereContext, useWhere } from './data/places';
 import { useNoticeKeeper, useOpenFromNotice } from './data/notices';
-import { kindsAt, ownHoldsAt, useOpening, usePlaced } from './data/tabs';
+import { holdsAt, kindsAt, ownHoldsAt, useOpening, usePlaced } from './data/tabs';
 import { useAgendaSender, usePushKeeper } from './data/push';
 import { useReleaseKeeper } from './data/releases';
 import { NoticeBell, NoticeToast } from './components/Notices';
@@ -206,6 +206,7 @@ function Workspace() {
   // Its tabs follow from what is in it, and how it opens too (decision 0049).
   const placed = usePlaced();
   const holds = useMemo(() => ownHoldsAt(here, { spaceId: currentSpaceId, door, insideId: inside?.id ?? null }, types), [here, currentSpaceId, door, inside, types]);
+  const within = useMemo(() => holdsAt(here, { spaceId: currentSpaceId, door, insideId: inside?.id ?? null }, types), [here, currentSpaceId, door, inside, types]);
   const opens = useOpening(place, views, holds, said);
   const way = (renderer: ViewDef['renderer']) => views.find((v) => v.config.way && v.renderer === renderer)!;
   const asked = !overview ? undefined : requestedView === CELLS ? (holds.cells ? CELLS : undefined) : views.find((v) => v.id === requestedView)?.id;
@@ -213,7 +214,7 @@ function Workspace() {
   // Everything one has, from the start: how it all holds together. And what was asked for may be gone, or on its way.
   const at = asked ?? (!overview || !isThrough ? opens : way(space || door ? 'list' : 'graph').id);
   const view: ViewDef | undefined = views.find((v) => v.id === at);
-  const tabs = useMemo(() => tabsFor(views, holds, placed, view?.id, said), [views, holds, placed, view?.id, said]);
+  const tabs = useMemo(() => tabsFor(views, holds, placed, view?.id, said, within), [views, holds, placed, view?.id, said, within]);
   const viewPending = overview && Boolean(requestedView) && at !== requestedView && Date.now() - lastViewRequest.current < 3000;
   const seen = useMemo(() => view && seeThrough(view, there, chosenKind), [view, there, chosenKind]);
   /** Going through the alvéoles, rather than in a view or on a page. */
@@ -223,8 +224,8 @@ function Workspace() {
   const [homeTarget, setHomeTarget] = useState<Id | null>(null);
   const lastSpaceId = useUi((s) => s.lastSpaceId);
   // In what is shared, or mine: one of these.
-  const within = door ? spaces.filter((s) => s.kind === door) : spaces;
-  const target = space ?? spaces.find((s) => s.id === homeTarget) ?? within.find((s) => s.id === lastSpaceId) ?? within.find((s) => s.kind === 'group') ?? within[0] ?? spaces[0];
+  const near = door ? spaces.filter((s) => s.kind === door) : spaces;
+  const target = space ?? spaces.find((s) => s.id === homeTarget) ?? near.find((s) => s.id === lastSpaceId) ?? near.find((s) => s.kind === 'group') ?? near[0] ?? spaces[0];
   // In a view, what it shows; going through, what the alvéole is for.
   const form = space ? here.form(inside?.id ?? space.id) : null;
   const adds = view ? libraryKind(seen?.view, types) : form?.makes === 'media_item' ? undefined : null;

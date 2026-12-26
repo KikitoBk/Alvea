@@ -478,6 +478,7 @@ function CardView({ data, selected }: NodeProps<CardNode>) {
   return (
     <div
       data-testid="canvas-card"
+      data-object={object.id}
       className={`alv-card glass-lite ${heavy ? 'card-heavy on-ink' : ''} relative rounded-2xl transition-[border-color,box-shadow] ${
         isOpen || selected
           ? 'is-picked'

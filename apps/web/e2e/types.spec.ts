@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { enter, look, tasks } from './nav';
+import { enter, look, tasks, setView } from './nav';
 
 test.setTimeout(120_000);
 
@@ -73,7 +73,7 @@ test('makes a type with its properties, and uses it in every kind of view', asyn
   await expect(row(page, 'Orso')).toContainText('Neutre');
 
   // Kanban by one's own property, the new choice included.
-  await page.getByRole('button', { name: 'Régler la vue' }).click();
+  await setView(page);
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   await settings.getByRole('radio', { name: 'Kanban' }).click();
   await settings.getByLabel('Regrouper par').selectOption({ label: 'Camp' });

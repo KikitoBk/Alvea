@@ -1,5 +1,5 @@
 import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SHEET_TYPE, SUBPAGE, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
-import { ArchiveRestore, ArrowLeft, FilePlus, PanelRight } from 'lucide-react';
+import { ArchiveRestore, ArrowLeft, FilePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
 import { FilePreview } from '../components/Files';
@@ -14,6 +14,7 @@ import { childPages, newPage, usePages } from '../data/pages';
 import { useUi } from '../state/ui';
 import { EmbeddedView, openOnce } from '../views/EmbeddedView';
 import { RENDERER_ICONS } from '../views/rendererIcons';
+import { DetailsButton } from './DetailsButton';
 import { PageBlocksContext, type PageBlocks, type PageInsert } from './pageBlocks';
 import { MentionContext, type MentionTarget } from './mentions';
 import { useFound } from './found';
@@ -43,7 +44,6 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
   const leavePage = useUi((s) => s.leavePage);
   const select = useUi((s) => s.select);
   const pages = usePages();
-  const detailed = useUi((s) => s.selectedId === id);
   // What has a stage and dates has them beside; what one writes has the room for itself.
   const kept = object ? !isWritten(object) && object.typeId !== SHEET_TYPE : false;
   useEffect(() => {
@@ -249,9 +249,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
           </button>
         )}
         <People people={people} />
-        <button type="button" aria-pressed={detailed} onClick={() => select(detailed ? null : id)} title="Propriétés, relations, historique" className={`flex h-9 items-center gap-2 rounded-full px-3 transition-colors ${detailed ? 'ui-active' : 'text-ink-muted hover:bg-ink/[0.07] hover:text-ink'} ${people.length > 0 ? '' : 'ml-auto'}`}>
-          <PanelRight size={16} /> Détails
-        </button>
+        <DetailsButton id={id} className={people.length > 0 ? '' : 'ml-auto'} />
       </div>
 
       <TitleField

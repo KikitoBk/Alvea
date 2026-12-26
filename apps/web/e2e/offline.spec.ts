@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enter, look, tasks } from './nav';
+import { enter, look, tasks, make as create } from './nav';
 
 test('once visited, the app opens and works without network', async ({ page, context }) => {
   await page.goto('/?ensemble');
@@ -19,8 +19,7 @@ test('once visited, the app opens and works without network', async ({ page, con
   await look(page, 'Kanban');
   await expect(page.getByTestId('kanban-card').first()).toBeVisible();
   await tasks(page);
-  await page.getByRole('button', { name: 'Créer', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Tâche ce que montre cette vue' }).click();
+  await create(page, 'Tâche');
   await expect(page.getByTestId('table-row')).toHaveCount(11);
 
   // So is the page editor.
