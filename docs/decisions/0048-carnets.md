@@ -1,6 +1,6 @@
 # 0048 — Les carnets : des pages A5 qu'on compose librement
 
-Date : 2026-12-26. **Proposée, à valider.** Rien n'est sur `main`. Suit 0045 : un carnet est une alvéole, pas un genre de lieu.
+Date : 2026-12-26. Mise en ligne le même jour, avec ce qui manque encore plus bas. Suit 0045 : un carnet est une alvéole, pas un genre de lieu.
 
 ## Ce que ça donne
 
@@ -38,7 +38,7 @@ Aucune table, aucune colonne : rien à relancer dans Supabase.
 
 Fait sur l'appareil, sans service : `@cantoo/pdf-lib` et `fontkit` (libres, MIT), chargés à la demande. Un essai à part a produit un PDF A5 dont le texte se sélectionne et se cherche, accents et polices compris. Il reste à le brancher.
 
-## Ce que la branche fait déjà, et pas encore
+## Ce qui est fait, et pas encore
 
 Fait : la vue, l'ordre, les tags, l'éditeur, la lecture et la page qui se tourne, les modèles, la réunion de deux versions, la recherche, l'envoi des images et leur place dans la sauvegarde.
 
@@ -52,11 +52,10 @@ Pas encore :
 - suivre un fichier de l'alvéole posé sur une page quand on le remplace ;
 - essais sur une vraie tablette et avec un stylet.
 
-## À valider
+## Deux choix qu'on peut encore changer
 
-1. **Les onglets qui suivent ce qu'il y a dedans** : décision 0049. « Carnet » n'est plus dans toutes les alvéoles.
-2. **Les photos réduites** à ce qu'une page A5 montre à l'impression (300 points par pouce), quand on les met directement sur une page. L'original reste sur l'appareil d'où il vient. Une image déjà dans l'alvéole n'est pas touchée.
-3. **Un modèle est une copie**, pas un lien comme pour les pages écrites (0025).
+1. **Les photos réduites** à ce qu'une page A5 montre à l'impression (300 points par pouce), quand on les met directement sur une page. L'original reste sur l'appareil d'où il vient. Une image déjà dans l'alvéole n'est pas touchée.
+2. **Un modèle est une copie**, pas un lien comme pour les pages écrites (0025).
 
 ## Limites
 

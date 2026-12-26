@@ -1,6 +1,6 @@
 # 0049 — Les onglets suivent ce qu'il y a dedans
 
-Date : 2026-12-26. **Proposée, à valider.** Rien n'est sur `main`. Change 0045 (toutes les vues partout) et précise 0041 ; remplace le premier point à valider de 0048.
+Date : 2026-12-26. Change 0045 (toutes les vues partout) et précise 0041 ; « Carnet » (0048) n'est donc plus dans toutes les alvéoles.
 
 ## Le besoin
 
