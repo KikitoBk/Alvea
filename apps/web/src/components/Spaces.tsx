@@ -171,7 +171,7 @@ function FormChoice({ value, onChange }: { value: FormKey; onChange(form: FormKe
           className={`flex h-11 min-w-0 items-center gap-2.5 rounded-xl px-3 text-left ring-1 transition-colors ring-inset ${value === f.key ? 'ui-active ring-transparent' : 'text-ink-muted ring-line hover:bg-ink/[0.05] hover:text-ink'}`}
         >
           <TypeIcon name={f.icon ?? 'hexagon'} size={17} />
-          <span className="min-w-0 truncate text-[14px] font-medium">{f.name}</span>
+          <span className="min-w-0 text-[14px] leading-[1.15] font-medium">{f.name}</span>
         </button>
       ))}
     </div>

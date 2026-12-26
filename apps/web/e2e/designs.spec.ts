@@ -171,7 +171,9 @@ test('signed in, a design goes online, another device opens it, and two versions
   await page.keyboard.press('Control+k');
   await page.getByPlaceholder(/Chercher/).fill('copie de cet appareil');
   await page.getByRole('option', { name: /copie de cet appareil/ }).first().click();
-  await panel.getByRole('button', { name: 'Modifier' }).click();
+  // On its own page, in large (decision 0052).
+  await expect(page.getByLabel('Titre de la page')).toHaveValue(/copie de cet appareil/);
+  await page.getByRole('main').getByRole('button', { name: 'Modifier' }).click();
   await expect(layers(page, 'Ellipse')).toBeVisible({ timeout: 90_000 });
 });
 
