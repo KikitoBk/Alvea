@@ -9,7 +9,7 @@ L'offre gratuite de Supabase donne 1 Go en tout et 50 Mo par fichier : vite remp
 
 ## Décisions
 
-- **Un choix par alvéole**, dans ses réglages : Alvéa (Supabase), un dépôt GitHub déjà relié, ou un nouveau dépôt privé créé sur place. Le choix est une propriété (`stores_files`) de l'objet dépôt, donc le même pour tous les membres.
+- **Un choix par alvéole**, dans ses réglages : Alvéa (Supabase), un dépôt GitHub déjà relié, ou un nouveau dépôt privé créé sur place. Le choix est une propriété (`stores_files`) de l'objet dépôt, donc le même pour tous les membres. Une alvéole qui est dans une autre peut avoir le sien (0050).
 - **Un fichier = un commit** sur la branche principale, dans `fichiers/`, sous un nom lisible suivi du début de son empreinte. Le message porte `[skip ci]` pour ne lancer aucune automatisation. La vignette est à côté.
 - **L'objet dit où il est** : `stored` = `github:<propriétaire>/<dépôt>:<chemin>`. Un autre appareil va le chercher là, quel que soit le choix actuel de l'alvéole. Les fichiers déjà dans Supabase y restent.
 - **Aussi dans l'autre sens** : le panneau d'un dépôt parcourt ses modèles 3D, images, PDF et livres, et les ajoute à l'alvéole sans les copier dans le dépôt.

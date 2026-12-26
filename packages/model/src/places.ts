@@ -1,4 +1,5 @@
 import { PLACE_TYPE } from './base-types';
+import { parseRepo, repoSlug } from './github';
 import { isPage, parentsOf } from './pages';
 import type { AlvObject, Id, Relation } from './types';
 
@@ -69,7 +70,7 @@ export function ownIn(places: Pick<Places, 'objects' | 'held'>, spaceId: Id, ins
 }
 
 /** The places around an object, outermost first. */
-export function placesAround({ objects, parents }: Places, id: Id): Id[] {
+export function placesAround({ objects, parents }: Pick<Places, 'objects' | 'parents'>, id: Id): Id[] {
   const out: Id[] = [];
   const seen = new Set([id]);
   for (let at = parents.get(id); at !== undefined && !seen.has(at); at = parents.get(at)) {
@@ -182,4 +183,47 @@ export function looseIn({ objects, held }: Pick<Places, 'objects' | 'held'>, spa
       reach(o.id);
     }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Where files go (decisions 0017, 0050)
+
+/** On an alvéole that is in another: where its files and pictures go, when that is not where those around it do. A repository, `owner/name`, or the account. */
+export const FILES_IN = 'files_in';
+export const ON_ACCOUNT = 'alvea';
+
+export interface FileChoice {
+  /** The repository that takes them. Null: the account. */
+  repository: AlvObject | null;
+  /** The alvéole it was chosen for, when that is one in the other. Null: the whole. */
+  at: Id | null;
+}
+
+/**
+ * Where what is added goes: to what the nearest alvéole around it chose, else
+ * to what was chosen for the whole. A choice whose repository is no longer
+ * there does not count. `id`: what is added, or where; null, in the whole itself.
+ */
+export function readFileChoices(places: Pick<Places, 'objects' | 'parents'>): (spaceId: Id, id: Id | null) => FileChoice {
+  const { objects } = places;
+  const repositories = new Map<string, AlvObject>();
+  const whole = new Map<Id, AlvObject>();
+  for (const o of [...objects.values()].filter((x) => x.typeId === 'type.repository' && !x.deletedAt).sort((a, b) => (a.id < b.id ? 1 : -1))) {
+    const ref = parseRepo(String(o.properties.repo ?? ''));
+    if (!ref) continue;
+    repositories.set(`${o.spaceId} ${repoSlug(ref)}`, o);
+    if (o.properties.stores_files === true) whole.set(o.spaceId, o);
+  }
+  return (spaceId, id) => {
+    for (const at of id ? [id, ...placesAround(places, id).reverse()] : []) {
+      const place = objects.get(at);
+      const said = isPlace(place) && place!.spaceId === spaceId ? place!.properties[FILES_IN] : null;
+      if (typeof said !== 'string') continue;
+      if (said === ON_ACCOUNT) return { repository: null, at };
+      const ref = parseRepo(said);
+      const repository = ref && repositories.get(`${spaceId} ${repoSlug(ref)}`);
+      if (repository) return { repository, at };
+    }
+    return { repository: whole.get(spaceId) ?? null, at: null };
+  };
 }

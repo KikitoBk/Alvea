@@ -1,4 +1,4 @@
-import { PLACE_TYPE, isPlace, placesAround, readPlaces, spaceGlyph, type AlvObject, type Places, type Space, type SpaceKind } from '@alvea/model';
+import { PLACE_TYPE, isPlace, placesAround, readFileChoices, readPlaces, spaceGlyph, type AlvObject, type FileChoice, type Id, type Places, type Space, type SpaceKind } from '@alvea/model';
 import { createContext, useContext, useMemo } from 'react';
 import { useUi, type Place } from '../state/ui';
 import { isRead, useAllRelations, useObjects } from './hooks';
@@ -70,6 +70,12 @@ export function useWhere(spaces: readonly Space[], iconOf: (o: AlvObject) => str
 
 export const HereContext = createContext<Here | null>(null);
 export const useHere = (): Here => useContext(HereContext)!;
+
+/** Where what is added goes (decision 0050): in an alvéole itself, or in what is in it. */
+export function useFileChoice(spaceId: Id, id: Id | null): FileChoice {
+  const { places } = useHere();
+  return useMemo(() => readFileChoices(places)(spaceId, id), [places, spaceId, id]);
+}
 
 /** Opening what holds a page: one goes in an alvéole, the rest is a page. */
 export function openThere(object: Pick<AlvObject, 'id' | 'spaceId' | 'typeId' | 'deletedAt'>) {

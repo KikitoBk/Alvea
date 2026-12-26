@@ -25,7 +25,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - **carnets** (recettes, voyage, artbook) : des pages A5 qu'on compose librement (texte, images, formes, notes, listes à cocher), avec modèles et tags, à lire en plein écran où la page se tourne comme du papier, et à exporter en PDF (décisions 0048, 0051) ;
 - **fichiers** : déposés n'importe où dans l'app, gardés hors ligne puis synchronisés, joints à n'importe quel objet, avec aperçu (images, PDF, sons, vidéos, texte) ;
 - **modèles 3D** (GLB, STL, 3MF, OBJ, PLY, FBX, DAE) : visionneuse avec dimensions, vignettes sur le canvas ;
-- les fichiers et les images d'une alvéole peuvent être rangés dans un dépôt GitHub (100 Mo par fichier), et un dépôt peut être parcouru pour y prendre ses modèles 3D ;
+- les fichiers et les images d'une alvéole peuvent être rangés dans un dépôt GitHub (100 Mo par fichier), le même pour celles qui sont dedans ou un autre, et un dépôt peut être parcouru pour y prendre ses modèles 3D ;
 - **jeux, films, séries, animes, mangas et livres** cherchés dans des bases complètes, vidéos YouTube et liens ajoutés en collant ou en partageant une adresse ; tags, avancement, où regarder légalement ;
 - **widget Android** : ses mangas, films, séries et jeux sur l'écran d'accueil du téléphone, « +1 chapitre », état et ajout sans ouvrir l'app (`docs/widget-android.md`) ;
 - Google Agenda dans le calendrier (« Se connecter avec Google » : les agendas qu'on choisit, événements répétés compris, en lecture) ;

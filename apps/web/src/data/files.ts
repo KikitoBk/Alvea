@@ -1,4 +1,4 @@
-import { KEPT_AT, MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, designMediaPath, designOf, designPath, designPieces, fileKind, fileOf, formatPlace, keptPlace, mediaName, parseRepo, repoSlug, repositoryPath, storagePath, thumbKey, thumbPath, treeMedia, sheetFiles, SHEET_TYPE, TREE_TYPE, type GitHubPlace, type RepoRef, type AlvObject, type Id, type ObjectType } from '@alvea/model';
+import { KEPT_AT, MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, describeFile, designMediaPath, designOf, designPath, designPieces, fileKind, fileOf, formatPlace, keptPlace, mediaName, parseRepo, readFileChoices, readPlaces, repoSlug, repositoryPath, storagePath, thumbKey, thumbPath, treeMedia, sheetFiles, SHEET_TYPE, TREE_TYPE, type GitHubPlace, type RepoRef, type AlvObject, type Id, type ObjectType } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
@@ -6,9 +6,9 @@ import { supabase, useAccount } from './account';
 import { deleteLocalDesign, getLocalDesigns, patchLocalDesign } from './designStore';
 import { deleteBlob, getBlob, markOffline, markOnline, onBlobChange, putBlob, trimBlobs } from './blobs';
 import { fetchRepo, getRepositoryFile, githubToken, onGithubTokenChange, putRepositoryFile } from './github';
-import { createObject, createRelation, setFilePlace, setGitHubFields, setKeptPlace } from './repo';
-import { toObject } from './rows';
-import type { ObjectRow } from './schema';
+import { createObject, setFilePlace, setGitHubFields, setKeptPlace } from './repo';
+import { toObject, toRelation } from './rows';
+import type { ObjectRow, RelationRow } from './schema';
 import { useUi } from '../state/ui';
 
 /**
@@ -45,10 +45,17 @@ interface FilesState {
   error: string | null;
   /** The online storage was never set up on the server: files stay on their device. */
   noStorage: boolean;
-  /** Why GitHub did not take the last file sent there. */
-  githubError: string | null;
+  /** Why GitHub did not take the last file sent there, for each repository (`repoSlug`). */
+  githubErrors: Readonly<Record<string, string>>;
 }
-export const useFiles = create<FilesState>(() => ({ adding: 0, error: null, noStorage: false, githubError: null }));
+export const useFiles = create<FilesState>(() => ({ adding: 0, error: null, noStorage: false, githubErrors: {} }));
+
+/** What GitHub last said of a repository, as its object names it. */
+export function useGitHubError(repository: AlvObject | null | undefined): string | null {
+  const errors = useFiles((s) => s.githubErrors);
+  const ref = repository ? parseRepo(String(repository.properties.repo ?? '')) : null;
+  return (ref && errors[repoSlug(ref)]) ?? null;
+}
 
 export async function hashOf(blob: Blob): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
@@ -74,8 +81,7 @@ export async function addFiles(
       const made = describeFile(file, hash);
       const type = types.get(made.typeKey);
       if (!type) throw new Error('type introuvable');
-      const id = await createObject(db, { spaceId, type, title: made.title, properties: { ...made.properties, ...(stored ? { stored: formatPlace(stored) } : {}), ...extra } });
-      if (attachTo) await createRelation(db, id, attachTo, 'relation.belongs_to');
+      const id = await createObject(db, { spaceId, type, title: made.title, properties: { ...made.properties, ...(stored ? { stored: formatPlace(stored) } : {}), ...extra }, within: attachTo });
       ids.push(id);
       useUi.getState().showMade(made.typeKey);
       // The picture goes along when it is ready soon; a slow one never holds the file back.
@@ -251,59 +257,81 @@ interface FileRepository extends RepoRef {
   /** Only those one invites can read it, as far as its last import says. */
   closed: boolean;
 }
-/** The repository that keeps an alvéole's files, when one was chosen. */
-async function fileRepositories(db: PowerSyncDatabase): Promise<Map<Id, FileRepository>> {
-  const out = new Map<Id, FileRepository>();
-  for (const row of await db.getAll<Row>("SELECT * FROM objects WHERE deleted_at IS NULL AND type_id = 'type.repository'")) {
-    const { id, spaceId, properties } = toObject(row);
-    const ref = properties.stores_files === true ? parseRepo(String(properties.repo ?? '')) : null;
-    if (ref) out.set(spaceId, { ...ref, id, closed: properties.is_private === true });
-  }
-  return out;
+type Chosen = (object: AlvObject) => FileRepository | null;
+/** The repository that takes the files of an object, where one was chosen: for the alvéole it is in, or for one around. Null: nobody chose any. */
+async function chosenRepositories(db: PowerSyncDatabase): Promise<Chosen | null> {
+  // Where things are, and what was chosen: not what is written in them.
+  const rows = await db.getAll<Row>("SELECT id, space_id, type_id, CASE WHEN type_id IN ('type.project', 'type.collection', 'type.repository') THEN properties END AS properties FROM objects WHERE deleted_at IS NULL");
+  if (!rows.some((r) => r.type_id === 'type.repository')) return null;
+  const objects = new Map(rows.map((r) => [r.id, toObject(r)]));
+  const relations = await db.getAll<RelationRow & { id: string }>("SELECT * FROM relations WHERE type_id = 'relation.belongs_to'");
+  const choice = readFileChoices(readPlaces(objects, relations.map(toRelation)));
+  return ({ spaceId, id }) => {
+    const { repository } = choice(spaceId, id);
+    const ref = repository && parseRepo(String(repository.properties.repo));
+    return ref ? { ...ref, id: repository.id, closed: repository.properties.is_private === true } : null;
+  };
 }
 
-/** Sends to GitHub the files of the alvéoles that chose it. No Alvéa account needed. */
-async function sendToGitHub(db: PowerSyncDatabase): Promise<void> {
-  if (!githubToken()) return;
-  const repositories = await fileRepositories(db);
-  if (repositories.size === 0) return;
+/** Sends to GitHub the files of the alvéoles that chose it. No Alvéa account needed. Returns whether all went. */
+async function sendToGitHub(db: PowerSyncDatabase): Promise<boolean> {
+  if (!githubToken()) return true;
+  const repositoryOf = await chosenRepositories(db);
+  if (!repositoryOf) return true;
+  // One repository that refuses does not hold back what goes to another.
+  const errors: Record<string, string> = {};
+  const to = async (ref: RepoRef, send: () => Promise<void>) => {
+    const slug = repoSlug(ref);
+    if (errors[slug]) return;
+    try {
+      await send();
+      if (useFiles.getState().githubErrors[slug]) useFiles.setState(({ githubErrors: { [slug]: _, ...others } }) => ({ githubErrors: others }));
+    } catch (e) {
+      errors[slug] = e instanceof Error ? e.message : String(e);
+    }
+  };
   for (const row of await fileRows(db)) {
     const object = toObject(row);
     const file = fileOf(object);
-    const ref = repositories.get(object.spaceId);
+    const ref = repositoryOf(object);
     if (!file || !ref || file.stored) continue;
     const record = await getBlob(file.hash);
     // Online already: it was sent before GitHub was chosen, and stays there.
     if (!record || record.online.includes(object.spaceId) || record.blob.size > MAX_GITHUB_SIZE) continue;
-    const path = repositoryPath(file.name, file.hash);
-    await putRepositoryFile(ref, path, record.blob, file.name);
-    const thumb = await getBlob(thumbKey(file.hash));
-    if (thumb) await putRepositoryFile(ref, thumbPath(file.hash), thumb.blob, `la vignette de ${file.name}`);
-    await setFilePlace(db, object.id, formatPlace({ owner: ref.owner, name: ref.name, path }));
-    // It can be fetched again: the device may let go of it.
-    await markOnline(file.hash, `github:${ref.owner}/${ref.name}`);
-    useFiles.setState({ githubError: null });
+    await to(ref, async () => {
+      const path = repositoryPath(file.name, file.hash);
+      await putRepositoryFile(ref, path, record.blob, file.name);
+      const thumb = await getBlob(thumbKey(file.hash));
+      if (thumb) await putRepositoryFile(ref, thumbPath(file.hash), thumb.blob, `la vignette de ${file.name}`);
+      await setFilePlace(db, object.id, formatPlace({ owner: ref.owner, name: ref.name, path }));
+      // It can be fetched again: the device may let go of it.
+      await markOnline(file.hash, `github:${ref.owner}/${ref.name}`);
+    });
   }
   // A design is a new file each time it is kept, and the pictures it uses once each.
   for (const row of await designRows(db)) {
     const object = toObject(row);
     const design = designOf(object);
-    const ref = repositories.get(object.spaceId);
+    // What is missing of one that is there goes where it is, whatever was chosen since.
+    const ref = design?.stored ?? repositoryOf(object);
     if (!design || !ref || !(await getBlob(design.hash))) continue;
     const mark = `github:${ref.owner}/${ref.name}`;
     // Sent already, but its picture can come after it.
     if (design.stored && ((await getBlob(thumbKey(design.hash)))?.online.includes(mark) ?? true)) continue;
-    const path = design.stored?.path ?? designPath(object.title, design.hash);
-    for (const piece of designPieces(design, path)) {
-      const record = await getBlob(piece.key);
-      if (!record || record.online.includes(mark) || record.blob.size > MAX_GITHUB_SIZE) continue;
-      await putRepositoryFile(ref, piece.path, record.blob, object.title || 'un design');
-      await markOnline(piece.key, mark);
-    }
-    await setFilePlace(db, object.id, formatPlace({ owner: ref.owner, name: ref.name, path }));
-    useFiles.setState({ githubError: null });
+    await to(ref, async () => {
+      const path = design.stored?.path ?? designPath(object.title, design.hash);
+      for (const piece of designPieces(design, path)) {
+        const record = await getBlob(piece.key);
+        if (!record || record.online.includes(mark) || record.blob.size > MAX_GITHUB_SIZE) continue;
+        await putRepositoryFile(ref, piece.path, record.blob, object.title || 'un design');
+        await markOnline(piece.key, mark);
+      }
+      await setFilePlace(db, object.id, formatPlace({ owner: ref.owner, name: ref.name, path }));
+    });
   }
-  await sendMedia(db, repositories);
+  await sendMedia(db, repositoryOf, to);
+  useFiles.setState((s) => ({ githubErrors: { ...s.githubErrors, ...errors } }));
+  return Object.keys(errors).length === 0;
 }
 
 /**
@@ -311,8 +339,11 @@ async function sendToGitHub(db: PowerSyncDatabase): Promise<void> {
  * each once. Only where those one invites can look: a photo in a repository
  * everyone reads could never be taken back.
  */
-async function sendMedia(db: PowerSyncDatabase, repositories: ReadonlyMap<Id, FileRepository>): Promise<void> {
-  const objects = (await mediaRows(db)).map(toObject).filter((o) => repositories.get(o.spaceId)?.closed);
+async function sendMedia(db: PowerSyncDatabase, repositoryOf: Chosen, to: (ref: RepoRef, send: () => Promise<void>) => Promise<void>): Promise<void> {
+  const objects = (await mediaRows(db)).map(toObject).flatMap((object) => {
+    const repository = repositoryOf(object);
+    return repository?.closed ? [{ object, repository }] : [];
+  });
   if (objects.length === 0) return;
   // The same picture on two pages, or a file of the alvéole put on one: it is there already.
   const there = new Map<string, GitHubPlace>();
@@ -321,46 +352,47 @@ async function sendMedia(db: PowerSyncDatabase, repositories: ReadonlyMap<Id, Fi
     const file = fileOf(toObject(row));
     if (file) note(file.hash, file.stored);
   }
-  for (const o of objects) for (const hash of mediaOf(o)) note(hash, placeOf(o, hash));
+  for (const { object } of objects) for (const hash of mediaOf(object)) note(hash, placeOf(object, hash));
   const asked = new Map<Id, boolean>();
-  for (const object of objects) {
-    const { id, closed: _, ...ref } = repositories.get(object.spaceId)!;
-    for (const hash of mediaOf(object)) {
-      if (placeOf(object, hash)) continue;
-      const record = await getBlob(hash);
-      // On the account already: it was sent there before, and stays.
-      if (record?.online.includes(object.spaceId)) continue;
-      let place = there.get(`${repoSlug(ref)} ${hash}`);
-      if (!place) {
-        if (!record || record.blob.size > MAX_GITHUB_SIZE) continue;
-        // It can have been opened to everyone since it was last imported.
-        if (!asked.has(id)) {
-          asked.set(id, (await fetchRepo(ref)).isPrivate);
-          if (!asked.get(id)) await setGitHubFields(db, id, { is_private: false });
+  for (const { object, repository } of objects) {
+    const { id, closed: _, ...ref } = repository;
+    await to(ref, async () => {
+      for (const hash of mediaOf(object)) {
+        if (placeOf(object, hash)) continue;
+        const record = await getBlob(hash);
+        // On the account already: it was sent there before, and stays.
+        if (record?.online.includes(object.spaceId)) continue;
+        let place = there.get(`${repoSlug(ref)} ${hash}`);
+        if (!place) {
+          if (!record || record.blob.size > MAX_GITHUB_SIZE) continue;
+          // It can have been opened to everyone since it was last imported.
+          if (!asked.has(id)) {
+            asked.set(id, (await fetchRepo(ref)).isPrivate);
+            if (!asked.get(id)) await setGitHubFields(db, id, { is_private: false });
+          }
+          if (!asked.get(id)) break;
+          const title = object.title.trim();
+          place = { ...ref, path: repositoryPath(mediaName(title, record.blob.type), hash) };
+          await putRepositoryFile(ref, place.path, record.blob, title ? `une image de ${title}` : 'une image');
+          const thumb = await getBlob(thumbKey(hash));
+          if (thumb) await putRepositoryFile(ref, thumbPath(hash), thumb.blob, 'une vignette');
+          await markOnline(hash, `github:${ref.owner}/${ref.name}`);
+          note(hash, place);
         }
-        if (!asked.get(id)) break;
-        const title = object.title.trim();
-        place = { ...ref, path: repositoryPath(mediaName(title, record.blob.type), hash) };
-        await putRepositoryFile(ref, place.path, record.blob, title ? `une image de ${title}` : 'une image');
-        const thumb = await getBlob(thumbKey(hash));
-        if (thumb) await putRepositoryFile(ref, thumbPath(hash), thumb.blob, 'une vignette');
-        await markOnline(hash, `github:${ref.owner}/${ref.name}`);
-        note(hash, place);
+        await setKeptPlace(db, object.id, hash, place);
       }
-      await setKeptPlace(db, object.id, hash, place);
-      useFiles.setState({ githubError: null });
-    }
+    });
   }
 }
 
 /** What this device alone has, and could send. */
 async function waiting(db: PowerSyncDatabase): Promise<Array<{ spaceId: Id; key: string; blob: Blob }>> {
   const out: Array<{ spaceId: Id; key: string; blob: Blob }> = [];
-  const elsewhere = await fileRepositories(db);
+  const repositoryOf = (await chosenRepositories(db)) ?? (() => null);
   for (const row of await fileRows(db)) {
     const object = toObject(row);
     const file = fileOf(object);
-    if (!file || file.stored || elsewhere.has(object.spaceId)) continue;
+    if (!file || file.stored || repositoryOf(object)) continue;
     for (const key of [thumbKey(file.hash), file.hash]) {
       const record = await getBlob(key);
       if (record && !record.online.includes(object.spaceId) && record.blob.size <= MAX_ONLINE_SIZE) out.push({ spaceId: object.spaceId, key, blob: record.blob });
@@ -369,7 +401,7 @@ async function waiting(db: PowerSyncDatabase): Promise<Array<{ spaceId: Id; key:
   for (const row of await designRows(db)) {
     const object = toObject(row);
     const design = designOf(object);
-    if (!design || design.stored || elsewhere.has(object.spaceId)) continue;
+    if (!design || design.stored || repositoryOf(object)) continue;
     for (const { key } of designPieces(design, '')) {
       const record = await getBlob(key);
       if (record && !record.online.includes(object.spaceId) && record.blob.size <= MAX_ONLINE_SIZE) out.push({ spaceId: object.spaceId, key, blob: record.blob });
@@ -378,7 +410,7 @@ async function waiting(db: PowerSyncDatabase): Promise<Array<{ spaceId: Id; key:
   for (const row of await mediaRows(db)) {
     const object = toObject(row);
     // To the account too where the repository chosen is one everyone can read, or one this device cannot write to: the others see them.
-    if (elsewhere.get(object.spaceId)?.closed && githubToken()) continue;
+    if (repositoryOf(object)?.closed && githubToken()) continue;
     for (const key of blobsOf(object)) {
       if (placeOf(object, key)) continue;
       const record = await getBlob(key);
@@ -441,9 +473,9 @@ export function sendFiles(db: PowerSyncDatabase): Promise<void> {
     try {
       if (!navigator.onLine) return;
       try {
-        await sendToGitHub(db);
+        if (!(await sendToGitHub(db))) later(db);
       } catch (e) {
-        useFiles.setState({ githubError: e instanceof Error ? e.message : String(e) });
+        console.warn('Files not sent to GitHub', e);
         later(db);
       }
       if (useAccount.getState().mode !== 'account') return;

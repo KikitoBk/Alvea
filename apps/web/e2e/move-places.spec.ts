@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alveole, dock, goInto, look } from './nav';
+import { alveole, dock, goInto, look, openSettings } from './nav';
 
 /** An alvéole changes place (decision 0039): carried, or sent from the list. */
 
@@ -190,4 +190,41 @@ test.describe('on a phone', () => {
     await said(page, 'est dans Projet Alvéa');
     await here(page, 'Alvéa');
   });
+});
+
+test('where its files go stays its own choice, in another alvéole and out of it', async ({ page }) => {
+  await home(page);
+  await alveole(page, 'Partagé').click();
+  await make(page, 'Studio');
+  const link = (space: string, repo: string) =>
+    page.evaluate(
+      ([s, r]) => (window as unknown as { alveaTestDb: { execute(sql: string, args: unknown[]): Promise<unknown> } }).alveaTestDb.execute("INSERT INTO objects (id, space_id, type_id, title, properties, created_at, updated_at) SELECT ?, id, 'type.repository', ?, ?, '2026-12-01', '2026-12-01' FROM spaces WHERE name = ?", [`depot-${r}`, r, JSON.stringify({ repo: `kilian/${r}`, is_private: true, stores_files: true }), s]),
+      [space, repo] as const,
+    );
+  await link('Studio', 'photos');
+  await link('Alvéa', 'maison');
+  const picked = () => page.getByLabel('Où ranger les images et les fichiers').evaluate((s: HTMLSelectElement) => s.selectedOptions[0]!.textContent);
+
+  await look(page, 'Alvéoles');
+  await move(page, 'Studio');
+  await choose(page).getByRole('button', { name: /^A? ?Alvéa/ }).click();
+  await page.getByRole('dialog', { name: /Mettre .*Studio.* dans Alvéa/ }).getByRole('button', { name: 'Déplacer', exact: true }).click();
+  await said(page, 'est dans Alvéa');
+  await openSettings(page);
+  await expect.poll(picked).toBe('GitHub : kilian/photos');
+  await page.keyboard.press('Escape');
+  await goInto(page, 'Alvéa');
+  await openSettings(page);
+  await expect.poll(picked).toBe('GitHub : kilian/maison');
+  await page.keyboard.press('Escape');
+
+  await look(page, 'Alvéoles');
+  await alveole(page, 'Studio').click();
+  await look(page, 'Alvéoles');
+  await move(page, 'Studio');
+  await choose(page).getByRole('button', { name: /À part, dans Partagé/ }).click();
+  await page.getByRole('dialog', { name: /alvéole à part/ }).getByRole('button', { name: 'Déplacer', exact: true }).click();
+  await said(page, 'est une alvéole à part');
+  await openSettings(page);
+  await expect.poll(picked).toBe('GitHub : kilian/photos');
 });

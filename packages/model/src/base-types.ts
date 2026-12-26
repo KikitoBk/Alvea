@@ -110,6 +110,8 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       tags,
       // What it takes of what outside accounts bring (decision 0044).
       { key: 'takes', label: 'Reçoit des comptes reliés', kind: 'multiSelect', options: mediaKinds, hidden: true },
+      // Where its files go, when that is not where those around it do (decision 0050).
+      { key: 'files_in', label: 'Range les fichiers dans', kind: 'text', hidden: true },
     ],
   }),
   define({
@@ -250,8 +252,9 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       { key: 'description', label: 'Description', kind: 'text', source: 'github' },
       { key: 'default_branch', label: 'Branche principale', kind: 'text', source: 'github' },
       { key: 'is_private', label: 'Privé', kind: 'checkbox', source: 'github' },
-      // The files added to the alvéole are kept in this repository.
+      // The files added to the alvéole are kept in this repository, but for those of an alvéole in it that has a choice of its own.
       { key: 'stores_files', label: 'Range les fichiers', kind: 'checkbox', hidden: true },
+      { key: 'files_in', label: 'Range les fichiers dans', kind: 'text', hidden: true },
       { key: 'synced_at', label: 'Mis à jour depuis GitHub', kind: 'date', source: 'github' },
     ],
   }),

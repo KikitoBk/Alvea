@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canGoIn, contentOf, insideOf, looseIn, ownIn, placeRows, placesAround, readPlaces, type AlvObject } from './index';
+import { canGoIn, contentOf, insideOf, looseIn, ownIn, placeRows, placesAround, readFileChoices, readPlaces, type AlvObject } from './index';
 
 const o = (id: string, type = 'task', over: Partial<AlvObject> = {}): AlvObject => ({ id, spaceId: 's', typeId: `type.${type}`, title: id, properties: {}, content: null, createdAt: '1', updatedAt: '1', deletedAt: null, ...over });
 const inside = (fromId: string, toId: string, createdAt = '1') => ({ fromId, toId, typeId: 'relation.belongs_to', createdAt });
@@ -83,5 +83,48 @@ describe('changing place', () => {
     const circle = read([o('A', 'project'), o('B', 'project'), o('C')], [inside('A', 'B'), inside('B', 'A')]);
     expect(looseIn(circle, 's')).toEqual(['C', 'A']);
     expect(looseIn(read([o('depot', 'repository'), o('github:s:k/a#1', 'issue'), o('person:s:u', 'person')], []), 's')).toEqual(['depot']);
+  });
+});
+
+describe('where files go', () => {
+  const repo = (id: string, properties: AlvObject['properties'] = {}, over: Partial<AlvObject> = {}) => o(id, 'repository', { properties: { repo: `kiki/${id}`, ...properties }, ...over });
+  const place = (id: string, files_in?: string) => o(id, 'project', { properties: files_in ? { files_in } : {} });
+  const links = [inside('Desserts', 'Cuisine'), inside('Tarte', 'Desserts'), inside('Soupe', 'Cuisine'), inside('Étape', 'Soupe'), inside('Photo', 'Voyages')];
+  const all = (cuisine?: string, desserts?: string) => [repo('base', { stores_files: true }), repo('recettes'), repo('gateaux'), place('Cuisine', cuisine), place('Desserts', desserts), place('Voyages'), o('Tarte'), o('Soupe', 'document'), o('Étape'), o('Photo'), o('Seule')];
+  const where = (list: AlvObject[], more = links) => {
+    const choice = readFileChoices(read(list, more));
+    return (id: string | null) => {
+      const { repository, at } = choice('s', id);
+      return [repository?.id ?? null, at];
+    };
+  };
+
+  it('one choice is that of all that is in it', () => {
+    const at = where(all());
+    for (const id of [null, 'Cuisine', 'Tarte', 'Étape', 'Photo', 'Seule']) expect(at(id)).toEqual(['base', null]);
+  });
+  it('an alvéole in it that has its own keeps to it, and so does what is in that one', () => {
+    const at = where(all('Kiki/Recettes'));
+    for (const id of ['Cuisine', 'Desserts', 'Tarte', 'Soupe', 'Étape']) expect(at(id)).toEqual(['recettes', 'Cuisine']);
+    for (const id of [null, 'Voyages', 'Photo', 'Seule']) expect(at(id)).toEqual(['base', null]);
+    const deeper = where(all('kiki/recettes', 'kiki/gateaux'));
+    expect(deeper('Tarte')).toEqual(['gateaux', 'Desserts']);
+    expect(deeper('Soupe')).toEqual(['recettes', 'Cuisine']);
+  });
+  it('the account can be chosen too, and a choice made here alone leaves the rest there', () => {
+    expect(where(all('alvea'))('Tarte')).toEqual([null, 'Cuisine']);
+    const alone = where(all('kiki/recettes').map((x) => (x.id === 'base' ? repo('base') : x)));
+    expect(alone('Soupe')).toEqual(['recettes', 'Cuisine']);
+    expect(alone('Photo')).toEqual([null, null]);
+  });
+  it('a repository that is gone, or of another alvéole, does not count', () => {
+    const without = (over: Partial<AlvObject> | null) => where(all('kiki/recettes').flatMap((x) => (x.id !== 'recettes' ? [x] : over ? [{ ...x, ...over }] : [])));
+    expect(without(null)('Tarte')).toEqual(['base', null]);
+    expect(without({ deletedAt: '2' })('Tarte')).toEqual(['base', null]);
+    expect(without({ spaceId: 'autre' })('Tarte')).toEqual(['base', null]);
+  });
+  it('what is in two of them goes where it was put first', () => {
+    expect(where(all('kiki/recettes'), [...links, inside('Photo', 'Cuisine', '2')])('Photo')).toEqual(['base', null]);
+    expect(where(all('kiki/recettes'), [...links, inside('Photo', 'Cuisine', '0')])('Photo')).toEqual(['recettes', 'Cuisine']);
   });
 });

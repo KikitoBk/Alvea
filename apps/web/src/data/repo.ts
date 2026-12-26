@@ -73,6 +73,7 @@ import {
   type AlvObject,
   idThere,
   GONE_KEY,
+  FILES_IN,
   hasOwn,
   isFromGoogle,
   type AgendaPlan,
@@ -121,6 +122,8 @@ export interface NewObject {
   type: ObjectType;
   title: string;
   properties?: PropertyValues;
+  /** What it belongs to, from the start: nothing ever sees it anywhere else. */
+  within?: Id;
 }
 
 export async function createObject(db: PowerSyncDatabase, input: NewObject): Promise<Id> {
@@ -142,6 +145,10 @@ export async function createObject(db: PowerSyncDatabase, input: NewObject): Pro
       [id, input.spaceId, input.type.id, input.title.trim(), JSON.stringify(properties), at, at],
     );
     await logActivity(tx, id, 'create', { title: [null, input.title.trim()] }, at);
+    if (!input.within) return;
+    const within = nowId(input.within);
+    await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), input.spaceId, id, within, 'relation.belongs_to', at]);
+    await logActivity(tx, id, 'relate', { 'relation.relation.belongs_to': [null, within] }, at);
   });
   return id;
 }
@@ -235,6 +242,9 @@ export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to:
     const places = new Map<Id, string>();
     for (const o of objects) {
       if (!places.has(o.spaceId)) places.set(o.spaceId, await nameOf(o.spaceId));
+      // That it keeps the files was said of the alvéole it leaves, not of the one it goes to.
+      const { stores_files: keeps, ...properties } = o.properties;
+      if (keeps) await tx.execute('UPDATE objects SET properties = ? WHERE id = ?', [JSON.stringify(properties), o.id]);
       const id = idThere(o.id, to);
       if (id !== o.id) {
         // The id says the alvéole: written anew there, then its links, and only then is the old one taken away (the server forgets the links of what goes).
@@ -1707,17 +1717,37 @@ export async function setKeptPlace(db: PowerSyncDatabase, id: Id, hash: string, 
   });
 }
 
-/** Which repository keeps the files of an alvéole. null: none, they go to the usual storage. */
-export async function setFileRepository(db: PowerSyncDatabase, spaceId: Id, repositoryId: Id | null): Promise<void> {
+const STORING = 'rangement des images et des fichiers';
+
+/** Which repository keeps the files of an alvéole. null: none, they go to the usual storage. Returns whether that repository is there. */
+export async function setFileRepository(db: PowerSyncDatabase, spaceId: Id, repositoryId: Id | null): Promise<boolean> {
   const at = nowIso();
-  await db.writeTransaction(async (tx) => {
+  return act(db, async (tx, name) => {
+    name(STORING);
     const type = await typeOf(tx, 'type.repository');
+    let found = false;
     for (const row of await tx.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE space_id = ? AND type_id = 'type.repository'", [spaceId])) {
       const { object, diff } = applyPatch(toObject(row), { properties: { stores_files: row.id === repositoryId ? true : null } }, type, at);
+      found ||= row.id === repositoryId;
       if (Object.keys(diff).length === 0) continue;
       await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(object.properties), at, row.id]);
       await logActivity(tx, row.id, 'update', diff, at);
     }
+    return found;
+  });
+}
+
+/** The same for one that is in another: `owner/name`, `ON_ACCOUNT`, or null for wherever those around it go. */
+export async function setPlaceFiles(db: PowerSyncDatabase, placeId: Id, where: string | null): Promise<void> {
+  const at = nowIso();
+  await act(db, async (tx, name) => {
+    name(STORING);
+    const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [placeId]);
+    if (!row) return;
+    const { object, diff } = applyPatch(toObject(row), { properties: { [FILES_IN]: where } }, await typeOf(tx, toObject(row).typeId), at);
+    if (Object.keys(diff).length === 0) return;
+    await tx.execute('UPDATE objects SET properties = ?, updated_at = ? WHERE id = ?', [JSON.stringify(object.properties), at, placeId]);
+    await logActivity(tx, placeId, 'update', diff, at);
   });
 }
 

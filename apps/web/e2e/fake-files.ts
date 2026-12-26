@@ -1,17 +1,22 @@
 import type { Page } from '@playwright/test';
 
-/** A GitHub repository that keeps files: `kilian/alvea-fichiers`, and what was put in it. */
-export async function fileRepository(page: Page, { isPrivate = true } = {}) {
+/**
+ * A GitHub repository that keeps files: `kilian/alvea-fichiers`, and what was
+ * put in it. `several`: one for each name asked, which comes before the path.
+ */
+export async function fileRepository(page: Page, { isPrivate = true, several = false } = {}) {
   const stored = new Map<string, Buffer>();
   const messages: string[] = [];
-  const repo = { full_name: 'kilian/alvea-fichiers', name: 'alvea-fichiers', private: isPrivate, default_branch: 'main', html_url: 'https://github.com/kilian/alvea-fichiers', pushed_at: '2026-12-21T10:00:00Z' };
+  const called = (name: string) => ({ full_name: `kilian/${name}`, name, private: isPrivate, default_branch: 'main', html_url: `https://github.com/kilian/${name}`, pushed_at: '2026-12-21T10:00:00Z' });
+  const repo = called('alvea-fichiers');
   await page.route('https://api.github.com/**', (route) => {
     const req = route.request();
     const path = decodeURIComponent(new URL(req.url()).pathname);
     if (path === '/user') return route.fulfill({ json: { login: 'kilian' } });
-    if (path === '/user/repos' && req.method() === 'POST') return route.fulfill({ status: 201, json: repo });
-    if (path === '/repos/kilian/alvea-fichiers') return route.fulfill({ json: repo });
-    const file = path.match(/\/contents\/(.+)$/)?.[1];
+    if (path === '/user/repos' && req.method() === 'POST') return route.fulfill({ status: 201, json: several ? called((req.postDataJSON() as { name: string }).name) : repo });
+    const [, name = '', inIt] = path.match(/^\/repos\/kilian\/([^/]+)(?:\/contents\/(.+))?$/) ?? [];
+    if (name && !inIt) return route.fulfill({ json: several ? called(name) : repo });
+    const file = inIt && (several ? `${name}:${inIt}` : inIt);
     if (file && req.method() === 'PUT') {
       const body = req.postDataJSON() as { content: string; message: string };
       stored.set(file, Buffer.from(body.content, 'base64'));

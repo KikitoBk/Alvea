@@ -1,10 +1,10 @@
-import { PLACE_TYPE, canGoIn, idThere, isPage, isPlace, looseIn, type AlvObject, type Destination, type Id, type Places, type Space, type SpaceKind } from '@alvea/model';
+import { FILES_IN, PLACE_TYPE, canGoIn, idThere, isPage, isPlace, looseIn, readFileChoices, type AlvObject, type Destination, type Id, type Places, type Space, type SpaceKind } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useUi } from '../state/ui';
 import { asOne, noteFinal, say } from './acts';
 import { eraseSpace, moveTo } from './move';
 import type { Here } from './places';
-import { createSpace, dropWrapper, giveViews, setParent, setSpaceKind, unwrapPlace, wrapSpace } from './repo';
+import { createSpace, dropWrapper, giveViews, setFileRepository, setParent, setPlaceFiles, setSpaceKind, unwrapPlace, wrapSpace } from './repo';
 
 /**
  * An alvéole changes place (decision 0039). For the person they are all
@@ -89,6 +89,9 @@ export async function nestSpace(db: PowerSyncDatabase, places: Places, space: Sp
       return false;
     }
     const there = idThere(id, to.space.id);
+    // What it chose for its files stays its choice.
+    const { repository } = readFileChoices(places)(space.id, null);
+    if (repository && !only?.properties[FILES_IN]) await setPlaceFiles(db, there, String(repository.properties.repo));
     if (to.parentId) await setParent(db, there, null, to.parentId);
     await giveViews(db, { spaceId: space.id, placeId: null }, { spaceId: to.space.id, placeId: there });
     const left = await db.get<{ n: number }>("SELECT count(*) AS n FROM objects WHERE space_id = ? AND deleted_at IS NULL AND id NOT LIKE 'person:%'", [space.id]);
@@ -106,6 +109,7 @@ export async function raisePlace(db: PowerSyncDatabase, here: Here, object: AlvO
   return asOne('', async () => {
     const name = object.title.trim() || 'Sans titre';
     const from = holderOf(here, object.id);
+    const { repository } = readFileChoices(here.places)(object.spaceId, object.id);
     const spaceId = await createSpace(db, name, kind);
     await setParent(db, object.id, from, null);
     if (!(await moveTo(db, object.id, { id: spaceId, name }))) {
@@ -114,9 +118,11 @@ export async function raisePlace(db: PowerSyncDatabase, here: Here, object: AlvO
       return false;
     }
     if (object.typeId === PLACE_TYPE) await unwrapPlace(db, spaceId, object.id, isPage(object));
+    // Its files go on where they went, if that repository came along.
+    const kept = repository !== null && (await setFileRepository(db, spaceId, repository.id));
     noteFinal(`passage de ${quoted(name)} en alvéole à part`, 'Pour la remettre où elle était, déplace-la de nouveau.');
     useUi.getState().goToSpace(spaceId);
-    say(`${quoted(name)} est une alvéole à part, dans ${kind === 'group' ? 'Partagé' : 'Personnel'}.`);
+    say(`${quoted(name)} est une alvéole à part, dans ${kind === 'group' ? 'Partagé' : 'Personnel'}.${repository && !kept ? ` Ses nouvelles images et ses nouveaux fichiers vont sur Alvéa : un dépôt GitHub se choisit dans ses réglages.` : ''}`);
     return true;
   });
 }

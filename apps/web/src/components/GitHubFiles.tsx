@@ -1,43 +1,55 @@
-import { formatBytes, openableFiles, parseRepo, type AlvObject, type Id } from '@alvea/model';
+import { FILES_IN, ON_ACCOUNT, formatBytes, openableFiles, parseRepo, type AlvObject, type Id } from '@alvea/model';
 import { Box, FileText, HardDrive, Image, LoaderCircle, Search } from 'lucide-react';
 import { useState } from 'react';
 import { createRepository, fetchTree, getRepositoryFile, linkRepository } from '../data/github';
-import { sendFiles, useFiles } from '../data/files';
-import { useDb, useObjects, useObjectTypes, useSpaces } from '../data/hooks';
-import { setFileRepository } from '../data/repo';
+import { sendFiles, useGitHubError } from '../data/files';
+import { useDb, useObjects, useObjectTypes } from '../data/hooks';
+import { useFileChoice, useHere } from '../data/places';
+import { setFileRepository, setPlaceFiles } from '../data/repo';
 import { useUi } from '../state/ui';
 import { useAddFiles } from './Files';
 import { CHIP, FIELD, useGitHub } from './githubShared';
 
+const ACCOUNT = 'Alvéa (1 Go en tout)';
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * In an alvéole's settings: where its files and pictures are kept online
- * (decisions 0017, 0050). `inner`: in those of one that is in it, for which it
- * is the same choice.
+ * (decisions 0017, 0050). `placeId`: one that is in it, which goes along with
+ * those around it as long as it has no choice of its own.
  */
-export function FileStorage({ spaceId, inner = false }: { spaceId: Id; inner?: boolean }) {
+export function FileStorage({ spaceId, placeId = null }: { spaceId: Id; placeId?: Id | null }) {
   const db = useDb();
   const types = useObjectTypes().byKey;
-  const space = useSpaces().find((s) => s.id === spaceId);
+  const { places, spaces } = useHere();
+  const space = spaces.find((s) => s.id === spaceId);
   const repos = useObjects(spaceId).filter((o) => o.typeId === 'type.repository' && parseRepo(String(o.properties.repo ?? '')));
   const token = useGitHub((s) => s.token);
-  const githubError = useFiles((s) => s.githubError);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const chosen = repos.find((r) => r.properties.stores_files === true);
+  const place = placeId ? places.objects.get(placeId) : undefined;
+  const name = (place ? place.title : space?.name) || 'cette alvéole';
+  const { repository: chosen, at } = useFileChoice(spaceId, placeId);
+  const around = useFileChoice(spaceId, placeId && (places.parents.get(placeId) ?? null));
+  const githubError = useGitHubError(chosen);
+  const own = place ? at === place.id : chosen !== null;
   const open = chosen?.properties.is_private === false;
+  // It was chosen here, but did not come along, or was taken away since.
+  const said = place?.properties[FILES_IN];
+  const lost = place && !own && typeof said === 'string' ? said : null;
 
   // What waited for a place leaves at once.
-  const choose = (id: Id | null) => setFileRepository(db, spaceId, id).then(() => sendFiles(db));
+  const choose = (value: string) =>
+    (place ? setPlaceFiles(db, place.id, value === ON_ACCOUNT ? ON_ACCOUNT : String(places.objects.get(value)?.properties.repo ?? '') || null) : setFileRepository(db, spaceId, value || null)).then(() => sendFiles(db));
   const make = async () => {
     setBusy(true);
     setError(null);
     try {
-      const slug = (space?.name ?? 'alvea').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').toLowerCase();
-      const fullName = await createRepository({ name: `${slug}-fichiers`, description: `Fichiers de l’alvéole ${space?.name ?? ''}, rangés par Alvéa`, isPrivate: true });
+      const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
+      const fullName = await createRepository({ name: `${slug || 'alvea'}-fichiers`, description: `Fichiers de l’alvéole ${name}, rangés par Alvéa`, isPrivate: true });
       const { repositoryId } = await linkRepository(db, spaceId, fullName, types);
-      await choose(repositoryId);
+      await (place ? setPlaceFiles(db, place.id, fullName) : setFileRepository(db, spaceId, repositoryId));
+      void sendFiles(db);
     } catch (e) {
       setError(say(e));
     }
@@ -45,18 +57,19 @@ export function FileStorage({ spaceId, inner = false }: { spaceId: Id; inner?: b
   };
 
   return (
-    <div className={inner ? '' : 'mt-4 border-t border-line pt-4'} data-testid="file-storage">
+    <div className={place ? '' : 'mt-4 border-t border-line pt-4'} data-testid="file-storage">
       <label className="flex items-center gap-2 text-[13px] text-ink-muted">
         <HardDrive size={14} className="shrink-0" />
-        <span className="shrink-0">{inner ? 'Dans' : 'Ranger images et fichiers dans'}</span>
+        <span className="shrink-0">{place ? 'Dans' : 'Ranger images et fichiers dans'}</span>
         <select
           aria-label="Où ranger les images et les fichiers"
-          value={chosen?.id ?? ''}
+          value={!own ? '' : (chosen?.id ?? ON_ACCOUNT)}
           disabled={busy}
-          onChange={(e) => (e.target.value === 'new' ? void make() : void choose(e.target.value || null))}
+          onChange={(e) => void (e.target.value === 'new' ? make() : choose(e.target.value))}
           className="h-9 min-w-0 flex-1 rounded-xl bg-field px-2.5 text-ink ring-1 ring-line ring-inset"
         >
-          <option value="">Alvéa (1 Go en tout)</option>
+          <option value="">{place ? `Comme ${(around.at && places.objects.get(around.at)?.title) || space?.name || 'le reste'} : ${around.repository ? String(around.repository.properties.repo) : 'Alvéa'}` : ACCOUNT}</option>
+          {place && (around.repository || (own && !chosen)) && <option value={ON_ACCOUNT}>{ACCOUNT}</option>}
           {repos.map((r) => (
             <option key={r.id} value={r.id}>
               GitHub : {String(r.properties.repo)}
@@ -65,13 +78,18 @@ export function FileStorage({ spaceId, inner = false }: { spaceId: Id; inner?: b
           {token && <option value="new">un nouveau dépôt GitHub privé…</option>}
         </select>
       </label>
+      {lost && (
+        <p className="mt-1.5 text-[13px]">
+          Le dépôt {lost} n’est pas relié à {space?.name} : en attendant, tout va au même endroit que le reste.
+        </p>
+      )}
       <p className="mt-1.5 text-[12.5px] text-ink-faint">
         {!chosen
           ? 'Un dépôt GitHub laisse plus de place : 100 Mo par fichier, et plusieurs Go en tout.'
           : open
             ? 'Les nouveaux fichiers et modèles 3D y sont ajoutés (100 Mo par fichier).'
             : 'Tout ce qui s’ajoute y va : images des carnets, photos, fichiers, modèles 3D (100 Mo par fichier). Les membres de l’alvéole doivent avoir accès au dépôt pour les voir. Ce qui est déjà en ligne reste où c’est.'}
-        {inner && space ? ` Le choix vaut pour tout ${space.name}.` : ''}
+        {own ? ' Vaut aussi pour les alvéoles qui sont dedans, sauf celles qui ont leur propre choix.' : place && chosen ? ` Un autre choix ici ne vaudrait que pour ${name}.` : ''}
       </p>
       {open && (
         <p className="mt-1.5 text-[13px]">
@@ -79,12 +97,12 @@ export function FileStorage({ spaceId, inner = false }: { spaceId: Id; inner?: b
         </p>
       )}
       {chosen && !token && <p className="mt-1.5 text-[13px]">GitHub n’est pas connecté sur cet appareil : d’ici, les images des carnets et les photos des arbres vont sur Alvéa, et les fichiers attendent.</p>}
-      {inner && !token && (
+      {place && !token && (
         <button type="button" onClick={() => useUi.getState().setSpaceDialog({ mode: 'github', spaceId })} className={`${CHIP} mt-2.5`}>
           {chosen ? 'Connecter GitHub' : 'Choisir ou créer un dépôt'}
         </button>
       )}
-      {(error ?? (chosen && githubError)) && (
+      {(error ?? githubError) && (
         <p className="mt-1.5 text-[13px] text-danger" role="alert">
           {error ?? githubError}
         </p>

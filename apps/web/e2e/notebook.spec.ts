@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { addElement, readSheet, writeSheet } from '../../../packages/model/src/sheet-doc';
 import { fakeBackend, signIn } from './fake-backend';
 import { accountStorage, fileRepository, forgetBytes } from './fake-files';
-import { goInto, look, openSettings } from './nav';
+import { alveole, dock, goInto, look, openSettings } from './nav';
 
 /** Notebooks (decision 0048). */
 
@@ -199,15 +199,15 @@ test('someone else changes the same page: what each did stays', async ({ page })
 });
 
 /** A picture drawn by the browser, put on the page one is changing. */
-async function putPicture(page: Page, slot = on(page, 'picture').first()) {
-  const png = await page.evaluate(() => {
+async function putPicture(page: Page, slot = on(page, 'picture').first(), color = '#7a9') {
+  const png = await page.evaluate((fill) => {
     const canvas = document.createElement('canvas');
     [canvas.width, canvas.height] = [640, 480];
     const g = canvas.getContext('2d')!;
-    g.fillStyle = '#7a9';
+    g.fillStyle = fill;
     g.fillRect(0, 0, 640, 480);
     return canvas.toDataURL('image/png').split(',')[1]!;
-  });
+  }, color);
   await slot.click();
   const device = screen(page).getByRole('button', { name: 'Depuis l’appareil' });
   if (!(await device.isVisible())) await screen(page).getByRole('button', { name: 'Choisir l’image' }).click();
@@ -273,6 +273,74 @@ test('they stay on the account when the repository is one everyone can read', as
   await expect.poll(() => online.size, { timeout: 15_000 }).toBe(2);
   for (const path of online.keys()) expect(path).toMatch(/^[\w-]+\/[0-9a-f]{64}(\.thumb)?$/);
   expect(stored.size).toBe(0);
+});
+
+test('an alvéole in another has a repository of its own, the others keep to the one around', async ({ page }) => {
+  const { stored } = await fileRepository(page, { several: true });
+  const nouns = () => [...stored.keys()].filter((k) => !k.includes('.vignettes')).map((k) => k.replace(/-[0-9a-f]{8}\.png$/, '')).sort();
+  await notebook(page);
+  const storage = page.getByTestId('file-storage');
+  const choice = storage.getByLabel('Où ranger les images et les fichiers');
+  const picked = () => choice.evaluate((s: HTMLSelectElement) => s.selectedOptions[0]!.textContent);
+  await openSettings(page);
+  await choice.selectOption({ label: 'un nouveau dépôt GitHub privé…' });
+  await expect(storage).toContainText('sauf celles qui ont leur propre choix');
+  await page.keyboard.press('Escape');
+
+  const create = async (name: string) => {
+    await dock(page).getByRole('button', { name: 'Nouvelle alvéole', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Nouvelle alvéole' });
+    await dialog.getByRole('textbox').first().fill(name);
+    await dialog.getByRole('button', { name: 'Créer l’alvéole' }).click();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+    await look(page, 'Carnet');
+  };
+  await create('Cuisine');
+  // Nothing chosen here: the same as around.
+  await openSettings(page);
+  await expect.poll(picked).toBe('Comme Personnel : kilian/personnel-fichiers');
+  await page.keyboard.press('Escape');
+  await make(page, 'Recette', 'Tarte');
+  await putPicture(page);
+  await expect.poll(nouns, { timeout: 15_000 }).toEqual(['personnel-fichiers:fichiers/Tarte']);
+  await back(page);
+
+  await openSettings(page);
+  await choice.selectOption({ label: 'un nouveau dépôt GitHub privé…' });
+  await expect.poll(picked).toBe('GitHub : kilian/cuisine-fichiers');
+  await page.keyboard.press('Escape');
+  await make(page, 'Recette', 'Soupe');
+  await putPicture(page);
+  await expect.poll(nouns, { timeout: 15_000 }).toEqual(['cuisine-fichiers:fichiers/Soupe', 'personnel-fichiers:fichiers/Tarte']);
+  await back(page);
+
+  // Right in the one around, nothing changed.
+  await goInto(page, 'Personnel');
+  await openSettings(page);
+  await expect.poll(picked).toBe('GitHub : kilian/personnel-fichiers');
+  await page.keyboard.press('Escape');
+  await look(page, 'Carnet');
+  await make(page, 'Recette', 'Plage');
+  await putPicture(page, undefined, '#a57');
+  await expect.poll(nouns, { timeout: 15_000 }).toEqual(['cuisine-fichiers:fichiers/Soupe', 'personnel-fichiers:fichiers/Plage', 'personnel-fichiers:fichiers/Tarte']);
+  await back(page);
+
+  // Each comes back from where it is.
+  await forgetBytes(page);
+  await page.reload();
+  await alveole(page, 'Cuisine').or(leaves(page).first()).first().waitFor();
+  await look(page, 'Alvéoles');
+  await alveole(page, 'Cuisine').click();
+  await look(page, 'Carnet');
+  await expect(leaves(page)).toHaveCount(2);
+  for (const i of [0, 1]) await expect.poll(() => drawn(page, leaves(page).nth(i))).toBe(480);
+
+  // And back to the one around.
+  await openSettings(page);
+  await choice.selectOption({ label: 'Comme Personnel : kilian/personnel-fichiers' });
+  await expect(storage).toContainText('Un autre choix ici ne vaudrait que pour Cuisine');
+  await choice.selectOption({ label: 'Alvéa (1 Go en tout)' });
+  await expect(storage).toContainText('Un dépôt GitHub laisse plus de place');
 });
 
 test('a notebook becomes a PDF: all of it, or only the pages one kept to', async ({ page, context }) => {

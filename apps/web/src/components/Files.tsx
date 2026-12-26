@@ -2,9 +2,10 @@ import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, extensionOf, fileOf, formatBytes, thu
 import { Download, Focus, Grid3x3, LoaderCircle, Maximize2, Paperclip, Share2, Upload, Workflow, X, BookOpen } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAccount } from '../data/account';
-import { addFiles, typed, useBlob, useBlobUrl, useFileOnline, useFiles } from '../data/files';
+import { addFiles, typed, useBlob, useBlobUrl, useFileOnline, useFiles, useGitHubError } from '../data/files';
+import { useFileChoice } from '../data/places';
 import { createObject } from '../data/repo';
-import { useDb, useObjectIndex, useObjects, useObjectTypes, useRelationsOf } from '../data/hooks';
+import { useDb, useObjectIndex, useObjectTypes, useRelationsOf } from '../data/hooks';
 import type { ModelInfo, Viewer } from '../three/viewer';
 import { useUi } from '../state/ui';
 import { useGitHub } from './githubShared';
@@ -92,9 +93,10 @@ function ShareFile({ blob, name }: { blob: Blob; name: string }) {
 export function Whereabouts({ object, file }: { object: AlvObject; file: Pick<FileInfo, 'hash' | 'size' | 'stored'> }) {
   const signedIn = useAccount((s) => s.mode === 'account');
   const online = useFileOnline(object.spaceId, file.hash);
-  const { noStorage, githubError } = useFiles();
+  const { noStorage } = useFiles();
   const token = useGitHub((s) => s.token);
-  const repository = useObjects(object.spaceId).find((o) => o.typeId === 'type.repository' && o.properties.stores_files === true);
+  const { repository } = useFileChoice(object.spaceId, object.id);
+  const githubError = useGitHubError(repository);
   if (file.stored) {
     const { owner, name, path } = file.stored;
     return (

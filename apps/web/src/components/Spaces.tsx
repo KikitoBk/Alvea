@@ -342,7 +342,7 @@ function InnerSettings({ here, object, onClose }: { here: Here; object: AlvObjec
         </section>
         <section>
           <h3 className="mb-2 text-[13px] font-semibold text-ink-muted">Où vont les images et les fichiers</h3>
-          <FileStorage spaceId={space.id} inner />
+          <FileStorage spaceId={space.id} placeId={object.id} />
         </section>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={run(() => select(object.id))} className={PLAIN}>
