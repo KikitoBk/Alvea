@@ -159,7 +159,7 @@ test('pages take the order one gives them, of this notebook, and tags keep some'
 
   // The page one turned to goes to the trash: one is at the one that is left, not at what is gone.
   await expect(screen(page)).toHaveAttribute('aria-label', 'Une');
-  await screen(page).getByRole('button', { name: 'Tags et détails' }).click();
+  await screen(page).getByRole('button', { name: 'Tags de la page' }).click();
   await page.getByRole('button', { name: 'Mettre à la corbeille' }).click();
   await expect(screen(page)).toHaveAttribute('aria-label', 'Trois');
   await expect(screen(page)).toContainText('1 sur 1');

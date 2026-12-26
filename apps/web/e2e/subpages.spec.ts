@@ -126,7 +126,7 @@ test('pages are put elsewhere in the tree, and go to the trash together', async 
 
 test('a table in a page: its own rows, its settings, and the same objects everywhere', async ({ page }) => {
   await newDocument(page, 'Sprint');
-  await slash(page, 'base', /^Base de données/);
+  await slash(page, 'base', /^Tableau d’éléments/);
   // It asks what it shows, once.
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   await expect(settings).toBeVisible();

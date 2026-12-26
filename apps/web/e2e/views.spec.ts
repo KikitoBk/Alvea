@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enter, look, only, views, setView } from './nav';
+import { enter, look, only, views, setView, newView } from './nav';
 
 test('a view is configured in place: display, types, grouping, filters', async ({ page }) => {
   await page.goto('/?ensemble');
@@ -7,8 +7,7 @@ test('a view is configured in place: display, types, grouping, filters', async (
   await enter(page, 'Alvéa');
 
   // A new view, made a list of features, grouped by priority.
-  await setView(page);
-  await page.getByRole('button', { name: 'Nouvelle vue' }).click();
+  await newView(page);
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   const name = settings.getByLabel('Nom de la vue');
   await expect(name).toHaveValue('Nouvelle vue');

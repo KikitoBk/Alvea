@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alveole, dock, goInto, look, looking, views, setView, newPlace } from './nav';
+import { alveole, dock, goInto, look, looking, views, viewMenu, newPlace } from './nav';
 
 /** The tabs of an alvéole follow what is in it (decision 0049). */
 
@@ -64,7 +64,7 @@ test('an alvéole opens on what is in it, with the tabs that have something to s
   await expect(alveole(page, 'Voyage')).toBeVisible();
 });
 
-test('every other way is behind the dots: it stays there, and goes when one takes it away', async ({ page }) => {
+test('every other way is behind the dots: kept when one asks, and gone when one takes it away', async ({ page }) => {
   await page.goto('/');
   await goInto(page, 'Personnel');
   await make(page, 'Travaux', TASKS);
@@ -77,6 +77,14 @@ test('every other way is behind the dots: it stays there, and goes when one take
   await looking(page, 'Tableau');
   await expect(page.getByTestId('table-row')).toHaveCount(2);
   await shown(page, ['Kanban', 'Liste', 'Tableau']);
+  // To have a look, that is all: it goes with the next one, unless one keeps it.
+  await look(page, 'Liste');
+  await shown(page, ['Kanban', 'Liste']);
+  await look(page, 'Tableau');
+  await viewMenu(page, 'Garder dans les onglets');
+  await look(page, 'Liste');
+  await shown(page, ['Kanban', 'Liste', 'Tableau']);
+  await look(page, 'Tableau');
   // Open, it is there at once; closed too soon, the app has not written it yet.
   await expect.poll(() => page.evaluate(async () => (await (window as unknown as { alveaTestDb: Db }).alveaTestDb.get<{ n: number }>(`SELECT count(*) AS n FROM views WHERE config LIKE '%"tab":true%'`)).n)).toBe(1);
   await page.reload();
@@ -90,15 +98,13 @@ test('every other way is behind the dots: it stays there, and goes when one take
 
   // Taken away; that is an action like another.
   await look(page, 'Tableau');
-  await setView(page);
-  await page.getByRole('button', { name: 'Retirer des onglets' }).click();
+  await viewMenu(page, 'Retirer des onglets');
   await looking(page, 'Kanban');
   await shown(page, ['Kanban', 'Liste']);
   await page.keyboard.press('Control+z');
   await shown(page, ['Kanban', 'Liste', 'Tableau']);
   // One that came by itself too: it opens on the next one.
-  await setView(page);
-  await page.getByRole('button', { name: 'Retirer des onglets' }).click();
+  await viewMenu(page, 'Retirer des onglets');
   await shown(page, ['Liste', 'Tableau']);
   await looking(page, 'Liste');
 });

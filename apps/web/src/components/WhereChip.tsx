@@ -45,7 +45,7 @@ export function WhereChip({ object }: { object: AlvObject }) {
   if (isPlace(object))
     return (
       <span className="inline-flex min-w-0 items-center gap-1.5 text-ink-faint">
-        dans
+        <span className="in-[[data-testid=page-view]]:max-sm:hidden">dans</span>
         <button type="button" aria-label={`Dans ${name} : changer d’alvéole`} title="Déplacer" onClick={() => useUi.getState().setMovingPlace({ id: object.id })} className={look}>
           {label}
           <ChevronDown size={12} className="shrink-0 text-ink-faint" />
@@ -54,7 +54,7 @@ export function WhereChip({ object }: { object: AlvObject }) {
     );
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-ink-faint">
-      dans
+      <span className="in-[[data-testid=page-view]]:max-sm:hidden">dans</span>
       <Popover
         label="Où c’est rangé"
         buttonLabel={`Dans ${name} : changer d’alvéole`}

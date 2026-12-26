@@ -242,7 +242,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
           <TypeIcon name={type?.icon ?? ""} size={14} />
           {type?.name}
         </span>
-        <span className="flex min-w-0 text-[13px]">
+        <span className="flex min-w-0 text-[13px] max-sm:max-w-[42vw]">
           <WhereChip object={object} />
         </span>
         <Crumbs object={object} />

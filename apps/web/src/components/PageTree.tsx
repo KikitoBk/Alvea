@@ -276,7 +276,7 @@ export function PagesButton({ object, types }: { object: AlvObject; types: TypeI
   return (
     <>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-9 shrink-0 items-center gap-2 rounded-full px-3 text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
-        <ListTree size={16} /> Documents
+        <ListTree size={16} /> <span className="max-sm:sr-only">Documents</span>
       </button>
       {open &&
         createPortal(

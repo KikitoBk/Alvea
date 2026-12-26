@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alveole, dock, goInto, look, looking, setView } from './nav';
+import { alveole, dock, goInto, look, looking, newView } from './nav';
 
 /** Going from one alvéole to the next by the comb on the left, without leaving the views (decision 0041). */
 
@@ -65,8 +65,7 @@ test('a page closes on the view it was opened from; a view of one’s own stays 
   await look(page, 'Kanban');
   await through(page, 'Personnel', 'Kanban');
   // One of one's own, there only.
-  await setView(page);
-  await page.getByRole('button', { name: 'Nouvelle vue' }).click();
+  await newView(page);
   await page.keyboard.press('Escape');
   await looking(page, 'Nouvelle vue');
 

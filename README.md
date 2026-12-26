@@ -20,6 +20,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - **rappels et notifications** : avant une réunion ou une échéance, et à la sortie d'un épisode, d'un chapitre, d'un film ou d'un jeu qu'on suit (app fermée aussi, avec un compte et le serveur à jour, voir la décision 0032) ;
 - **une seule sorte d'alvéole**, dans d'autres autant qu'on veut, avec un type au choix (carnet, tâches, jeux et films, documents…) qui dit comment elle s'ouvre sans rien interdire ; toutes peuvent avoir les mêmes vues : liste, galerie, tableau, Kanban, calendrier, canvas, graphe, documents, pages de carnet, bilan (décisions 0045, 0049, 0052) ;
 - **un accueil qui mène partout** : toutes ses alvéoles, ce qui est prévu aujourd'hui, ce qu'on faisait en dernier ; tout se glisse vers une alvéole, et le clic droit dit ce qu'on peut faire (décision 0052) ;
+- **tags et filtres** : un tag s'écrit une fois et se retrouve partout, se renomme d'un coup ; au-dessus de chaque vue, on coche ce qu'on cherche, et on en fait une vue si on y revient (décision 0053) ;
 - vues réglables sur place (affichage, types, filtres, tri, regroupement, colonnes), dont Liste et Bilan (tableau de bord) ;
 - alvéoles : création, réglages, membres, suppression ; tout objet se déplace de l'une à l'autre avec ce qu'il contient ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
 - **notes libres** sur le canvas : double-cliquer pour écrire, cinq couleurs, taille au choix, « En faire une tâche » ;

@@ -104,3 +104,10 @@ it('a summary does not say a file lacks a status', () => {
   const { byGroup } = summarize([...things, obj('task')], byId, 'status', TODAY);
   expect(byGroup.at(-1)).toEqual({ item: null, count: 1 });
 });
+
+it('of an issue, shows the labels even empty and nothing GitHub left empty', () => {
+  const issue = typesIn(BASE_OBJECT_TYPES, 's').find((t) => t.key === 'issue')!;
+  const shown = foldFields(issue.properties, { number: 4, url: 'https://github.com/a/b/issues/4' }).shown.map((d) => d.key);
+  expect(shown).toEqual(expect.arrayContaining(['labels', 'assignees']));
+  for (const d of issue.properties) if (d.source === 'github' && !['labels', 'assignees', 'number', 'url', 'status'].includes(d.key)) expect(shown).not.toContain(d.key);
+});

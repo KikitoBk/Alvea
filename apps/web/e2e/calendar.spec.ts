@@ -95,9 +95,9 @@ test('the week, hour by hour: made where one points, moved by the quarter', asyn
   await calendar(page).getByRole('radio', { name: 'Semaine' }).click();
   await expect(calendar(page).getByRole('heading', { name: '14 – 20 décembre 2026' })).toBeVisible();
   const column = (date: string) => calendar(page).locator(`[data-hours="${date}"]`);
-  await column('2026-12-16').dblclick({ position: { x: 60, y: 10 * 48 + 10 } });
-  await panel(page).getByRole('textbox', { name: 'Titre' }).fill('Réunion');
-  await panel(page).getByRole('textbox', { name: 'Titre' }).blur();
+  await column('2026-12-16').click({ position: { x: 60, y: 10 * 48 + 10 } });
+  await page.keyboard.type('Réunion');
+  await page.keyboard.press('Enter');
   await expect(item(page, 'Réunion')).toContainText('10:00');
   expect((await propertiesOf(page, 'Réunion')).date).toBe('2026-12-16T09:00Z/2026-12-16T10:00Z');
 
@@ -276,9 +276,8 @@ test.describe('on a phone', () => {
     await day(page, '2026-12-18').tap();
     await expect(calendar(page).getByRole('region', { name: 'vendredi 18 décembre' })).toContainText('Playtest');
     await calendar(page).getByRole('button', { name: 'Ajouter le vendredi 18 décembre' }).tap();
-    await expect(panel(page).getByRole('textbox', { name: 'Titre' })).toBeVisible();
-    await panel(page).getByRole('textbox', { name: 'Titre' }).fill('Dîner');
-    await panel(page).getByRole('button', { name: 'Fermer' }).tap();
+    await page.getByRole('dialog', { name: 'Ajouter au calendrier' }).getByLabel('Nom').fill('Dîner');
+    await page.getByRole('dialog', { name: 'Ajouter au calendrier' }).getByRole('button', { name: 'Ajouter' }).tap();
     await expect(item(page, 'Dîner')).toBeVisible();
     expect((await propertiesOf(page, 'Dîner')).date).toBe('2026-12-18');
     // Nothing sticks out sideways.

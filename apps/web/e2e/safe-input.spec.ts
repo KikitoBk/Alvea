@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enter, look, tasks, setView, make as create } from './nav';
+import { enter, look, tasks, setView, newView, make as create } from './nav';
 
 /** What one is typing is kept however one leaves it, and dropped only by Escape. */
 
@@ -64,9 +64,8 @@ test('what one is typing is written when the app is put away', async ({ page }) 
 
 test('a view renamed, then left with a click elsewhere, keeps its name', async ({ page }) => {
   await openAlvea(page);
-  await setView(page);
+  await newView(page);
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
-  await settings.getByRole('button', { name: 'Nouvelle vue' }).click();
   await settings.getByLabel('Nom de la vue').fill('À faire en premier');
   await page.mouse.click(720, 880);
   await expect(settings).toBeHidden();

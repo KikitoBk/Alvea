@@ -527,6 +527,7 @@ function ActivitySection({ objectId, type }: { objectId: string; type: ObjectTyp
   // Names only matter once someone else writes: alone, history stays as it was.
   const names = useProfileNames();
   const me = currentUserId();
+  if (entries.length === 0) return null;
   return (
     <section className="px-5 pt-1 pb-4" data-testid="activity">
       <SectionTitle icon={<Clock size={13} />}>Historique</SectionTitle>

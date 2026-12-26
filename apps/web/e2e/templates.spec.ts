@@ -1,9 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { details } from './nav';
+import { details, isIn } from './nav';
 
 test.setTimeout(120_000);
 
 const editor = (page: Page) => page.getByTestId('page-editor');
+/** What a document is modelled on, from the button under its title. */
+async function model(page: Page, what: string) {
+  await page.getByTestId('page-view').getByRole('button', { name: 'Modèle', exact: true }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: what }).click();
+}
 const bar = (page: Page) => page.getByTestId('template-bar');
 const heading = (page: Page, name: string) => editor(page).getByRole('heading', { name, exact: true });
 const saved = (page: Page) => page.waitForTimeout(900); // a page is saved a moment after the last key
@@ -41,7 +46,7 @@ test('projects follow one GDD template: each keeps what it wrote, and takes the 
   await gddFor(page, 'GDD Phare', 'Projet Alvéa');
   await expect(bar(page)).toContainText('Suit le modèle GDD');
   await details(page);
-  await expect(page.getByTestId('context-panel').getByTestId('in-places').getByRole('button', { name: 'Projet Alvéa', exact: true })).toBeVisible();
+  await expect(isIn(page.getByTestId('context-panel'), 'Projet Alvéa')).toBeVisible();
   await rewrite(page, 'Le jeu en une phrase.', 'Un gardien répare son phare.');
   await saved(page);
   await gddFor(page, 'GDD Orbite');
@@ -93,7 +98,7 @@ test('projects follow one GDD template: each keeps what it wrote, and takes the 
 
   // On its own from now on: the text stays, the template no longer reaches it.
   await bar(page).getByRole('button', { name: 'Ne plus suivre' }).click();
-  await expect(bar(page)).toContainText('En faire un modèle');
+  await expect(bar(page)).toHaveCount(0);
   await expect(editor(page)).toContainText('Un gardien répare son phare.');
   await open(page, 'GDD Orbite');
   await bar(page).getByRole('button', { name: 'Ouvrir le modèle' }).click();
@@ -116,11 +121,11 @@ test('any document becomes a template, and one already written can follow it', a
     await saved(page);
   };
   await write('Fiche', ['## Résumé', 'En trois lignes', '## Suite']);
-  await bar(page).getByRole('button', { name: 'En faire un modèle' }).click();
+  await model(page, 'En faire un modèle');
   await expect(bar(page)).toContainText('Aucun document ne le suit');
 
   await write('Réunion', ['## Résumé', 'On garde le phare']);
-  await bar(page).getByLabel('Suivre un modèle').selectOption({ label: 'Fiche' });
+  await model(page, 'Fiche');
   await expect(bar(page)).toContainText('Suit le modèle Fiche');
   await expect(heading(page, 'Suite')).toBeVisible();
   await expect(heading(page, 'Résumé')).toHaveCount(1);

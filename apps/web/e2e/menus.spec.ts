@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dock, enter, inApp } from './nav';
+import { dock, enter, inApp, newView } from './nav';
 
 test.setTimeout(90_000);
 
@@ -44,8 +44,7 @@ test('makes each kind of thing from the list, without any shortcut', async ({ pa
   await expect(add).toBeVisible();
   await add.getByRole('button', { name: 'Fermer' }).click();
 
-  await openMenu(page);
-  await pick(page, 'Vue');
+  await newView(page);
   await expect(page.getByRole('dialog', { name: 'Réglages de la vue' }).getByLabel('Nom de la vue')).toHaveValue('Nouvelle vue');
   await page.keyboard.press('Escape');
 

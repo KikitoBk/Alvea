@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alveole, dock, goInto, look, looking, only, openSettings, views, setView, newPlace, make as create, atHome } from './nav';
+import { alveole, dock, goInto, look, looking, only, openSettings, views, setView, newPlace, make as create, atHome, isIn } from './nav';
 
 /** Alvéoles in alvéoles (decision 0038). */
 
@@ -74,8 +74,12 @@ test('everything at once is the alvéole’s own: all, a group, one in it', asyn
   // What is made there is in it.
   await only(page, 'Tâches');
   await page.getByRole('button', { name: 'Nouvelle ligne' }).click();
+  await page.keyboard.type('Une de plus');
+  await page.keyboard.press('Enter');
   await expect(page.getByTestId('table-row')).toHaveCount(11);
-  await expect(page.getByTestId('context-panel').getByTestId('in-places').getByRole('button', { name: 'Projet Alvéa', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.locator('input[value="Une de plus"]').click();
+  await expect(isIn(page.getByTestId('context-panel'), 'Projet Alvéa')).toBeVisible();
 });
 
 /** Decision 0045: there is only one sort of alvéole. */
@@ -157,7 +161,7 @@ test('an alvéole is made where one is, and what is made in it stays there', asy
   await looking(page, 'Documents');
   await expect(page.getByTestId('page-row')).toHaveText([/Game design/]);
   await create(page, 'Tâche');
-  await expect(page.getByTestId('context-panel').getByTestId('in-places').getByRole('button', { name: 'Jeu spatial', exact: true })).toBeVisible();
+  await expect(isIn(page.getByTestId('context-panel'), 'Jeu spatial')).toBeVisible();
   await page.getByTestId('context-panel').getByRole('button', { name: 'Fermer' }).click();
 
   // Another one in it.

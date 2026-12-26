@@ -212,21 +212,20 @@ test('sets labels and people from the repository’s own lists, and shows a pull
   const github = await setup(page);
   await open(page, 'Le graphe saute au chargement');
   const panel = page.getByTestId('context-panel');
-  const actions = panel.getByTestId('github-actions');
 
-  await actions.getByRole('button', { name: 'Étiquettes' }).click();
-  const labels = actions.getByTestId('github-pick-labels');
-  await labels.getByRole('button', { name: 'ui' }).click();
-  await labels.getByRole('button', { name: 'bug' }).click();
-  await labels.getByRole('button', { name: 'Enregistrer' }).click();
-  await expect(panel.locator('section').first()).toContainText('ui, bug');
+  // Each is put as one picks it: nothing to save.
+  const labels = panel.getByRole('group', { name: 'Étiquettes' });
+  await labels.getByRole('button', { name: 'Ajouter une étiquette' }).click();
+  await page.getByRole('option', { name: 'ui' }).click();
+  await page.getByRole('option', { name: 'bug' }).click();
+  await page.keyboard.press('Escape');
+  await expect(labels).toContainText(/ui.*bug/);
   await expect.poll(() => (github.issues.get(1)!.labels as Array<{ name: string }>).map((l) => l.name)).toEqual(['ui', 'bug']);
   expect(github.writes.at(-1)).toEqual({ method: 'PATCH', path: '/repos/kikitobk/alvea/issues/1', body: { labels: ['ui', 'bug'] } });
 
-  await actions.getByRole('button', { name: 'Personnes' }).click();
-  const people = actions.getByTestId('github-pick-assignees');
-  await people.getByRole('button', { name: 'camille' }).click();
-  await people.getByRole('button', { name: 'Enregistrer' }).click();
+  await panel.getByRole('button', { name: 'Ajouter une personne' }).click();
+  await page.getByRole('option', { name: 'camille' }).click();
+  await page.keyboard.press('Escape');
   await expect.poll(() => (github.issues.get(1)!.assignees as Array<{ login: string }>).map((a) => a.login)).toEqual(['camille']);
   await expect(page.getByTestId('activity')).toContainText('Assignée à : — → camille');
 
@@ -236,7 +235,7 @@ test('sets labels and people from the repository’s own lists, and shows a pull
   await page.getByTestId('github-section').getByRole('button', { name: 'Mettre à jour' }).click();
   await expect(page.getByTestId('github-section')).toContainText(/Déjà à jour|1 mis à jour/);
   await page.keyboard.press('Escape');
-  await expect(panel.locator('section').first()).toContainText('ui, bug');
+  await expect(labels).toContainText(/ui.*bug/);
 
   await open(page, 'Corrige le saut du graphe');
   await expect(panel.locator('section').first()).toContainText('graphe-stable → main');

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export const dock = (page: Page) => page.getByRole('navigation', { name: 'Navigation principale' });
 export const alveole = (page: Page, name: string | RegExp) => page.getByTestId('alveole').filter({ hasText: name }).first();
@@ -63,6 +63,13 @@ export async function setView(page: Page) {
   await ((await list.isVisible()) ? list : page.getByRole('button', { name: ADD, exact: true })).click();
   await page.getByRole('menuitem', { name: /^Régler cette vue/ }).click();
 }
+/** One of the lines behind the dots: a view of one's own, kept among the tabs, taken away from them. */
+export async function viewMenu(page: Page, what: string | RegExp) {
+  await page.getByRole('button', { name: ADD, exact: true }).click();
+  await page.getByRole('menu', { name: ADD }).getByRole('menuitem', { name: what }).click();
+}
+/** A view of one's own, with its settings open. */
+export const newView = (page: Page) => viewMenu(page, /^Une vue à toi/);
 /** What goes with the page that is open: its properties, its relations, its history. A text opens without. */
 export async function details(page: Page) {
   const button = page.getByRole('main').getByRole('button', { name: 'Détails', exact: true });
@@ -108,3 +115,16 @@ export async function enter(page: Page, name: string) {
   await goInto(page, name);
   await look(page, 'Tableau');
 }
+
+/** Puts tags on what `scope` shows, one after the other as one types them. */
+export async function addTags(scope: Locator, ...tags: string[]) {
+  const page = scope.page();
+  await scope.getByRole('button', { name: 'Ajouter un tag' }).click();
+  for (const tag of tags) {
+    await page.getByRole('combobox', { name: 'Chercher ou écrire un tag' }).fill(tag);
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.press('Escape');
+}
+/** The alvéole a thing is in, as its panel says it. */
+export const isIn = (scope: Locator | Page, name: string) => scope.getByRole('button', { name: new RegExp(`^Dans ${name}.* : changer d’alvéole$`) });

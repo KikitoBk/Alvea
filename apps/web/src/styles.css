@@ -674,6 +674,10 @@ html[data-lens] .liquid.liquid-dense {
   font-size: calc(16px * var(--reads, 1));
   font-weight: 600;
 }
+/* A panel in the middle, in the middle. */
+.react-flow__panel.bottom.center {
+  transform: translateX(-50%);
+}
 /* Top panels of full-bleed views: under the lens bar and, on a phone, under what one keeps to. */
 .react-flow__panel.under-bar {
   margin-top: 84px;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_OBJECT_TYPES } from './base-types';
 import { typesIn } from './own-types';
-import { statusChoices, tickOf, todayItems } from './today';
+import { startsAs, statusChoices, tickOf, todayItems } from './today';
 import type { AlvObject, PropertyValues } from './types';
 
 const types = new Map(typesIn(BASE_OBJECT_TYPES, 's').map((t) => [t.key, t]));
@@ -37,4 +37,10 @@ it('ticks what one has to do, not a film, a decision or an issue', () => {
   for (const key of ['media_item', 'document', 'issue', 'project', 'event', 'sheet']) expect(tickOf(types.get(key))).toBeNull();
   expect(statusChoices(types.get('task')).map((c) => c.value)).toEqual(['todo', 'in_progress', 'review', 'done']);
   expect(statusChoices(types.get('issue'))).toEqual([]);
+});
+
+it('starts what one has to do as to do, and says nothing of the rest', () => {
+  expect(startsAs(types.get('task'))).toEqual({ status: 'todo' });
+  for (const key of ['document', 'event', 'media_item']) expect(startsAs(types.get(key))).toEqual({});
+  expect(startsAs(undefined)).toEqual({});
 });

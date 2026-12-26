@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { fakeBackend, signIn } from './fake-backend';
-import { alveole, dock, enter, goInto, look, only, views, make as create } from './nav';
+import { alveole, dock, enter, goInto, look, only, views, make as create, addTags, isIn } from './nav';
 
 const SVG = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="${color}"/></svg>`;
 const picture = (route: Route) => route.fulfill({ contentType: 'image/svg+xml', body: SVG(route.request().url().includes('mqdefault') ? '#822' : '#268') });
@@ -72,7 +72,9 @@ test('a game and an anime are found, put in an alvéole, and followed', async ({
   await look(page, 'Galerie');
   await expect(page.getByTestId('poster')).toHaveCount(2);
   await page.getByTestId('poster').filter({ hasText: 'Frieren' }).click();
-  await panel.getByTestId('in-places').getByRole('button', { name: 'Retirer de Pour les vacances' }).click();
+  await isIn(panel, 'Pour les vacances').click();
+  await page.getByRole('dialog', { name: 'Où c’est rangé' }).getByRole('button', { name: 'Retirer de Pour les vacances' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('poster')).toHaveCount(1);
 
   // Added again: the same object.
@@ -93,19 +95,21 @@ test('videos and links come from a pasted or shared address, with alvéoles and 
   });
   const dialog = page.getByRole('dialog', { name: 'Ajouter un jeu, un film, un lien…' });
   await expect(dialog.getByLabel('Titre', { exact: true })).toHaveValue('Comment marche un moteur ionique');
-  await dialog.getByLabel('Tags').fill('espace, moteurs');
+  await addTags(dialog, 'espace', 'moteurs');
   await dialog.getByRole('button', { name: 'Ajouter la vidéo' }).click();
   const panel = page.getByTestId('context-panel');
   await expect(panel.getByTestId('video')).toBeVisible();
-  await expect(panel.getByLabel('Tags')).toHaveValue('espace, moteurs');
+  await expect(panel.getByRole('group', { name: 'Tags' })).toContainText('#espace');
+  await expect(panel.getByRole('group', { name: 'Tags' })).toContainText('#moteurs');
   // Two alvéoles, straight from the panel.
-  await panel.getByTestId('in-places').getByRole('button', { name: 'Autre' }).click();
+  await panel.getByRole('button', { name: /changer d’alvéole$/ }).click();
+  const where = page.getByRole('dialog', { name: 'Où c’est rangé' });
   for (const name of ['Espace', 'À montrer à Papa']) {
-    await panel.getByRole('button', { name: 'Nouvelle alvéole' }).click();
-    await panel.getByLabel('Nom de la nouvelle alvéole').fill(name);
+    await where.getByRole('combobox').fill(name);
     await page.keyboard.press('Enter');
-    await expect(panel.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(where.getByRole('option', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
   }
+  await page.keyboard.press('Escape');
   await panel.getByRole('button', { name: 'Marquer comme vue' }).click();
   await expect(page.getByRole('heading', { name: /Vue/ })).toBeVisible();
 
@@ -114,7 +118,9 @@ test('videos and links come from a pasted or shared address, with alvéoles and 
   await expect(dialog.getByLabel('Titre', { exact: true })).toHaveValue('Doc Godot');
   expect(new URL(page.url()).search).toBe('');
   await dialog.getByRole('checkbox', { name: 'Lien important' }).check();
-  await dialog.getByRole('group', { name: 'Alvéoles' }).getByRole('button', { name: 'Loisirs', exact: true }).click();
+  await dialog.getByRole('button', { name: /^Va dans/ }).click();
+  await page.getByRole('group', { name: 'Alvéoles' }).getByRole('button', { name: 'Loisirs', exact: true }).click();
+  await page.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Ajouter le lien' }).click();
   await expect(panel.getByRole('link', { name: 'Ouvrir le lien' })).toHaveAttribute('href', /docs\.godotengine\.org/);
   // Opened by the share, the app is at its Home.
