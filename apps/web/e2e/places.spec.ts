@@ -114,8 +114,8 @@ test('every alvéole is looked at in the same ways, one that was a list too', as
   await expect(page.getByTestId('poster')).toHaveCount(2);
   await look(page, 'Canvas');
   await expect(page.getByTestId('canvas-card')).toHaveCount(2);
-  // The games give the board nothing to follow: it is there because one asked for it.
-  await expect(views(page).getByRole('button')).toHaveText(['Galerie', 'Kanban', 'Liste', 'Tableau', 'Canvas']);
+  // The games give these nothing to follow: each was there while one looked, the canvas still is.
+  await expect(views(page).getByRole('button')).toHaveText(['Galerie', 'Liste', 'Canvas']);
 
   // Set for this one, and for no other.
   await look(page, 'Liste');

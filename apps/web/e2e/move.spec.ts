@@ -38,7 +38,7 @@ test('an alvéole made in the wrong one goes to the right one, with its games', 
   await page.route(/wikidata|wikipedia|steam/i, (route) => route.abort());
   await page.getByTestId('gallery-view').getByRole('button', { name: 'Ajouter' }).click();
   const add = page.getByTestId('add-media');
-  await expect(add.getByRole('button', { name: 'Mes jeux' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(add.getByRole('button', { name: 'Va dans Mes jeux : changer' })).toBeVisible();
   await add.getByLabel('Titre ou adresse').fill('Outer Wilds');
   await add.getByRole('button', { name: 'Ajouter Outer Wilds' }).last().click();
   await expect(add.getByRole('button', { name: 'Ajouté' })).toBeVisible();
@@ -88,7 +88,7 @@ test('a type of one’s own and its values follow to the other alvéole', async 
   await page.getByPlaceholder(/Chercher/).fill('Aloy');
   await page.getByRole('option', { name: /Aloy/ }).first().click();
   await panel(page).getByRole('button', { name: /Dans Alvéa/ }).click();
-  await panel(page).getByRole('menuitem', { name: 'Personnel' }).click();
+  await page.getByRole('group', { name: 'Déplacer vers' }).getByRole('button', { name: 'Personnel' }).click();
   await expect(panel(page).getByRole('button', { name: /Dans Personnel/ })).toBeVisible();
   await expect(panel(page)).toContainText('Personnage');
   await expect(panel(page)).toContainText('Race');
@@ -147,7 +147,7 @@ test('a file kept online is sent to the other alvéole before it leaves the firs
   const id = async (name: string) => (await sql(page, 'SELECT id FROM spaces WHERE name = ?', [name]))[0]!.id!;
   const [from, to] = [await id('Alvéa'), await id('Personnel')];
   await panel(page).getByRole('button', { name: /Dans Alvéa/ }).click();
-  await panel(page).getByRole('menuitem', { name: 'Personnel' }).click();
+  await page.getByRole('group', { name: 'Déplacer vers' }).getByRole('button', { name: 'Personnel' }).click();
   await expect.poll(() => order).toEqual([`+ ${from}`, `+ ${from}`, `+ ${to}`, `+ ${to}`, `- ${from}`, `- ${from}`]);
   expect([...stored].every((p) => p.startsWith(to))).toBe(true);
   // Taken back: the same way round.

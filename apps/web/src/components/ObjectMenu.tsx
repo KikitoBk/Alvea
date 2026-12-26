@@ -86,9 +86,9 @@ function OfObject({ object, types, close }: { object: AlvObject; types: TypeInde
   const tags = type?.properties.find((d) => d.key === 'tags' && isTags(d));
   const held = tagsOf(object);
   const [tagging, setTagging] = useState(false);
+  const token = useGitHub((s) => s.token);
   if (tagging && tags) return <TagPicker label={tags.label} value={held} spaceId={object.spaceId} onChange={(next) => void patchObject(db, object.id, { properties: { tags: next.length > 0 ? next : null } }, type)} />;
   // An issue or a pull request has GitHub's labels: the same gesture.
-  const token = useGitHub((s) => s.token);
   const labels = token && type?.properties.some((d) => d.key === 'labels') && parseGitHubObjectId(object.id) ? splitList(object.properties.labels) : null;
   if (tagging && labels) return <LabelPicker object={object} />;
   const run = (action: () => void) => () => {

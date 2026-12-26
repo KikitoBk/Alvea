@@ -72,7 +72,7 @@ test('every other way is behind the dots: kept when one asks, and gone when one 
   await open(page, 'Travaux');
   await add(page).click();
   const menu = page.getByRole('menu', { name: 'Options des vues' });
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Régler cette vue/, /^Calendrier/, /^Tableau/, /^Canvas/, /^Graphe/, /^Bilan/, /^Une vue à toi/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Régler cette vue/, /^Retirer des onglets/, /^Calendrier/, /^Tableau/, /^Canvas/, /^Graphe/, /^Bilan/, /^Une vue à toi/]);
   await menu.getByRole('menuitem', { name: /^Tableau/ }).click();
   await looking(page, 'Tableau');
   await expect(page.getByTestId('table-row')).toHaveCount(2);

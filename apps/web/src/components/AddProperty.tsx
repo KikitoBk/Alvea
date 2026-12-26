@@ -75,7 +75,7 @@ function NewProperty({ type, spaceId, onAdded }: { type: ObjectType; spaceId: Id
       <div className="mt-1 border-t border-line pt-1.5">
         <p className="px-2.5 pb-1 text-[12.5px] leading-snug text-ink-faint">Pour tout ce qui est « {type.name} » dans cette alvéole.</p>
         <button type="button" onClick={() => useUi.getState().setTypeDialog({ spaceId, typeId: type.id })} className="flex h-9 w-full items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-ink-muted hover:bg-ink/[0.06] hover:text-ink">
-          <SlidersHorizontal size={14} className="mx-px shrink-0" /> Régler celles qu’il a
+          <SlidersHorizontal size={14} className="mx-px shrink-0" /> Modifier ou retirer une propriété
         </button>
       </div>
     </div>

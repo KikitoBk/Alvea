@@ -99,7 +99,7 @@ test('on a canvas, a move is taken back, and making something goes as one', asyn
   const objects = (await sql(page, 'SELECT count(*) AS n FROM objects WHERE deleted_at IS NULL'))[0]!.n;
   await page.getByRole('toolbar', { name: 'Ajouter au canvas' }).getByRole('button', { name: 'Tâche' }).click();
   await expect.poll(async () => (await sql(page, 'SELECT count(*) AS n FROM objects WHERE deleted_at IS NULL'))[0]!.n).not.toBe(objects);
-  await page.getByRole('button', { name: 'Fermer' }).first().click();
+  await page.getByTestId('context-panel').getByRole('button', { name: 'Fermer' }).click();
   await page.waitForTimeout(300);
   await page.keyboard.press('Control+z');
   await expect(said(page)).toContainText('Annulé : création (Tâche)');

@@ -30,6 +30,7 @@ test('a view is configured in place: display, types, grouping, filters', async (
   // A typed filter waits for the end of typing, and keeps every letter.
   await settings.getByRole('button', { name: 'Ajouter un filtre' }).click();
   const row = settings.getByTestId('filter-row').nth(1);
+  await row.getByLabel('Champ').selectOption('title');
   await row.getByLabel('Valeur').pressSequentially('graphe', { delay: 30 });
   await expect(page.getByTestId('list-row')).toHaveCount(1);
   await expect(row.getByLabel('Valeur')).toHaveValue('graphe');
@@ -58,12 +59,12 @@ test('the dashboard sums up what its view selects', async ({ page }) => {
   await enter(page, 'Alvéa');
   await look(page, 'Bilan');
   const dash = page.getByTestId('dashboard-view');
-  await expect(dash).toContainText('21Objets dans cette vue');
+  await expect(dash).toContainText('21Éléments en tout');
   await expect(dash.getByRole('row', { name: /Tâches/ })).toContainText('10');
 
   // One kind of what is there, as in any view: only tasks.
   await only(page, 'Tâches');
-  await expect(dash).toContainText('10Objets dans cette vue');
+  await expect(dash).toContainText('10Éléments en tout');
   // One type: every status keeps its row, even at zero.
   await expect(dash.getByRole('row', { name: /En revue/ })).toBeVisible();
 });

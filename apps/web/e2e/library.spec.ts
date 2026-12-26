@@ -39,10 +39,14 @@ test('a game and an anime are found, put in an alvéole, and followed', async ({
   await plus(page);
   const dialog = page.getByRole('dialog', { name: 'Ajouter un jeu, un film, un lien…' });
   await expect(dialog.getByRole('radio', { name: 'Jeu' })).toHaveAttribute('aria-checked', 'true');
-  await dialog.getByRole('button', { name: 'Nouvelle alvéole' }).click();
-  await dialog.getByLabel('Nom de la nouvelle alvéole').fill('Pour les vacances');
+  await dialog.getByRole('button', { name: /^Va dans/ }).click();
+  const into = page.getByRole('dialog', { name: 'Où l’ajouter' });
+  await into.getByRole('button', { name: 'Nouvelle alvéole' }).click();
+  await into.getByLabel('Nom de la nouvelle alvéole').fill('Pour les vacances');
   await page.keyboard.press('Enter');
-  await expect(dialog.getByRole('button', { name: 'Pour les vacances' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(into.getByRole('button', { name: 'Pour les vacances' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('button', { name: 'Va dans Loisirs, Pour les vacances : changer' })).toBeVisible();
   await dialog.getByLabel('Titre ou adresse').fill('hades');
   await dialog.getByRole('button', { name: 'Ajouter Hades', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Ajouté' })).toBeVisible();
@@ -72,7 +76,7 @@ test('a game and an anime are found, put in an alvéole, and followed', async ({
   await look(page, 'Galerie');
   await expect(page.getByTestId('poster')).toHaveCount(2);
   await page.getByTestId('poster').filter({ hasText: 'Frieren' }).click();
-  await isIn(panel, 'Pour les vacances').click();
+  await panel.getByRole('button', { name: /^Dans .* et 1 autre : changer d’alvéole$/ }).click();
   await page.getByRole('dialog', { name: 'Où c’est rangé' }).getByRole('button', { name: 'Retirer de Pour les vacances' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('poster')).toHaveCount(1);

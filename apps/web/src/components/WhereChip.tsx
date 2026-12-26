@@ -29,6 +29,7 @@ export function WhereChip({ object }: { object: AlvObject }) {
   if (!space) return null;
   const first = mine[0] && places.objects.get(mine[0].toId)!;
   const name = first ? first.title || 'Sans titre' : space.name;
+  const all = `${name}${mine.length > 1 ? ` et ${mine.length - 1} autre${mine.length > 2 ? 's' : ''}` : ''}`;
   const label = (
     <>
       <Hexagon size={16}>{first ? spaceGlyph(first.title) : space.icon}</Hexagon>
@@ -57,7 +58,7 @@ export function WhereChip({ object }: { object: AlvObject }) {
       <span className="in-[[data-testid=page-view]]:max-sm:hidden">dans</span>
       <Popover
         label="Où c’est rangé"
-        buttonLabel={`Dans ${name} : changer d’alvéole`}
+        buttonLabel={`Dans ${all} : changer d’alvéole`}
         buttonTitle="Ranger ailleurs"
         buttonClass={look}
         width={296}

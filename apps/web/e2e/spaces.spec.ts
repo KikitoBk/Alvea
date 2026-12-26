@@ -26,7 +26,7 @@ test('creating and renaming an alvéole', async ({ page }) => {
   await name.press('Enter');
   await expect(dock.getByRole('button', { name: 'Menuiserie', exact: true })).toContainText('M');
   // Signed out: one member, me, and inviting asks to sign in first.
-  await expect(page.getByText('Toi (toi)')).toBeVisible();
+  await expect(page.getByText('Toi', { exact: true })).toBeVisible();
   await expect(page.getByText(/Pour partager cette alvéole, connecte-toi/)).toBeVisible();
 });
 

@@ -291,7 +291,7 @@ export function cardChoices(object: Pick<AlvObject, 'properties'>, type: ObjectT
 }
 
 /** What one looks for first in anything: always there, even empty. */
-const FIRST = new Set(['status', 'priority', 'due', 'date', 'assignee', 'tags', 'rating', 'labels', 'assignees']);
+const FIRST = new Set(['status', 'priority', 'due', 'date', 'place', 'assignee', 'tags', 'rating', 'labels', 'assignees']);
 /** Brought by something else: with nothing in it, there is nothing one could write. */
 const BROUGHT = new Set(['steam', 'catalog', 'google', 'github']);
 

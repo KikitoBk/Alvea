@@ -77,6 +77,7 @@ test('a filter typed, then left at once, is applied', async ({ page }) => {
   await setView(page);
   const settings = page.getByRole('dialog', { name: 'Réglages de la vue' });
   await settings.getByRole('button', { name: 'Ajouter un filtre' }).click();
+  await settings.getByLabel('Champ').selectOption('title');
   await settings.getByLabel('Valeur').fill('graphe');
   await page.mouse.click(720, 880);
   await expect(settings).toBeHidden();

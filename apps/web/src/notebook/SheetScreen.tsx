@@ -76,6 +76,7 @@ function Header({ object, types, page, onMode }: { object: AlvObject; types: Typ
   const leave = useUi((s) => s.leavePage);
   const db = useDb();
   const tags = tagsOf(object);
+  const open = useUi((s) => s.selectedId === object.id);
   return (
     <header className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-center gap-2 [&>*]:pointer-events-auto">
       <div className="liquid liquid-dense flex min-w-0 items-center rounded-full p-1">
@@ -111,19 +112,10 @@ function Header({ object, types, page, onMode }: { object: AlvObject; types: Typ
           value={tags}
           spaceId={object.spaceId}
           onChange={(next) => void patchObject(db, object.id, { properties: { tags: next.length > 0 ? next : null } }, types.of(object))}
-          foot={(close) => (
-            <button
-              type="button"
-              onClick={() => {
-                close();
-                useUi.getState().select(object.id);
-              }}
-              className="mx-2 mb-2 flex h-9 w-[calc(100%-16px)] items-center gap-2.5 rounded-xl px-2.5 text-[13px] text-ink-muted hover:bg-ink/[0.06] hover:text-ink"
-            >
-              <PanelRight size={14} className="shrink-0" /> Où elle est, ses liens, sa date
-            </button>
-          )}
         />
+        <button type="button" onClick={() => useUi.getState().select(open ? null : object.id)} aria-label="Détails" aria-pressed={open} title="Où elle est, ses liens, sa date, la corbeille" className={`${ROUND} ${open ? 'ui-active' : ''}`}>
+          <PanelRight size={18} />
+        </button>
         <button type="button" onClick={onMode} className={`flex h-11 items-center gap-2 rounded-full px-4 font-semibold ${page ? 'btn-amber' : 'hover:bg-ink/[0.07]'}`}>
           {page ? <BookOpen size={17} /> : <PencilLine size={17} />} {page ? 'Lire' : 'Modifier'}
         </button>

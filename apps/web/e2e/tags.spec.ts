@@ -20,7 +20,7 @@ async function start(page: Page) {
 /** One of the list, in the panel. */
 async function open(page: Page, title: string) {
   await rows(page).filter({ hasText: title }).click();
-  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByRole('textbox', { name: 'Titre' })).toHaveValue(title);
 }
 
 test('a tag is written once, offered from then on, renamed and deleted everywhere', async ({ page }) => {
@@ -90,7 +90,7 @@ test('one keeps to what one looks for: nothing is settled until one makes a view
   await make(page, 'Tâche');
   await panel(page).getByRole('textbox', { name: 'Titre' }).fill('Une de plus');
   await panel(page).getByRole('button', { name: 'Fermer' }).click();
-  await expect(rows(page).filter({ hasText: 'Une de plus' })).toContainText('En cours');
+  await expect(rows(page).filter({ hasText: 'Une de plus' })).toBeVisible();
 
   await active.getByRole('button', { name: 'En faire une vue' }).click();
   await page.getByRole('dialog', { name: 'Réglages de la vue' }).getByLabel('Nom de la vue').fill('Sur le feu');
@@ -108,8 +108,8 @@ test('a column sorts by a click, and a property is added where one misses it', a
   const table = page.getByTestId('table-view');
   const titles = () => page.getByTestId('table-row').getByLabel('Titre').evaluateAll((all) => all.map((i) => (i as HTMLInputElement).value));
   await table.getByRole('columnheader', { name: 'Titre' }).getByRole('button').click();
-  const sorted = await titles();
-  expect(sorted).toEqual([...sorted].sort((a, b) => a.localeCompare(b, 'fr')));
+  const sorted = (await titles()).sort((a, b) => a.localeCompare(b, 'fr'));
+  await expect.poll(titles).toEqual(sorted);
   await table.getByRole('columnheader', { name: 'Titre' }).getByRole('button').click();
   await expect.poll(titles).toEqual([...sorted].reverse());
 

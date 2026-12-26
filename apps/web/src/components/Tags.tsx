@@ -86,15 +86,10 @@ export function TagCell(props: Editing) {
   );
 }
 
-export function TagPopover({ buttonLabel, buttonTitle, buttonClass, button, align, foot, ...props }: Editing & { /** What else there is to say of it. */ foot?(close: () => void): ReactNode; buttonLabel: string; buttonTitle?: string; buttonClass: string; button: ReactNode; align?: 'left' | 'right' }) {
+export function TagPopover({ buttonLabel, buttonTitle, buttonClass, button, align, ...props }: Editing & { buttonLabel: string; buttonTitle?: string; buttonClass: string; button: ReactNode; align?: 'left' | 'right' }) {
   return (
     <Popover label={props.label} buttonLabel={buttonLabel} buttonTitle={buttonTitle} buttonClass={buttonClass} button={button} align={align} width={276}>
-      {(close) => (
-        <>
-          <TagPicker {...props} />
-          {foot?.(close)}
-        </>
-      )}
+      {() => <TagPicker {...props} />}
     </Popover>
   );
 }

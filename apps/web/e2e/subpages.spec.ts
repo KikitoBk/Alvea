@@ -137,13 +137,13 @@ test('a table in a page: its own rows, its settings, and the same objects everyw
   const table = page.getByTestId('embedded-view');
   await expect(table.getByTestId('table-row')).toHaveCount(0);
   for (const [i, name] of ['Dessiner la carte', 'Écrire les dialogues'].entries()) {
-    await table.getByRole('button', { name: 'Nouvelle ligne' }).click();
-    await expect(table.getByTestId('table-row')).toHaveCount(i + 1);
-    await expect(table.getByTestId('table-row').filter({ has: page.locator('input:focus') })).toHaveCount(1);
+    // One names it, then it is there; the next one follows.
+    if (i === 0) await table.getByRole('button', { name: 'Nouvelle ligne' }).click();
     await page.keyboard.type(name);
     await page.keyboard.press('Enter');
-    await expect(table.getByRole('textbox', { name: 'Titre' }).nth(0)).not.toHaveValue('');
+    await expect(table.getByTestId('table-row')).toHaveCount(i + 1);
   }
+  await page.keyboard.press('Escape');
   // Writing in a cell is not writing in the page.
   await expect(table).toHaveCount(1);
   await table.getByRole('textbox', { name: 'Nom de la vue dans la page' }).fill('À faire');
@@ -155,6 +155,7 @@ test('a table in a page: its own rows, its settings, and the same objects everyw
   // A filter, written with the page.
   await table.getByRole('button', { name: 'Régler cette vue' }).click();
   await settings.getByRole('button', { name: 'Ajouter un filtre' }).click();
+  await settings.getByLabel('Champ').selectOption('title');
   await settings.getByTestId('filter-row').getByRole('textbox').fill('carte');
   await expect(table.getByTestId('table-row')).toHaveCount(1);
   await settings.getByRole('button', { name: 'Fermer' }).click();

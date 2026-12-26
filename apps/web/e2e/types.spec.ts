@@ -40,13 +40,11 @@ async function addProperty(page: Page, name: string, kind: string, choices: stri
   }
 }
 async function newRow(page: Page, title: string) {
-  const rows = page.getByTestId('table-row');
-  const before = await rows.count();
   await page.getByRole('button', { name: 'Nouvelle ligne' }).click();
-  await expect(rows).toHaveCount(before + 1);
-  await rows.last().getByLabel('Titre').fill(title);
+  await page.keyboard.type(title);
   await page.keyboard.press('Enter');
   await expect(row(page, title)).toBeVisible();
+  await page.keyboard.press('Escape');
 }
 
 test('makes a type with its properties, and uses it in every kind of view', async ({ page }) => {
@@ -105,10 +103,12 @@ test('makes a type with its properties, and uses it in every kind of view', asyn
 test('adds properties to a built-in type, for one alvéole, and loses no value on the way', async ({ page }) => {
   await start(page);
   await tasks(page);
-  await page.getByTestId('table-view').getByRole('button', { name: 'Ajouter une propriété' }).click();
-  await addProperty(page, 'Lieu', 'Texte');
-  await dialog(page).getByRole('button', { name: 'Fermer' }).click();
   const table = page.getByTestId('table-view');
+  await table.getByRole('button', { name: 'Ajouter une propriété' }).click();
+  const adding = page.getByRole('dialog', { name: 'Nouvelle propriété' });
+  await adding.getByRole('combobox', { name: 'Nom de la propriété' }).fill('Lieu');
+  await page.keyboard.press('Enter');
+  await adding.getByRole('option', { name: 'Texte', exact: true }).click();
   await expect(table.getByRole('columnheader', { name: 'Lieu' })).toBeVisible();
   const lieu = (i: number) => page.getByTestId('table-row').nth(i).getByLabel('Lieu');
   for (const [i, text] of ['Forêt', 'Grotte', 'Forêt'].entries()) {
@@ -127,7 +127,8 @@ test('adds properties to a built-in type, for one alvéole, and loses no value o
   await expect(lieu(0)).toHaveValue('Forêt');
   await page.getByTestId('table-row').first().locator('td').first().click({ position: { x: 5, y: 12 } });
   await expect(panel(page).getByLabel('Lieu')).toHaveValue('Forêt');
-  await panel(page).getByRole('button', { name: 'Propriété', exact: true }).click();
+  await panel(page).getByRole('button', { name: 'Nouvelle propriété' }).click();
+  await adding.getByRole('button', { name: 'Modifier ou retirer une propriété' }).click();
   const property = dialog(page).getByTestId('own-property').filter({ hasText: 'Lieu' });
   await property.getByRole('button', { name: /^Lieu/ }).click();
   await property.getByLabel('Sorte de propriété').selectOption({ label: 'Choix' });
@@ -157,6 +158,7 @@ test('changes what an object is, and deletes a type without losing its objects',
   await page.keyboard.press('Enter');
 
   // A task for a while: the reward waits, unseen.
+  await row(page, 'Retrouver la clé').locator('td').first().click({ position: { x: 5, y: 12 } });
   await panel(page).getByTitle('Changer de type').click();
   await page.getByRole('menuitem', { name: 'Tâche', exact: true }).click();
   await expect(panel(page).getByText('Échéance')).toBeVisible();
