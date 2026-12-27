@@ -8,6 +8,7 @@ import { patchObject } from '../data/repo';
 import { shelf, useNotebookHere, useSheet } from '../data/sheets';
 import { useUi } from '../state/ui';
 import { justMade } from './NewSheet';
+import { useFound } from '../pages/found';
 import { SheetEditor } from './SheetEditor';
 import { SheetReader } from './SheetReader';
 import { ROUND } from './stage';
@@ -38,11 +39,20 @@ export default function SheetScreen({ first, types }: { first: Id; types: TypeIn
     if (at >= 0) was.current = at;
     else if (id !== first && pages.length > 0) setId(pages[Math.min(was.current, pages.length - 1)]!.id);
   }, [at, pages, id, first]);
+  // Opened from the search, what was looked for is lit; asked again from further on, one comes back to it.
+  const root = useRef<HTMLDivElement>(null);
+  const found = useUi((s) => s.found);
+  useEffect(() => {
+    if (found?.pageId !== first) return;
+    setId(first);
+    setEditing(false);
+  }, [found, first]);
+  useFound(id, root);
   // A page has the whole screen; what it is and where it is come beside it when asked.
   useLayoutEffect(() => useUi.getState().select(null), [id]);
   if (!object) return null;
   return createPortal(
-    <div className={`fixed inset-0 z-[25] ${editing ? '' : 'reader'}`} role="dialog" aria-label={object.title || 'Page sans titre'} data-testid="sheet-screen" data-mode={editing ? 'edit' : 'read'}>
+    <div ref={root} className={`fixed inset-0 z-[25] ${editing ? '' : 'reader'}`} role="dialog" aria-label={object.title || 'Page sans titre'} data-testid="sheet-screen" data-mode={editing ? 'edit' : 'read'}>
       {editing ? (
         <Editing key={id} object={object} types={types} before={pages[at - 1]?.id} after={at < 0 ? undefined : pages[at + 1]?.id} onShow={setId} onRead={() => setEditing(false)} />
       ) : (

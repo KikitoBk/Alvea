@@ -20,6 +20,7 @@ On peut réduire à un type, ou à l'endroit où l'on est. Ouvrir un passage ouv
 
 - Tous les mots doivent se trouver quelque part. Accents, majuscules et pluriels simples sont ignorés, les petits mots aussi ; entre guillemets, la suite exacte.
 - Dans un texte, un mot de quatre lettres ou moins doit commencer un mot (« art » ne trouve pas « carte »).
+- Les actions suivent la même règle. Un mot écrit en entier dans une page passe avant une action qui ne fait que commencer pareil (« ail » avant « Déplacer ailleurs »).
 - Le nom d'une alvéole trouve cette alvéole, pas tout son contenu.
 - Ce qui vient de GitHub en nombre (commits) passe après le reste.
 

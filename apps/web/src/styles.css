@@ -381,6 +381,15 @@ html[data-theme="miel"] ::highlight(alvea-found) {
   color: #fff3d6;
   background-color: #2a1503;
 }
+/* A page of a notebook has its own colours: a marker on the paper, dark on a note or a shape that is as light as the marker. */
+html .sheet ::highlight(alvea-found) {
+  color: #241406;
+  background-color: #ffc25e;
+}
+html .sheet [data-light] ::highlight(alvea-found) {
+  color: #fff3d6;
+  background-color: #2a1503;
+}
 [cmdk-item][data-selected="true"] {
   background: linear-gradient(90deg, rgb(255 181 71 / 0.16), rgb(255 181 71 / 0.04));
   box-shadow: inset 2px 0 0 var(--color-amber);

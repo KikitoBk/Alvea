@@ -218,7 +218,7 @@ export function SheetReader({ pages, object, onShow }: { pages: readonly AlvObje
         <div className="absolute top-0 left-0 will-change-transform" style={{ transform: `translate(${look.left}px, ${look.up}px)` }}>
           <div className="sheet-lying" style={{ width, height: (width * 210) / 148 }}>
             {shown.map((p) => (
-              <div key={p.id} ref={(el) => void (el ? leaves.current.set(p.id, el) : leaves.current.delete(p.id))} className="absolute inset-0" style={{ visibility: p.id === object.id ? 'visible' : 'hidden' }}>
+              <div key={p.id} data-leaf={p.id} ref={(el) => void (el ? leaves.current.set(p.id, el) : leaves.current.delete(p.id))} className="absolute inset-0" style={{ visibility: p.id === object.id ? 'visible' : 'hidden' }}>
                 <Leaf object={p} width={width} here={p.id === object.id} foot={foot} />
               </div>
             ))}

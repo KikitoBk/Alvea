@@ -63,6 +63,57 @@ test('a recipe is written on its page, kept, read and found', async ({ page }) =
   await expect(page.getByRole('option', { name: /Soupe au pistou/ })).toBeVisible();
 });
 
+test('one writes where one touches, line after line, and the search opens the page on the word', async ({ page }) => {
+  await notebook(page);
+  await make(page, 'Page blanche', '');
+  // A list just laid: each line after the other.
+  await screen(page).getByRole('button', { name: 'Liste', exact: true }).click();
+  for (const [i, line] of ['Farine', 'Ail', 'Œufs'].entries()) {
+    if (i > 0) await page.keyboard.press('Enter');
+    await page.keyboard.type(line, { delay: 15 });
+  }
+  const lines = on(page, 'checklist').locator('[data-item]');
+  await expect(lines).toHaveText(['Farine', 'Ail', 'Œufs']);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // A note is written wherever one touches it, and does not come over the list.
+  await screen(page).getByRole('button', { name: 'Note', exact: true }).click();
+  const note = on(page, 'note');
+  await note.click();
+  await page.keyboard.type('Demander à Mamie');
+  await expect(note).toContainText('Demander à Mamie');
+  const [a, b] = [(await note.boundingBox())!, (await on(page, 'checklist').boundingBox())!];
+  expect(a.y >= b.y + b.height || a.y + a.height <= b.y || a.x >= b.x + b.width || a.x + a.width <= b.x).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // Touched twice, the line one touched is the one that is written.
+  await lines.nth(1).getByText('Ail').click();
+  await lines.nth(1).getByText('Ail').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' rose');
+  await expect(lines).toHaveText(['Farine', 'Ail rose', 'Œufs']);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(700);
+  await back(page);
+
+  // Found by any of its words, short ones too, and lit where they are.
+  const lit = () => page.evaluate(() => [...(CSS.highlights.get('alvea-found') ?? [])].map((r) => (r as Range).toString()));
+  for (const [asked, words] of [['mamie', ['Mamie']], ['ail', ['Ail']], ['oeuf farine', ['Farine', 'Œufs']]] as const) {
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox').fill(asked);
+    // Before what one could do that only begins the same.
+    const first = page.getByRole('option').first();
+    await expect(first).toHaveAccessibleName(/^Sans titre/);
+    await first.click();
+    await expect(screen(page)).toHaveAttribute('data-mode', 'read');
+    await expect.poll(lit).toEqual(words);
+    await back(page);
+    await expect.poll(lit).toEqual([]);
+  }
+});
+
 test('what is on a page is carried, doubled, taken off, and one can go back', async ({ page }) => {
   await notebook(page);
   await make(page, 'Page blanche', '');

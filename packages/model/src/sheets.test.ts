@@ -10,6 +10,7 @@ import {
   fileNameOf,
   inTheirOrder,
   inkOn,
+  placeFor,
   isSheetContent,
   pageBlocks,
   pictureIn,
@@ -189,6 +190,25 @@ describe('moving things on a page', () => {
     expect(side.dx).toBe(-1);
     expect(side.guides).toEqual([{ axis: 'x', at: 100, from: 40, to: 97 }]);
     expect(snap(boundsOf({ x: 31, y: 61, w: 9, h: 9 }), [other], 0.5)).toEqual({ dx: 0, dy: 0, guides: [] });
+  });
+
+  it('something new covers nothing while there is room, and is always seen', () => {
+    const size = { w: 44, h: 40 };
+    const there: ReturnType<typeof boundsOf>[] = [];
+    for (let i = 0; i < 30; i++) {
+      const p = placeFor(size, there);
+      const b = boundsOf({ ...p, ...size });
+      if (i < 4) for (const o of there) expect(b.right <= o.left || b.left >= o.right || b.bottom <= o.top || b.top >= o.bottom).toBe(true);
+      expect(b.left).toBeGreaterThanOrEqual(0);
+      expect(b.top).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThan(SHEET.width);
+      expect(p.y).toBeLessThan(SHEET.height);
+      // Never exactly on another, where one would not see there are two.
+      if (i < 12) expect(there.some((o) => o.left === b.left && o.top === b.top)).toBe(false);
+      there.push(b);
+    }
+    // Alone, a little over the middle.
+    expect(placeFor(size, [])).toEqual({ x: 52, y: 65 });
   });
 
   it('goes against a side of the page', () => {

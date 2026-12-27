@@ -291,6 +291,26 @@ export function boundsOf(f: Frame): { left: number; right: number; top: number; 
   return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
 }
 
+/** Where something new goes: a little over the middle, or as near to it as there is room. On a page that is full, over the rest, but never right on another. */
+export function placeFor({ w, h }: { w: number; h: number }, others: readonly ReturnType<typeof boundsOf>[]): Point {
+  const start = { x: mm((SHEET.width - w) / 2), y: mm((SHEET.height - h) / 2 - 20) };
+  const gap = 3;
+  const free = ({ x, y }: Point) => others.every((o) => x + w + gap <= o.left || x - gap >= o.right || y + h + gap <= o.top || y - gap >= o.bottom);
+  const reach = (from: number, size: number, whole: number) => {
+    const out: number[] = [];
+    for (let v = from; v >= SHEET_MARGIN; v -= 4) out.push(v);
+    for (let v = from + 4; v + size <= whole - SHEET_MARGIN; v += 4) out.push(v);
+    return out.length > 0 ? out : [from];
+  };
+  const far = (p: Point) => Math.hypot(p.x - start.x, p.y - start.y);
+  const spots = reach(start.x, w, SHEET.width).flatMap((x) => reach(start.y, h, SHEET.height).map((y) => ({ x, y }))).sort((a, b) => far(a) - far(b));
+  const found = [start, ...spots].find(free);
+  if (found) return { x: mm(found.x), y: mm(found.y) };
+  let p = start;
+  while (p.y + 15 < SHEET.height && p.x + 15 < SHEET.width && others.some((o) => Math.abs(o.left - p.x) < 2 && Math.abs(o.top - p.y) < 2)) p = { x: p.x + 5, y: p.y + 5 };
+  return { x: mm(p.x), y: mm(p.y) };
+}
+
 /** Turned around its middle, as one sees it. */
 export function turned(f: Frame, turn: number): Frame {
   const c = centreOf(f);

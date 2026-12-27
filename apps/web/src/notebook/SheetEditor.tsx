@@ -7,6 +7,7 @@ import {
   boundsOf,
   flows,
   mm,
+  placeFor,
   rankBetween,
   resized,
   snap,
@@ -37,6 +38,17 @@ const ENDS: Grip[] = [{ u: 0, v: -1 }, { u: 0, v: 1 }];
 const written = (e: SheetElement) => e.kind !== 'picture' && !(e.kind === 'shape' && e.shape === 'line');
 
 /** What one's hand is doing, from where it began. */
+/** Puts the caret where a point is, in the words that are there; else it stays where writing begins. */
+function caretAt(el: HTMLElement | undefined, { x, y }: Point) {
+  const spot = document.caretPositionFromPoint?.(x, y);
+  const old = spot ? null : document.caretRangeFromPoint?.(x, y);
+  const [node, offset] = spot ? [spot.offsetNode, spot.offset] : [old?.startContainer, old?.startOffset ?? 0];
+  const words = (node instanceof HTMLElement ? node : node?.parentElement)?.closest<HTMLElement>('[contenteditable]');
+  if (!node || !words || !el?.contains(words)) return;
+  words.focus({ preventScroll: true });
+  window.getSelection()?.collapse(node, offset);
+}
+
 type Gesture = { id: string; from: Point; frame: Frame; moved: boolean; again: boolean } & ({ what: 'move' } | { what: 'pull'; grip: Grip } | { what: 'turn' });
 
 /** A page and what one does to it: carry, pull, turn, write; the tools are below. */
@@ -66,6 +78,18 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
     if (element && flows(element) && places.current.get(element.id)?.offsetHeight !== heightNow) measured((n) => n + 1);
   });
 
+  /** Where one touched it to write: the caret goes there. */
+  const aim = useRef<Point | null>(null);
+  useEffect(() => {
+    const p = aim.current;
+    aim.current = null;
+    if (writing && p) caretAt(places.current.get(writing), p);
+  }, [writing]);
+  const write = (id: string, e: { clientX: number; clientY: number }) => {
+    aim.current = { x: e.clientX, y: e.clientY };
+    setWriting(id);
+  };
+
   const pick = (id: string | null) => {
     setPicked(id);
     setPanel(null);
@@ -87,8 +111,9 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
     };
     const base = size[kind];
     const id = newId();
-    const h = base.h ?? 10;
-    const e: SheetElement = { id, kind, x: mm((SHEET.width - base.w) / 2), y: mm((SHEET.height - h) / 2 - 20), z: rankBetween(sheet.elements.at(-1)?.z ?? null, null), ...base, ...more };
+    // Those that grow as one writes: room for a few lines.
+    const h = base.h ?? (kind === 'checklist' ? 34 : 18);
+    const e: SheetElement = { id, kind, ...placeFor({ w: base.w, h }, sheet.elements.map((x) => boundsOf(frameOf(x)))), z: rankBetween(sheet.elements.at(-1)?.z ?? null, null), ...base, ...more };
     edit((doc) => addElement(doc, e));
     pick(id);
     if (kind === 'picture') {
@@ -209,7 +234,7 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
     }
     // Touched again, it is written in; an empty picture asks for one at once.
     if (g.what === 'move' && subject.kind === 'picture' && !subject.hash) setPanel('picture');
-    else if (g.what === 'move' && g.again && written(subject)) setWriting(g.id);
+    else if (g.what === 'move' && g.again && written(subject)) write(g.id, e);
   };
 
   useEffect(() => {
@@ -255,7 +280,11 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
       <div ref={stage} className="absolute inset-0 touch-none overflow-hidden" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={(e) => {
         const id = (e.target as HTMLElement).closest<HTMLElement>('[data-element]')?.dataset.element;
         const e2 = sheet.elements.find((x) => x.id === id);
-        if (e2 && written(e2)) setWriting(e2.id);
+        if (e2 && written(e2) && writing !== e2.id) write(e2.id, e);
+      }} onMouseDown={(e) => {
+        // Beside the words of what one writes in, the paper of a note, the box of a line: one goes on writing.
+        const target = e.target as HTMLElement;
+        if (writing && !target.isContentEditable && target.closest<HTMLElement>('[data-element]')?.dataset.element === writing) e.preventDefault();
       }} onWheel={(e) => (e.ctrlKey ? look.zoomAt(here(e as unknown as ReactPointerEvent), look.k * Math.exp(-e.deltaY / 220)) : look.pan({ x: -e.deltaX, y: -e.deltaY }))} data-testid="sheet-stage">
         <div className="absolute top-0 left-0" style={{ transform: `translate(${look.left}px, ${look.up}px)` }}>
           <div className="sheet-lying sheet-editing" data-writing={writing !== null || undefined}>

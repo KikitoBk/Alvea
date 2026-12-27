@@ -1,4 +1,4 @@
-import { insideOf, isAgendaOnly, matches, search, searchWords, isPlace, QUIET_TYPE_KEYS, type AlvObject, type Hit, type HitKind, type Mark, type SearchCache, type Space } from '@alvea/model';
+import { insideOf, isAgendaOnly, matches, search, searchWords, isPlace, QUIET_TYPE_KEYS, saysWhole, type AlvObject, type Hit, type HitKind, type Mark, type SearchCache, type Space } from '@alvea/model';
 import { Command } from 'cmdk';
 import { Check, ChevronDown, Palette, Search } from 'lucide-react';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -216,8 +216,11 @@ function Results({ spaces, types, onFirst, ...calls }: Props & { onFirst(value: 
     const named = by('named');
 const start = named[0]?.title[0]?.[0];
     const sure = start !== undefined && (start === 0 || !/[\p{L}\p{N}]/u.test(named[0]!.object.title[start - 1]!));
+    // "ail" is written on a page, when all that can be done with it is to move something "ailleurs".
+    const written = by('written');
+    const said = !sure && written.some((h) => h.passage && saysWhole(h.passage.text, query)) && !doing.some((a) => saysWhole(`${a.words} ${a.label}`, query));
     const called = alveoles.some((s) => matches(s.name, query) === 1);
-    groups.push(...(called ? [cells] : []), ...(sure ? [group('named'), act] : [act, group('named')]), ...(called ? [] : [cells]), group('written'), group('linked'));
+    groups.push(...(called ? [cells] : []), ...(said ? [group('written')] : []), ...(sure ? [group('named'), act] : [act, group('named')]), ...(called ? [] : [cells]), ...(said ? [] : [group('written')]), group('linked'));
   }
 
   // The first line is the one Enter opens, as the list changes; what is read from the database comes a moment after the window.

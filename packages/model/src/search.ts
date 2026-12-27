@@ -291,6 +291,13 @@ export function matches(text: string, query: string): number {
   const words = searchWords(query);
   const folded = fold(text);
   if (words.length === 0) return 1;
-  if (!words.every((w) => folded.includes(w))) return 0;
+  // As in what is written: "eau" is not in "nouveau".
+  if (!words.every((w) => place(folded, w, true) >= 0)) return 0;
   return folded.startsWith(words[0]!) ? 1 : 0.5;
+}
+
+/** Whether a text says every word asked, whole: "ail" is not said by "ailleurs". */
+export function saysWhole(text: string, query: string): boolean {
+  const words = searchWords(query);
+  return words.length > 0 && words.every((w) => marksIn(text, [w]).some(([a, b]) => !LETTER.test(text[a - 1] ?? ' ') && !LETTER.test(text[b] ?? ' ')));
 }

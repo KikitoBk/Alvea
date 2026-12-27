@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_OBJECT_TYPES, BASE_RELATION_TYPES, blockTexts, marksIn, matches, passageOf, personIn, search, searchWords, type AlvObject, type SearchCache, type SearchSource } from './index';
+import { BASE_OBJECT_TYPES, BASE_RELATION_TYPES, blockTexts, marksIn, matches, passageOf, personIn, saysWhole, search, searchWords, type AlvObject, type SearchCache, type SearchSource } from './index';
 
 const text = (t: string, id = t) => ({ id, type: 'paragraph', content: [{ type: 'text', text: t, styles: {} }], children: [] });
 const o = (title: string, type = 'task', more: Partial<AlvObject> = {}): AlvObject => ({ id: title, spaceId: 's', typeId: `type.${type}`, title, properties: {}, content: null, createdAt: '2026-01-01', updatedAt: '2026-01-01', deletedAt: null, ...more });
@@ -94,5 +94,11 @@ describe('search', () => {
     expect(matches('action réinitialiser données', 'reinit')).toBe(0.5);
     expect(matches('ajouter fichiers', 'ajouter des fichiers')).toBe(1);
     expect(matches('ajouter', 'retirer')).toBe(0);
+    // A short word is not looked for inside another.
+    expect(matches('nouveau document', 'eau')).toBe(0);
+    expect(matches('déplacer ailleurs', 'ail')).toBe(0.5);
+    expect(saysWhole('déplacer ailleurs', 'ail')).toBe(false);
+    expect(saysWhole('Farine, ail et œufs', 'ail oeuf')).toBe(true);
+    expect(saysWhole('Farine', '')).toBe(false);
   });
 });

@@ -66,7 +66,7 @@ function Element({ e, ground, title, spaceId, kept, small, bare, hands }: { e: S
   else if (e.kind === 'picture') inside = <Picture e={e} spaceId={spaceId} kept={kept} small={small} bare={bare} />;
   else inside = <Checklist e={e} writing={writing} bare={bare} ground={ground} hands={hands} />;
   return (
-    <div ref={(el) => hands.register?.(e.id, el)} data-element={e.id} data-kind={e.kind} className="sheet-element" style={style}>
+    <div ref={(el) => hands.register?.(e.id, el)} data-element={e.id} data-kind={e.kind} data-light={(behind && inkOn(behind) === SHEET_COLORS.ink) || undefined} className="sheet-element" style={style}>
       {inside}
     </div>
   );
@@ -77,15 +77,18 @@ function Words({ text, hint, writing, onText, onKey, focus = true }: { text: str
   const el = useRef<HTMLDivElement>(null);
   const start = useRef(text);
   if (!writing) start.current = text;
+  // Only as one starts to write: later, the caret is where one put it.
+  const first = useRef(focus);
+  first.current = focus;
   useEffect(() => {
-    if (!writing || !focus || !el.current) return;
+    if (!writing || !first.current || !el.current) return;
     el.current.focus({ preventScroll: true });
     const all = document.createRange();
     all.selectNodeContents(el.current);
     all.collapse(false);
     window.getSelection()?.removeAllRanges();
     window.getSelection()?.addRange(all);
-  }, [writing, focus]);
+  }, [writing]);
   if (!writing)
     return (
       <div className="sheet-words">

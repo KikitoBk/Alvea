@@ -21,11 +21,15 @@ export function useFound(pageId: Id, root: RefObject<HTMLElement | null>) {
     let moved = false;
     let again = 0;
     const show = () => {
-      const editor = root.current?.querySelector<HTMLElement>('.ProseMirror');
-      const at = editor && block ? editor.querySelector<HTMLElement>(`[data-id="${CSS.escape(block)}"]`) : null;
+      // The page of a notebook, else a document.
+      const paper = root.current?.querySelector<HTMLElement>(`[data-leaf="${CSS.escape(pageId)}"] .sheet`);
+      const editor = paper ?? root.current?.querySelector<HTMLElement>('.ProseMirror');
+      const at = editor && block ? editor.querySelector<HTMLElement>(['id', 'element', 'item'].map((by) => `[data-${by}="${CSS.escape(block)}"]`).join()) : null;
       if (!editor || (block && !at)) return false;
       const ranges = rangesOf(editor, words);
       lights()?.set(NAME, new Highlight(...ranges));
+      // Seen whole: there is nowhere to go.
+      if (paper) return true;
       const target = (ranges.find((r) => at?.contains(r.startContainer)) ?? ranges[0])?.startContainer.parentElement ?? at;
       const go = () => target?.scrollIntoView({ block: 'center' });
       go();
@@ -54,7 +58,7 @@ export function useFound(pageId: Id, root: RefObject<HTMLElement | null>) {
       document.removeEventListener('keydown', onKey);
       for (const event of ['wheel', 'touchmove'] as const) document.removeEventListener(event, onMove);
     };
-  }, [found, root]);
+  }, [found, root, pageId]);
 }
 
 function rangesOf(root: HTMLElement, words: readonly string[]): Range[] {
