@@ -244,6 +244,9 @@ test('its photos go to the private repository of the alvéole, and come back fro
   await page.keyboard.press('Control+v');
   await expect(tree.getByRole('button', { name: 'Voir l’image' })).toBeVisible();
   await expect.poll(() => [...stored.keys()].map((k) => k.replace(/[0-9a-f]{8,}/, '#')), { timeout: 15_000 }).toEqual([expect.stringMatching(/^fichiers\/[^/]+-#\.\w+$/), 'fichiers/.vignettes/#.webp']);
+  // Sent, and where it went is noted: only then can another device find it.
+  const noted = () => page.evaluate(async () => (await (window as unknown as { alveaTestDb: { getAll(sql: string): Promise<{ properties: string }[]> } }).alveaTestDb.getAll("SELECT properties FROM objects WHERE type_id = 'type.family_tree'")).map((r) => (JSON.parse(r.properties) as { kept_at?: string }).kept_at ?? ''));
+  await expect.poll(noted, { timeout: 15_000 }).toEqual([expect.stringContaining('fichiers/')]);
   await page.keyboard.press('Escape');
   await forgetBytes(page);
   await page.reload();

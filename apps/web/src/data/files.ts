@@ -523,6 +523,10 @@ export function useFileSender(db: PowerSyncDatabase) {
 const fetching = new Map<string, Promise<Blob>>();
 /** Not online either, as far as this visit knows: thumbnails are not asked for again and again. */
 const absent = new Set<string>();
+// One that arrives is there for whoever looks next, even if nobody was looking when it did.
+onBlobChange((key) => {
+  for (const asked of absent) if (key === '*' || asked.endsWith(` ${key}`)) absent.delete(asked);
+});
 
 export async function loadBlob(spaceId: Id, key: string, place: GitHubPlace | null = null): Promise<Blob> {
   const here = await getBlob(key);
@@ -574,7 +578,8 @@ export function useBlob(spaceId: Id, key: string | null, { quiet = false, place 
         // One key, one content: what is shown already never needs replacing.
         (blob) => alive && setState((s) => (s.blob ? s : { blob, error: null })),
         (e: unknown) => {
-          if (quiet && navigator.onLine) absent.add(asked);
+          // Unless it came while one was asking elsewhere.
+          if (quiet && navigator.onLine) void getBlob(key).then((r) => !r && absent.add(asked));
           if (!alive) return;
           setState((s) => (s.blob ? s : { blob: null, error: e instanceof Error ? e.message : String(e) }));
           // Someone may just be adding it: nothing tells when it reaches the account.
@@ -584,9 +589,7 @@ export function useBlob(spaceId: Id, key: string | null, { quiet = false, place 
     };
     load();
     const off = onBlobChange((k) => {
-      if (k !== key) return;
-      absent.delete(asked);
-      if (alive) load();
+      if (k === key && alive) load();
     });
     window.addEventListener('online', load);
     return () => {
