@@ -1,6 +1,6 @@
 # 0054 — Scanner une page ou une photo papier
 
-- Statut : proposée, sur la branche
+- Statut : adoptée
 - Date : 2026-12-27. Complète 0048.
 
 ## Contexte

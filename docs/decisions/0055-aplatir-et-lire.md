@@ -1,6 +1,6 @@
 # 0055 — Aplatir une page courbée, lire le texte d'une image
 
-- Statut : proposée, sur la branche
+- Statut : adoptée
 - Date : 2026-12-27. Complète 0054, 0048 et 0040.
 
 ## Contexte
