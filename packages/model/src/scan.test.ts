@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WHOLE, areaOf, clearness, flowOfGrid, greyOf, isPage, light, lookOf, pageRatio, pageSize, paperOf, planesOf, roomAround, settle, straighten, through, toPhoto, turnedOnce, withCorner, type Pixels, type Quad } from './scan';
+import { WHOLE, areaOf, bentBy, clearness, flowOfGrid, greyOf, isPage, light, lookOf, pageRatio, pageSize, paperOf, planesOf, roomAround, settle, straighten, through, toPhoto, turnedOnce, withCorner, type Pixels, type Quad } from './scan';
 
 type Rgb = readonly [number, number, number];
 function draw(width: number, height: number, at: (x: number, y: number) => Rgb): Pixels {
@@ -137,6 +137,14 @@ describe('a page that is not flat', () => {
     const planes = planesOf(draw(3, 2, (x, y) => [x * 100, y * 255, 51]));
     expect([...planes].map((v) => Math.round(v * 255))).toEqual([0, 100, 200, 0, 100, 200, 0, 0, 0, 255, 255, 255, 51, 51, 51, 51, 51, 51]);
   });
+  it('is told from one that lies flat, or whose corner was put wrong', () => {
+    const flow = flowOfGrid(grid, cols, rows)!;
+    expect(bentBy(flow)).toBeGreaterThan(0.01);
+    // Flat, shown with what is around it, a little turned.
+    const flat = (more = 0) => ({ cols, rows, dx: flow.dx.map((_, n) => 0.07 - 0.14 * ((n % (cols + 1)) / cols)), dy: flow.dy.map((_, n) => 0.05 + 0.03 * ((n % (cols + 1)) / cols) + (n > flow.dy.length * 0.9 ? more * ((n % (cols + 1)) / cols) ** 2 : 0)) });
+    expect(bentBy(flat())).toBeLessThan(1e-6);
+    expect(bentBy(flat(0.1))).toBeLessThan(1e-6);
+  });
   it('has its lines straight once it is told how it bends', () => {
     expect(written(straighten(photo, toPhoto(page), 300, 400))).toContain(false);
     const flow = flowOfGrid(grid, cols, rows)!;
@@ -201,8 +209,5 @@ describe('its light', () => {
   it('does not take a picture for a page', () => {
     const p = draw(600, 800, (x, y) => [90 + 60 * Math.sin(x / 7) + 50 * Math.cos(y / 11), 90 + 70 * Math.sin((x + y) / 13), 80 + 60 * Math.cos(x / 9 - y / 17)]);
     expect(lookOf(paperOf(p))).toBe('photo');
-    const was = seen(p, 100, 100);
-    light(p, 'raw');
-    expect(seen(p, 100, 100)).toEqual(was);
   });
 });

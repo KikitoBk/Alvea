@@ -1,5 +1,5 @@
 import type { Id, ViewDef, ViewRenderer } from '@alvea/model';
-import { Archive, CalendarSync, CircleDot, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenTool, Plus, RotateCcw, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
+import { Archive, CalendarSync, CircleDot, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenTool, Plus, RotateCcw, ScanLine, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import type { TypeIndex } from '../data/hooks';
@@ -53,6 +53,7 @@ export function usePaletteActions(types: TypeIndex, { onCreate, onAddFiles, onCr
     { words: 'action nouveau design créer dessiner maquette interface penpot', Icon: PenTool, label: 'Nouveau design', run: () => onCreate('design') },
     { words: 'action nouveau diagramme créer plantuml uml schéma classes séquence états carte mentale planning gantt', Icon: Workflow, label: 'Nouveau diagramme', run: () => onCreate('diagram') },
     { words: 'action nouvel arbre généalogique créer hestia généalogie famille ancêtres gedcom', Icon: TreeDeciduous, label: 'Nouvel arbre généalogique', run: () => onCreate('family_tree') },
+    { words: 'action scanner numériser photo papier recette livre page carnet nouvelle créer', Icon: ScanLine, label: 'Scanner une page', run: () => onCreate('scan') },
     { words: 'action ajouter fichiers importer image pdf modèle 3d stl glb', Icon: Paperclip, label: 'Ajouter des fichiers', run: onAddFiles },
     { words: 'ajouter jeu film série anime manga livre vidéo youtube lien', Icon: Clapperboard, label: 'Ajouter un jeu, un film, une vidéo, un lien…', run: () => setAddDialog({}) },
     { words: 'comptes reliés relier google agenda calendar calendrier événements importer synchroniser connecter', Icon: CalendarSync, label: 'Relier Google Agenda', run: () => setAccountsOpen(true) },

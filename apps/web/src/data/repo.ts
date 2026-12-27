@@ -84,6 +84,7 @@ import {
   type RowChange,
   type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace, FORM_WAY, formOf, viewsHere, type FormKey, type ViewPlace } from '@alvea/model';
 import { mergeContents, settleContent } from '../pages/merge';
+import type { Doc } from 'yjs';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal, rowsOf, say, settleActs } from './acts';
 import { currentUserId } from './user';
@@ -749,16 +750,18 @@ async function saveContent(db: PowerSyncDatabase, objectId: Id, given: unknown, 
 export const saveSheet = (db: PowerSyncDatabase, id: Id, content: unknown, known: unknown): Promise<void> => saveContent(db, id, content, known, nowIso(), false);
 
 /** What was read in a picture (decision 0055), once its page is closed. The app does it by itself: nothing to undo, no line in the history. */
-export async function savePictureText(db: PowerSyncDatabase, id: Id, elementId: string, reading: { of: string; text: string }): Promise<void> {
+export async function savePictureText(db: PowerSyncDatabase, id: Id, note: (doc: Doc) => void): Promise<void> {
   const row = await db.getOptional<{ content: string | null }>('SELECT content FROM objects WHERE id = ? AND deleted_at IS NULL', [id]);
   if (!row?.content) return;
   const known: unknown = JSON.parse(row.content);
-  const { patchElement, readSheet, writeSheet } = await import('@alvea/model/sheet-doc');
+  const { readSheet, writeSheet } = await import('@alvea/model/sheet-doc');
   const doc = readSheet(known, id);
-  patchElement(doc, elementId, { reading });
+  note(doc);
   await saveContent(db, id, writeSheet(doc), known, nowIso(), true);
   doc.destroy();
 }
+/** A scanned page takes its name from what is written on it, as long as it has none. */
+export const titleSheet = (db: PowerSyncDatabase, id: Id, title: string) => db.execute("UPDATE objects SET title = ?, updated_at = ? WHERE id = ? AND title = '' AND deleted_at IS NULL", [title, nowIso(), id]);
 
 /** A page of a notebook, made from a template, in the alvéole one is in. */
 export async function createSheet(db: PowerSyncDatabase, input: { spaceId: Id; placeId?: Id | null; type: ObjectType; title: string; sheet: Sheet; tags?: readonly string[] }): Promise<Id> {

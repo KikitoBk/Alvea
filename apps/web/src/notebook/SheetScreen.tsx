@@ -1,10 +1,11 @@
-import { tagsOf, type AlvObject, type Id } from '@alvea/model';
+import { readSheetBlocks, tagsOf, type AlvObject, type Id } from '@alvea/model';
 import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Expand, PanelRight, PencilLine, Redo2, Shrink, Tag, Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { TagPopover } from '../components/Tags';
 import { useDb, useObject, type TypeIndex } from '../data/hooks';
 import { patchObject } from '../data/repo';
+import { readPicture } from '../data/readings';
 import { shelf, useNotebookHere, useSheet } from '../data/sheets';
 import { useUi } from '../state/ui';
 import { justMade } from './NewSheet';
@@ -48,6 +49,11 @@ export default function SheetScreen({ first, types }: { first: Id; types: TypeIn
     setEditing(false);
   }, [found, first]);
   useFound(id, root);
+  // Scanned, and closed before it was read, or without network.
+  const db = useDb();
+  useEffect(() => {
+    if (object) for (const e of readSheetBlocks(object.content).elements) void readPicture(db, object, e);
+  }, [db, object?.id]);
   // A page has the whole screen; what it is and where it is come beside it when asked.
   useLayoutEffect(() => useUi.getState().select(null), [id]);
   if (!object) return null;

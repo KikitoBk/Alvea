@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   SHEET,
+  pictureSheet,
   SHEET_TEMPLATES,
   aligned,
   angleTo,
@@ -261,5 +262,21 @@ describe('a page drawn', () => {
     expect(tall.w / tall.h).toBeCloseTo(0.3, 1);
     expect(tall.y).toBeGreaterThan(0);
     expect(tall.y + tall.h).toBeLessThan(SHEET.height);
+  });
+});
+
+describe('a paper page that was scanned', () => {
+  const of = (ratio: number) => pictureSheet('p', { hash: 'one', ratio, unread: 'title' }).elements[0]!;
+  it('is the whole page when it has its shape, and never cut else', () => {
+    expect(of(0.707)).toMatchObject({ x: 0, y: 0, w: SHEET.width, h: SHEET.height });
+    const wide = of(1.4);
+    expect([wide.w, wide.w / wide.h!]).toEqual([SHEET.width, expect.closeTo(1.4)]);
+    expect(wide.y * 2 + wide.h!).toBeCloseTo(SHEET.height);
+    const ticket = of(0.4);
+    expect([ticket.h, ticket.w / ticket.h!]).toEqual([SHEET.height, expect.closeTo(0.4)]);
+  });
+  it('says until it is read that it was not', () => {
+    const sheet = pictureSheet('p', { hash: 'one', ratio: 0.7, unread: 'title' });
+    expect(readSheetBlocks(sheetContent(sheet)).elements[0]!.unread).toBe('title');
   });
 });

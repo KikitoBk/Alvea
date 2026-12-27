@@ -1,6 +1,6 @@
 import { ALL, turnedOnce, withCorner, type Quad, type ScanLook } from '@alvea/model/scan';
-import { ArrowLeft, BookOpen, Camera, Images, LoaderCircle, RotateCw, ScanLine, Scan as Frame } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { ArrowLeft, BookOpen, Camera, Images, LoaderCircle, RotateCw, ScanLine, Scan as Frame, Sun, SunDim, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ROUND } from '../notebook/stage';
 import { Scan } from './scanner';
@@ -9,38 +9,50 @@ import { useCamera } from './useCamera';
 /** What to do for each of the five: the reflection has to go elsewhere, the page stays whole. */
 const MOVES = ['Cadre la page bien en face.', 'Décale le téléphone vers la gauche.', 'Maintenant vers la droite.', 'Un peu vers le haut.', 'Et un peu vers le bas.'];
 const MANY = MOVES.length;
-const LOOKS: { look: ScanLook; name: string; title: string }[] = [
-  { look: 'page', name: 'Page', title: 'Papier blanc, lumière égale' },
-  { look: 'photo', name: 'Photo', title: 'Couleurs gardées, contraste réglé' },
-  { look: 'raw', name: 'Telle quelle', title: 'Redressée, rien d’autre' },
-];
 const CORNERS = ['en haut à gauche', 'en haut à droite', 'en bas à droite', 'en bas à gauche'];
 
-/** Of a book, one scans several pages: what one asked for the last goes for the next. */
-let curvedLast = false;
-
-type Step =
-  | { at: 'shoot' }
-  | { at: 'corners'; url: string; width: number; height: number; quad: Quad; sure: boolean; many: boolean }
-  | { at: 'done'; from: Extract<Step, { at: 'corners' }>; quad: Quad; look: ScanLook; curved: boolean; before: string; after: string; file: Blob; written: boolean; ratio: number; used: number; of: number };
+/** The photo one starts from: the first of them, and whether the page was found in it. */
+interface Photo {
+  url: string;
+  width: number;
+  height: number;
+  sure: boolean;
+  count: number;
+}
+interface Result {
+  photo: Photo;
+  quad: Quad;
+  look: ScanLook;
+  curved: boolean;
+  url: string;
+  file: Blob;
+  ratio: number;
+  used: number;
+}
+type Step = { at: 'shoot' } | { at: 'corners'; photo: Photo; quad: Quad } | ({ at: 'done' } & Result);
+const NAMES: Record<Step['at'], string> = { shoot: 'Scanner', corners: 'Les coins de la page', done: 'Résultat' };
 
 /**
- * A paper page made into a picture (decision 0054): the photo, its corners,
- * what comes of it. All of it is on the device. `onDone` gets a picture like
- * any other, and whether it has words on it.
+ * A paper page made into a picture (decision 0054): one photo, and what comes
+ * of it. What suits it is chosen here, its corners too when they are clear;
+ * all of that can be put right on the result. All of it is on the device.
+ * `onDone` gets a picture like any other, `keep` says where it goes.
  */
-export default function Scanner({ onDone, onClose }: { onDone(picture: File, written: boolean): Promise<void>; onClose(): void }) {
+export default function Scanner({ keep, onDone, onClose }: { keep: string; onDone(picture: File): Promise<void>; onClose(): void }) {
   const scan = useRef<Scan | null>(null);
-  const [step, setStep] = useState<Step>({ at: 'shoot' });
+  /** Where one is, over where one was: one goes back the way one came. */
+  const [steps, setSteps] = useState<Step[]>([{ at: 'shoot' }]);
+  const step = steps.at(-1)!;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const urls = useRef<string[]>([]);
-  const count = useRef(0);
   const urlOf = (blob: Blob) => {
     const url = URL.createObjectURL(blob);
     urls.current.push(url);
     return url;
   };
+  const next = (to: Step) => setSteps((all) => [...all, to]);
+  const instead = (to: Step) => setSteps((all) => [...all.slice(0, -1), to]);
 
   useEffect(() => {
     const mine = (scan.current = new Scan());
@@ -51,44 +63,60 @@ export default function Scanner({ onDone, onClose }: { onDone(picture: File, wri
     };
   }, []);
 
-  /** One thing at a time; what fails says so, and one is where one was. */
-  const doing = async (what: string, how: () => Promise<void>, sorry: string) => {
-    setBusy(what);
+  /** One thing at a time; what fails says so, and one is where one was. Nothing comes of it once one went back. */
+  const now = useRef(0);
+  const doing = async <T,>(what: string, how: (say: (what: string) => void) => Promise<T>, sorry: string): Promise<T | null> => {
+    const mine = ++now.current;
+    const say = (what: string | null) => now.current === mine && setBusy(what);
+    say(what);
     setError(null);
+    // What it needs is fetched the first time.
+    const long = setTimeout(() => say('Encore quelques secondes…'), 5000);
     try {
-      await how();
+      const made = await how((what) => (clearTimeout(long), say(what)));
+      return now.current === mine ? made : null;
     } catch {
-      setError(sorry);
+      if (now.current === mine) setError(sorry);
+      return null;
     } finally {
-      setBusy(null);
+      clearTimeout(long);
+      say(null);
     }
   };
-  const open = (photos: Blob[]) =>
-    doing(
-      'Recherche de la page…',
-      async () => {
-        count.current = photos.length;
-        const seen = await scan.current!.open(photos);
-        setStep({ at: 'corners', url: urlOf(photos[0]!), many: photos.length > 1, ...seen });
-      },
-      'Cette photo n’a pas pu être lue.',
+  const make = async (photo: Photo, quad: Quad, look: ScanLook | null, curved: boolean | null) => {
+    const many = photo.count > 1;
+    const made = await doing(
+      many ? 'Les photos sont posées l’une sur l’autre…' : curved ? 'La page est aplatie…' : 'La page est redressée…',
+      (say) => scan.current!.make(quad, look, curved, (done, of) => say(`Les photos sont posées l’une sur l’autre… ${Math.round((100 * done) / of)} %`)),
+      !navigator.onLine && (curved || many) ? `Il faut être en ligne une première fois pour ${curved ? 'aplatir une page' : 'réunir plusieurs photos'}.` : `La page n’a pas pu être ${curved ? 'aplatie' : 'redressée'}.`,
     );
-  const make = (from: Extract<Step, { at: 'corners' }>, quad: Quad, look: ScanLook | null, curved: boolean) =>
-    doing(
-      curved ? 'La page est aplatie, un peu plus lentement la première fois…' : from.many ? 'Les photos sont posées l’une sur l’autre…' : 'La page est redressée…',
-      async () => {
-        curvedLast = false;
-        const made = await scan.current!.make(quad, look, curved, (done, of) => setBusy(`Les photos sont posées l’une sur l’autre… ${Math.round((100 * done) / of)} %`));
-        curvedLast = curved;
-        setStep({ at: 'done', from: { ...from, quad }, quad, look: made.look, curved, before: urlOf(made.before), after: urlOf(made.after), file: made.after, written: made.written, ratio: made.ratio, used: made.used, of: count.current });
-      },
-      !navigator.onLine && (curved || from.many) ? `Il faut être en ligne une première fois pour ${curved ? 'aplatir une page' : 'réunir plusieurs photos'}.` : `La page n’a pas pu être ${curved ? 'aplatie' : 'redressée'}.`,
-    );
+    return made && ({ at: 'done', photo, quad, look: made.look, curved: made.curved, url: urlOf(made.picture), file: made.picture, ratio: made.ratio, used: made.used } satisfies Step);
+  };
+  const open = async (photos: Blob[]) => {
+    const seen = await doing('Recherche de la page…', () => scan.current!.open(photos), 'Cette photo n’a pas pu être lue.');
+    if (!seen) return;
+    const { quad, ...rest } = seen;
+    const photo: Photo = { url: urlOf(photos[0]!), count: photos.length, ...rest };
+    next({ at: 'corners', photo, quad });
+    // Found: one sees where, and it goes on by itself.
+    const done = photo.sure && (await make(photo, quad, null, null));
+    if (done) instead(done);
+  };
+  const straighten = async (photo: Photo, quad: Quad) => {
+    const done = await make(photo, quad, null, null);
+    if (done) next(done);
+  };
+  /** The same page, otherwise. */
+  const change = async (r: Result, by: Partial<Pick<Result, 'quad' | 'look' | 'curved'>>) => {
+    const done = await make(r.photo, by.quad ?? r.quad, by.look ?? r.look, by.curved ?? r.curved);
+    if (done) instead(done);
+  };
 
   const back = () => {
+    now.current++;
+    setBusy(null);
     setError(null);
-    if (step.at === 'done') setStep(step.from);
-    else if (step.at === 'corners') setStep({ at: 'shoot' });
+    if (steps.length > 1) setSteps(steps.slice(0, -1));
     else onClose();
   };
   const last = useRef(back);
@@ -110,23 +138,23 @@ export default function Scanner({ onDone, onClose }: { onDone(picture: File, wri
           <button type="button" onClick={back} aria-label={step.at === 'shoot' ? 'Fermer' : 'Revenir'} autoFocus className={ROUND}>
             <ArrowLeft size={19} />
           </button>
-          <p className="font-display pr-4 text-[16px] font-bold">{step.at === 'shoot' ? 'Scanner' : step.at === 'corners' ? 'Les coins de la page' : 'Résultat'}</p>
+          <p className="font-display pr-4 text-[16px] font-bold">{step.at === 'corners' && busy ? NAMES.shoot : NAMES[step.at]}</p>
         </div>
       </header>
       {step.at === 'shoot' && <Shoot onPhotos={(photos) => void open(photos)} live={(frame) => scan.current?.live(frame) ?? Promise.resolve(null)} warm={() => scan.current?.warm() ?? Promise.resolve()} busy={busy !== null} />}
-      {step.at === 'corners' && <Corners key={step.url} {...step} busy={busy !== null} onQuad={(quad) => setStep({ ...step, quad })} onNext={() => void make(step, step.quad, null, curvedLast)} />}
+      {step.at === 'corners' && <Corners key={steps.length} {...step.photo} quad={step.quad} busy={busy !== null} onQuad={(quad) => instead({ ...step, quad })} onNext={() => void straighten(step.photo, step.quad)} />}
       {step.at === 'done' && (
         <Done
           {...step}
+          keep={keep}
           busy={busy !== null}
-          onLook={(look) => void make(step.from, step.quad, look, step.curved)}
-          onCurved={() => void make(step.from, step.quad, step.look, !step.curved)}
-          onTurn={() => void make(step.from, turnedOnce(step.quad), step.look, step.curved)}
-          onKeep={() => void doing('La page est posée…', () => onDone(new File([step.file], 'Page scannée.jpg', { type: 'image/jpeg' }), step.written), 'La page n’a pas pu être enregistrée.')}
+          onCorners={() => next({ at: 'corners', photo: step.photo, quad: step.quad })}
+          onChange={(by) => void change(step, by)}
+          onKeep={() => void doing('La page est enregistrée…', () => onDone(new File([step.file], 'Page scannée.jpg', { type: 'image/jpeg' })), 'La page n’a pas pu être enregistrée.')}
         />
       )}
       {(busy || error) && (
-        <p role={error ? 'alert' : 'status'} className={`liquid liquid-dense pointer-events-none absolute bottom-22 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 font-medium ${error ? 'text-danger' : ''}`}>
+        <p role={error ? 'alert' : 'status'} className={`liquid liquid-dense pointer-events-none absolute left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 font-medium ${step.at === 'corners' && busy ? 'bottom-6' : 'bottom-24 max-md:bottom-40'} ${error ? 'text-danger' : ''}`}>
           {!error && <LoaderCircle size={16} className="shrink-0 animate-spin" />} {error ?? busy}
         </p>
       )}
@@ -215,13 +243,6 @@ function Shoot({ onPhotos, live, warm, busy }: { onPhotos(photos: Blob[]): void;
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col items-center gap-3">
-        <div role="group" aria-label="Combien de photos" className="liquid liquid-dense flex rounded-full p-1">
-          {[false, true].map((yes) => (
-            <button key={String(yes)} type="button" aria-pressed={many === yes} onClick={() => several(yes)} className={`h-11 rounded-full px-4 font-medium transition-colors ${many === yes ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
-              {yes ? 'Sans reflets, 5 photos' : 'Une photo'}
-            </button>
-          ))}
-        </div>
         {on || camera.state === 'asking' ? (
           <Room ratio={camera.ratio}>
             <video ref={camera.video} autoPlay muted playsInline className="absolute inset-0 size-full rounded-[22px] bg-well object-cover" />
@@ -243,12 +264,18 @@ function Shoot({ onPhotos, live, warm, busy }: { onPhotos(photos: Blob[]): void;
               ))}
             </div>
             {away && <p className="mt-2 text-danger">Il faut être en ligne une première fois pour réunir plusieurs photos.</p>}
+            {taken.length >= 3 && taken.length < MANY && (
+              <button type="button" disabled={busy} onClick={() => onPhotos(taken)} className="mt-2 rounded-full px-3 py-1.5 font-medium text-ink-muted hover:bg-ink/[0.07] hover:text-ink">
+                Ça suffit
+              </button>
+            )}
           </div>
         )}
       </div>
-      <div className="flex items-center justify-center gap-2.5">
-        <button type="button" disabled={busy} onClick={() => files.current?.click()} className={on ? QUIET : PRIMARY}>
-          <Images size={18} /> {many ? 'Choisir des photos' : 'Choisir une photo'}
+      {/* The one that takes the photo is in the middle, under the thumb. */}
+      <div className={on ? 'grid grid-cols-[1fr_auto_1fr] items-center gap-3 [&>:first-child]:justify-self-end [&>:last-child]:justify-self-start' : 'flex flex-wrap items-center justify-center gap-2.5'}>
+        <button type="button" disabled={busy} onClick={() => files.current?.click()} aria-label={many ? 'Choisir des photos' : 'Choisir une photo'} className={on ? QUIET : PRIMARY}>
+          <Images size={18} /> {on ? 'Choisir' : many ? 'Choisir des photos' : 'Choisir une photo'}
         </button>
         {on ? (
           <button type="button" onClick={() => void shoot()} disabled={busy || camera.taking} aria-label={many ? `Prendre la photo ${taken.length + 1} sur ${MANY}` : 'Prendre la photo'} className="btn-amber grid size-18 shrink-0 place-items-center rounded-full disabled:opacity-60">
@@ -259,11 +286,9 @@ function Shoot({ onPhotos, live, warm, busy }: { onPhotos(photos: Blob[]): void;
             <Camera size={18} /> {camera.state === 'off' ? 'Utiliser la caméra' : 'Prendre en photo'}
           </button>
         )}
-        {many && taken.length >= 3 && taken.length < MANY && (
-          <button type="button" disabled={busy} onClick={() => onPhotos(taken)} className={QUIET}>
-            Ça suffit
-          </button>
-        )}
+        <button type="button" disabled={busy} aria-pressed={many} onClick={() => several(!many)} title="Une page qui brille : cinq photos en font une sans reflet" className={many ? `${QUIET} ui-active` : QUIET}>
+          <SunDim size={18} /> Sans reflets
+        </button>
       </div>
       <input ref={files} type="file" accept="image/*" multiple={many} hidden aria-label="Choisir" onChange={(e) => (add([...(e.target.files ?? [])]), (e.target.value = ''))} />
       <input ref={phone} type="file" accept="image/*" capture="environment" hidden aria-label="Prendre" onChange={(e) => (add([...(e.target.files ?? [])]), (e.target.value = ''))} />
@@ -274,7 +299,7 @@ function Shoot({ onPhotos, live, warm, busy }: { onPhotos(photos: Blob[]): void;
 // ---------------------------------------------------------------------------
 // Its corners
 
-function Corners({ url, width, height, quad, sure, many, busy, onQuad, onNext }: { url: string; width: number; height: number; quad: Quad; sure: boolean; many: boolean; busy: boolean; onQuad(quad: Quad): void; onNext(): void }) {
+function Corners({ url, width, height, sure, quad, busy, onQuad, onNext }: Photo & { quad: Quad; busy: boolean; onQuad(quad: Quad): void; onNext(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState<number | null>(null);
   const grip = useRef({ x: 0, y: 0 });
@@ -292,8 +317,8 @@ function Corners({ url, width, height, quad, sure, many, busy, onQuad, onNext }:
   const p = held === null ? null : quad[held]!;
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-3 px-3">
-        <p className="text-center font-medium text-balance text-ink-muted">{sure ? 'Ajuste les coins s’il le faut.' : 'Je ne trouve pas la page : pose les quatre coins dessus.'}</p>
+      <div inert={busy} className="flex min-h-0 flex-1 flex-col items-center gap-3 px-3">
+        <p className={`text-center font-medium text-balance text-ink-muted ${busy ? 'invisible' : ''}`}>{sure ? 'Pose les quatre coins sur ceux de la page.' : 'Je ne trouve pas la page : pose les quatre coins dessus.'}</p>
         <Room ratio={width / height}>
           <div ref={box} className="absolute inset-0">
             <img src={url} alt="La photo prise" draggable={false} className="absolute inset-0 size-full rounded-[10px] select-none" />
@@ -327,12 +352,12 @@ function Corners({ url, width, height, quad, sure, many, busy, onQuad, onNext }:
           </div>
         </Room>
       </div>
-      <div className="flex items-center justify-center gap-2.5">
-        <button type="button" disabled={busy} onClick={() => onQuad(ALL)} className={QUIET}>
+      <div className={`flex items-center justify-center gap-2.5 ${busy ? 'invisible' : ''}`}>
+        <button type="button" onClick={() => onQuad(ALL)} className={QUIET}>
           <Frame size={18} /> Toute la photo
         </button>
-        <button type="button" disabled={busy} onClick={onNext} className={PRIMARY}>
-          {many ? 'Enlever les reflets' : 'Redresser'}
+        <button type="button" onClick={onNext} className={PRIMARY}>
+          Redresser
         </button>
       </div>
     </>
@@ -359,40 +384,29 @@ function Loupe({ url, at, ratio, box }: { url: string; at: { x: number; y: numbe
 // ---------------------------------------------------------------------------
 // What comes of it
 
-function Done({ before, after, ratio, look, curved, used, of, busy, onLook, onCurved, onTurn, onKeep }: { before: string; after: string; ratio: number; look: ScanLook; curved: boolean; used: number; of: number; busy: boolean; onLook(look: ScanLook): void; onCurved(): void; onTurn(): void; onKeep(): void }) {
-  const [was, setWas] = useState(false);
-  const show = useCallback((on: boolean) => () => setWas(on), []);
+function Done({ photo: { count }, url, ratio, quad, look, curved, used, keep, busy, onCorners, onChange, onKeep }: Result & { keep: string; busy: boolean; onCorners(): void; onChange(by: Partial<Pick<Result, 'quad' | 'look' | 'curved'>>): void; onKeep(): void }) {
+  const tool = (Icon: LucideIcon, label: string, title: string, onClick: () => void, on?: boolean) => (
+    <button type="button" onClick={onClick} disabled={busy} aria-pressed={on} title={title} className={`flex h-14 min-w-18 flex-col items-center justify-center gap-1 rounded-[16px] px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${on ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
+      <Icon size={19} /> {label}
+    </button>
+  );
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col items-center gap-3">
-        <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
-          <div role="group" aria-label="Aspect" className="liquid liquid-dense flex rounded-full p-1">
-            {LOOKS.map((l) => (
-              <button key={l.look} type="button" title={l.title} disabled={busy} aria-pressed={look === l.look} onClick={() => onLook(l.look)} className={`h-11 rounded-full px-4 font-medium whitespace-nowrap transition-colors max-sm:px-3 ${look === l.look ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
-                {l.name}
-              </button>
-            ))}
-          </div>
-          <div className="liquid liquid-dense flex rounded-full p-1">
-            <button type="button" onClick={onCurved} disabled={busy} aria-pressed={curved} title="La page d’un livre, un papier qui gondole : les lignes redeviennent droites" className={`flex h-11 items-center gap-2 rounded-full px-4 font-medium transition-colors ${curved ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
-              <BookOpen size={18} /> Aplatir
-            </button>
-            <button type="button" onClick={onTurn} disabled={busy} aria-label="Tourner" title="Tourner d’un quart de tour" className={ROUND}>
-              <RotateCw size={18} />
-            </button>
-          </div>
-        </div>
-        {of > 1 && used < of && <p className="text-center text-ink-muted">{used > 1 ? `${used} photos sur ${of} ont servi : les autres montraient mal la page.` : 'Les autres photos montraient mal la page : seule la première a servi.'}</p>}
+        {used < count && <p className="text-center text-ink-muted">{used > 1 ? `${used} photos sur ${count} ont servi : les autres montraient mal la page.` : 'Les autres photos montraient mal la page : seule la première a servi.'}</p>}
         <Room ratio={ratio}>
-          <img src={was ? before : after} alt={was ? 'Avant' : 'La page scannée'} draggable={false} className="absolute inset-0 size-full rounded-[4px] select-none" />
+          <img src={url} alt="La page scannée" draggable={false} className="absolute inset-0 size-full rounded-[4px] select-none" />
         </Room>
       </div>
-      <div className="flex items-center justify-center gap-2.5">
-        <button type="button" onPointerDown={show(true)} onPointerUp={show(false)} onPointerLeave={show(false)} onKeyDown={(e) => e.key === ' ' && setWas(true)} onKeyUp={show(false)} aria-pressed={was} title="Garde appuyé pour comparer" className={`${QUIET} touch-none select-none`}>
-          Voir avant
-        </button>
+      <div className="flex items-center justify-center gap-3 max-md:flex-col">
+        <div role="toolbar" aria-label="Corriger le résultat" className="liquid liquid-dense flex gap-1 rounded-[22px] p-1">
+          {tool(Frame, 'Coins', 'Replacer les coins de la page', onCorners)}
+          {tool(BookOpen, 'Aplatir', 'La page d’un livre, un papier qui gondole : les lignes redeviennent droites', () => onChange({ curved: !curved }), curved)}
+          {tool(Sun, 'Papier blanc', 'Sans ombre ni couleur de lampe. Pour une photo, mieux vaut l’enlever', () => onChange({ look: look === 'page' ? 'photo' : 'page' }), look === 'page')}
+          {tool(RotateCw, 'Tourner', 'D’un quart de tour', () => onChange({ quad: turnedOnce(quad) }))}
+        </div>
         <button type="button" disabled={busy} onClick={onKeep} className={PRIMARY}>
-          Poser sur la page
+          {keep}
         </button>
       </div>
     </>

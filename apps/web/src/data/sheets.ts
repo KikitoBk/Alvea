@@ -8,7 +8,7 @@ import { putBlob } from './blobs';
 import { hashOf, imageThumb, sendFiles, typed } from './files';
 import { useDb, useViewLayouts, useViews } from './hooks';
 import { useHere } from './places';
-import { savePictureText, saveSheet, setViewLayouts } from './repo';
+import { savePictureText, saveSheet, titleSheet, setViewLayouts } from './repo';
 import { objectsAt } from './tabs';
 
 /** Notebooks (decision 0048): the pages of an alvéole in the order one gave them, and a page being changed. */
@@ -56,10 +56,15 @@ const SAVED = Symbol('saved');
 const living = new Map<Id, Y.Doc>();
 
 /** What was read in a picture of a page, on the screen or not. Nobody did it: one does not go back on it. */
-export async function noteReading(db: PowerSyncDatabase, pageId: Id, elementId: string, reading: { of: string; text: string }): Promise<void> {
+export async function noteReading(db: PowerSyncDatabase, pageId: Id, { id, hash, text, title }: { id: string; hash: string; text: string; title: string }): Promise<void> {
+  const note = (doc: Y.Doc) => {
+    // Another picture took its place meanwhile.
+    if (sheetOf(doc).elements.find((e) => e.id === id)?.hash === hash) patchElement(doc, id, { unread: undefined, reading: text ? { of: hash, text } : undefined });
+  };
   const doc = living.get(pageId);
-  if (doc) doc.transact(() => patchElement(doc, elementId, { reading }));
-  else await savePictureText(db, pageId, elementId, reading);
+  if (doc) doc.transact(() => note(doc));
+  else await savePictureText(db, pageId, note);
+  if (title) await titleSheet(db, pageId, title);
 }
 
 /** A page being read or changed: what is on it, a way to change it, and to go back. */

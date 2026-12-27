@@ -38,7 +38,9 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
       useUi.getState().setAddDialog({ kind: adds, spaceId, placeId: placeId ?? within ?? insideId });
       return undefined;
     }
-    const type = typeKey ? allTypes.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
+    // A page of a notebook too, of paper.
+    const scan = typeKey === 'scan';
+    const type = scan ? allTypes.byKey.get('sheet') : typeKey ? allTypes.byKey.get(typeKey) : view ? defaultTypeFor(view, types) : types.byKey.get('task');
     if (!spaceId || !type) return undefined;
     if (type.key === 'file' || type.key === 'model3d') {
       latest.current.files?.();
@@ -52,7 +54,7 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
     }
     // Starts from a template, never as an object with nothing to show.
     if (type.key === 'sheet') {
-      useUi.getState().setSheetDialog({ spaceId, placeId: (typeKey ? placeId : within) ?? insideId });
+      useUi.getState().setSheetDialog({ spaceId, placeId: (typeKey ? placeId : within) ?? insideId, scan });
       return undefined;
     }
     // Made among what one keeps to: it has what they all have, or it would vanish as it comes.

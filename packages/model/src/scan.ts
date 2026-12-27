@@ -269,6 +269,27 @@ export function flowOfGrid(grid: ArrayLike<number>, cols: number, rows: number):
 }
 
 /**
+ * How much the lines written on it bend, in parts of the page: how far from
+ * straight each one is at its worst, and of these the one in the middle, for
+ * an edge or a corner that is not where it was said tells nothing of the rest.
+ */
+export function bentBy({ cols, rows, dy }: Flow): number {
+  const lines = Array.from({ length: rows + 1 }, (_, r) => {
+    const at = (c: number) => dy[r * (cols + 1) + c]!;
+    let [mean, slope, own] = [0, 0, 0];
+    for (let c = 0; c <= cols; c++) mean += at(c) / (cols + 1);
+    for (let c = 0; c <= cols; c++) {
+      slope += (c - cols / 2) * at(c);
+      own += (c - cols / 2) ** 2;
+    }
+    let worst = 0;
+    for (let c = 0; c <= cols; c++) worst = Math.max(worst, Math.abs(at(c) - mean - (slope / own) * (c - cols / 2)));
+    return worst;
+  });
+  return lines.sort((a, b) => a - b)[lines.length >> 1]!;
+}
+
+/**
  * The page as if one looked at it from right above. `m` takes a point of the
  * page to the photo. What the photo does not show has no alpha, and less of it
  * near its edges.
@@ -319,10 +340,9 @@ export function straighten(photo: Pixels, m: readonly number[], width: number, h
 
 /**
  * `page`: the paper is white wherever the light fell. `photo`: a picture, only
- * its darkest and its lightest are set right. `raw`: as it was taken.
+ * its darkest and its lightest are set right.
  */
-export const SCAN_LOOKS = ['page', 'photo', 'raw'] as const;
-export type ScanLook = (typeof SCAN_LOOKS)[number];
+export type ScanLook = 'page' | 'photo';
 
 interface Paper {
   /** How light the paper is in each cell, also under what is printed on it. */
@@ -433,7 +453,7 @@ export const lookOf = (paper: Pick<Paper, 'part'>): ScanLook => (paper.part > 0.
 /** Evens the light, in place. */
 export function light(p: Pixels, look: ScanLook, paper: Paper = paperOf(p)): void {
   if (look === 'page') whiten(p, paper);
-  else if (look === 'photo') level(p);
+  else level(p);
 }
 
 function whiten({ data, width, height }: Pixels, { field, cols, rows, tint }: Paper): void {

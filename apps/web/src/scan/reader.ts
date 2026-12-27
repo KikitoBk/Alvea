@@ -1,6 +1,6 @@
-import { textRead } from '@alvea/model/reading';
+import { textRead, titleRead } from '@alvea/model/reading';
 import french from '@tesseract.js-data/fra/4.0.0_best_int/fra.traineddata.gz?url';
-import { OEM, createWorker, type Worker as Reader, type WorkerParams } from 'tesseract.js';
+import { OEM, PSM, createWorker, type Worker as Reader, type WorkerParams } from 'tesseract.js';
 import core from 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url';
 import script from 'tesseract.js/dist/worker.min.js?url';
 
@@ -24,7 +24,8 @@ const wake = () =>
     );
     const reader = await new Promise<Reader>((done, fail) => createWorker('fra', OEM.LSTM_ONLY, { workerPath: script, corePath: core, langPath: where, workerBlobURL: false, cacheMethod: 'none', errorHandler: fail }).then(done, fail));
     // Ink is told from paper around each place (Sauvola): a photo is never lit the same all over. Wide enough for a title.
-    await reader.setParameters({ thresholding_method: '2', thresholding_window_size: '0.8' } as Partial<WorkerParams>);
+    // It looks for titles and columns first: taken for one block, a page loses a title larger than the rest four times out of ten.
+    await reader.setParameters({ thresholding_method: '2', thresholding_window_size: '0.8', tessedit_pageseg_mode: PSM.AUTO } as Partial<WorkerParams>);
     return reader;
   })().catch((e: unknown) => {
     waking = null;
@@ -62,14 +63,15 @@ async function sheetOf(picture: Blob): Promise<Blob> {
   }
 }
 
-/** Empty: nothing that can be read. */
-export function readText(picture: Blob): Promise<string> {
+/** Empty: nothing that can be read, or nothing that stands out as its title. */
+export function readPage(picture: Blob): Promise<{ text: string; title: string }> {
   const work = line.then(async () => {
     clearTimeout(rest);
     try {
       const reader = await wake();
       const { data } = await reader.recognize(await sheetOf(picture), {}, { text: false, blocks: true });
-      return textRead((data.blocks ?? []).flatMap((b) => b.paragraphs));
+      const paragraphs = (data.blocks ?? []).flatMap((b) => b.paragraphs);
+      return { text: textRead(paragraphs), title: titleRead(paragraphs) };
     } finally {
       rest = setTimeout(() => {
         void waking?.then((r) => r.terminate());

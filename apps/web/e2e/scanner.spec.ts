@@ -81,7 +81,9 @@ test('a page taken in photo is found, straightened, whitened and laid on the pag
   // Nothing of it is there before one scans.
   expect(await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /opencv/.test(n)))).toEqual([]);
   await scanner(page).getByLabel('Choisir', { exact: true }).setInputFiles(files(await photos(page, [null])));
-  await expect(scanner(page).getByText('Ajuste les coins s’il le faut.')).toBeVisible();
+  // Its corners are clear: what comes of it is there at once. They can be put right.
+  await expect(scanner(page).getByAltText('La page scannée')).toBeVisible();
+  await scanner(page).getByRole('button', { name: 'Coins' }).click();
 
   // Each corner is on the one of the page.
   const photo = (await scanner(page).getByAltText('La photo prise').boundingBox())!;
@@ -110,11 +112,14 @@ test('a page taken in photo is found, straightened, whitened and laid on the pag
   await page.mouse.up();
 
   await scanner(page).getByRole('button', { name: 'Redresser' }).click();
-  await expect(scanner(page).getByRole('button', { name: 'Page', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await scanner(page).getByRole('button', { name: 'Photo', exact: true }).click();
-  await expect(scanner(page).getByRole('button', { name: 'Photo', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await scanner(page).getByRole('button', { name: 'Page', exact: true }).click();
-  await expect(scanner(page).getByRole('button', { name: 'Page', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // It lies flat, and is white paper. Each can be said otherwise.
+  const white = scanner(page).getByRole('button', { name: 'Papier blanc' });
+  await expect(white).toHaveAttribute('aria-pressed', 'true');
+  await expect(scanner(page).getByRole('button', { name: 'Aplatir' })).toHaveAttribute('aria-pressed', 'false');
+  await white.click();
+  await expect(white).toHaveAttribute('aria-pressed', 'false');
+  await white.click();
+  await expect(white).toHaveAttribute('aria-pressed', 'true');
   await lay(page);
   // An A4, whole: its paper is white on both sides, though the lamp was on the left.
   const ratio = await screen(page).locator('.sheet-picture img').evaluate((i: HTMLImageElement) => i.naturalWidth / i.naturalHeight);
@@ -128,10 +133,9 @@ test('a page taken in photo is found, straightened, whitened and laid on the pag
 
 test('five photos of a page make one without the reflection', async ({ page }) => {
   await openScanner(page);
-  await scanner(page).getByRole('button', { name: 'Sans reflets, 5 photos' }).click();
+  await scanner(page).getByRole('button', { name: 'Sans reflets' }).click();
   const taken = await photos(page, [[0.5, 0.5], [0.3, 0.45], [0.72, 0.52], [0.5, 0.25], [0.48, 0.78]]);
   await scanner(page).getByLabel('Choisir', { exact: true }).setInputFiles(files(taken));
-  await scanner(page).getByRole('button', { name: 'Enlever les reflets' }).click();
   await expect(scanner(page).getByText('Résultat')).toBeVisible({ timeout: 40_000 });
   // All five served.
   await expect(scanner(page).getByText(/ont servi|a servi/)).toHaveCount(0);
@@ -152,7 +156,7 @@ test('a photo is taken, and the camera is let go of', async ({ page }) => {
   expect(await track.evaluate((t) => t.readyState)).toBe('ended');
   // One step back at a time, and out of the scanner alone.
   await page.keyboard.press('Escape');
-  await expect(scanner(page).getByRole('group', { name: 'Combien de photos' })).toBeVisible();
+  await expect(scanner(page).getByRole('button', { name: 'Sans reflets' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(scanner(page)).toBeHidden();
   await expect(screen(page)).toHaveAttribute('data-mode', 'edit');
@@ -172,10 +176,10 @@ const bookPage = (page: Page, rises: number) =>
     pen.fillRect(0, 0, w, h);
     pen.fillStyle = '#1d1a17';
     pen.font = 'bold 64px serif';
-    pen.fillText('Confiture de rhubarbe', 110, 190);
+    pen.fillText('Tarte aux pommes', 110, 190);
     pen.fillRect(60, 250, 880, 9);
     pen.font = '34px serif';
-    const said = ['Un kilo de rhubarbe épluchée', 'Huit cents grammes de sucre roux', 'Le jus de deux citrons', 'Une gousse de vanille fendue', '', 'Laissez macérer toute une nuit, puis portez', 'doucement à ébullition en remuant souvent.', 'Écumez, vérifiez la prise sur une assiette', 'froide, et versez dans des bocaux ébouillantés.', '', 'Se garde un an dans une armoire sombre.'];
+    const said = ['Six pommes acidulées, épluchées', 'Quatre-vingt-dix grammes de sucre roux', 'Le jus de deux citrons', 'Une gousse de vanille fendue', '', 'Étalez la pâte dans un moule beurré, puis', 'disposez les fruits en fines tranches serrées.', 'Saupoudrez de sucre, ajoutez quelques noix', 'de beurre, et enfournez quarante minutes.', '', 'Servez tiède, avec une boule de glace.'];
     said.forEach((line, i) => pen.fillText(line, 110, 360 + i * 62));
     const page = pen.getImageData(0, 0, w, h);
     const [W, H] = [1500, 1900];
@@ -217,114 +221,103 @@ const rule = (page: Page) =>
     return Math.max(...heights) - Math.min(...heights);
   });
 
-test('the page of a book is flattened, and found by what is written on it', async ({ page }) => {
-  await openScanner(page);
-  await scanner(page).getByLabel('Choisir', { exact: true }).setInputFiles(files([await bookPage(page, 0.09)]));
-  await scanner(page).getByRole('button', { name: 'Redresser' }).click();
-  const flatten = scanner(page).getByRole('button', { name: 'Aplatir' });
-  await expect(flatten).toHaveAttribute('aria-pressed', 'false');
-  const bent = await rule(page);
-  expect(bent).toBeGreaterThan(0.018);
-  // What flattens, and what reads, come only when they serve.
-  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /ort-wasm|uvdoc|tesseract|traineddata/.test(n)));
-  expect(await fetched()).toEqual([]);
-  await flatten.click();
-  await expect(flatten).toHaveAttribute('aria-pressed', 'true', { timeout: 40_000 });
-  const straight = await rule(page);
-  expect(straight).toBeLessThan(bent / 2);
-  await lay(page);
-
-  // One closes the page while it is read.
-  await screen(page).getByRole('button', { name: 'Retour', exact: true }).click();
-  await expect(screen(page)).toBeHidden();
+/** From the notebook: a new page, of paper. */
+const scanPage = async (page: Page, image: string) => {
+  await page.getByRole('button', { name: 'Scanner une page' }).click();
+  await scanner(page).getByLabel('Choisir', { exact: true }).setInputFiles(files([image]));
+};
+const search = async (page: Page, words: string) => {
   await page.keyboard.press('Control+k');
-  await page.getByPlaceholder(/Chercher/).fill('gousse de vanille');
-  const hit = page.getByRole('option', { name: /gousse de vanille/ });
-  await expect(hit).toBeVisible({ timeout: 40_000 });
-  await hit.click();
-  // The picture where it is written is shown.
-  await expect(screen(page).locator('[data-kind="picture"][data-found]')).toBeVisible();
-  await expect(screen(page).getByRole('img', { name: /Confiture de rhubarbe/ })).toBeVisible();
-});
+  await page.getByPlaceholder(/Chercher/).fill(words);
+};
 
-test('the text of a picture is read when one asks, put right, and leaves with the picture', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('a recipe scanned out of a book is flattened, and found by what is written on it', async ({ page }) => {
   await page.goto('/');
   await goInto(page, 'Personnel');
   await look(page, 'Pages');
-  await page.getByRole('button', { name: 'Page blanche', exact: true }).click();
-  await screen(page).getByRole('button', { name: 'Image', exact: true }).click();
-  const chosen = async (images: string[]) => {
-    const [choice] = await Promise.all([page.waitForEvent('filechooser'), screen(page).getByRole('button', { name: 'Depuis l’appareil' }).click()]);
-    await choice.setFiles(files(images));
-    await expect(screen(page).getByRole('button', { name: 'Depuis l’appareil' })).toBeHidden();
-  };
-  await chosen([await bookPage(page, 0)]);
-  await screen(page).getByRole('button', { name: 'Texte de l’image' }).click();
-  const said = screen(page).getByRole('textbox', { name: 'Texte lu dans l’image' });
-  await expect(said).toHaveValue(/Huit cents grammes de sucre/, { timeout: 40_000 });
-  // It is one's own then: to correct, and to take elsewhere.
-  await said.fill('Rhubarbe de Mamie\nUn kilo de sucre');
-  await screen(page).getByRole('button', { name: 'Copier' }).click();
-  await expect(screen(page).getByRole('button', { name: 'Copié' })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Rhubarbe de Mamie\nUn kilo de sucre');
-  await expect(screen(page).getByRole('img', { name: /Rhubarbe de Mamie/ })).toBeVisible();
-  // What one reads there is not on the page.
-  await expect(screen(page).locator('.sheet').getByText('Rhubarbe de Mamie')).toHaveCount(0);
+  // What flattens, and what reads, come only when they serve.
+  const fetched = () => page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /ort-wasm|uvdoc|tesseract|traineddata/.test(n)));
+  expect(await fetched()).toEqual([]);
+  await scanPage(page, await bookPage(page, 0.09));
+  // Nobody asked: it is seen to bend.
+  const flatten = scanner(page).getByRole('button', { name: 'Aplatir' });
+  await expect(flatten).toHaveAttribute('aria-pressed', 'true', { timeout: 40_000 });
+  const straight = await rule(page);
+  await flatten.click();
+  await expect(flatten).toHaveAttribute('aria-pressed', 'false');
+  const bent = await rule(page);
+  expect(bent).toBeGreaterThan(0.018);
+  expect(straight).toBeLessThan(bent / 2);
+  await flatten.click();
+  await expect(flatten).toHaveAttribute('aria-pressed', 'true');
+  await scanner(page).getByRole('button', { name: 'Garder la page' }).click();
+  await expect(scanner(page)).toBeHidden();
 
-  // Another picture, with nothing to read: it says so, and the old text is gone.
-  await screen(page).getByRole('button', { name: 'Choisir l’image' }).click();
-  await chosen([(await photos(page, [null]))[0]!]);
-  await screen(page).getByRole('button', { name: 'Texte de l’image' }).click();
-  await expect(screen(page).getByText(/Rien de lisible dans cette image/)).toBeVisible({ timeout: 40_000 });
-  await expect(screen(page).getByRole('img', { name: /Rhubarbe/ })).toHaveCount(0);
-  // Going back on it brings the first one, with its text.
-  await screen(page).getByRole('button', { name: 'Annuler' }).click();
-  await expect(screen(page).getByRole('img', { name: /Rhubarbe de Mamie/ })).toBeVisible();
+  // It is a page to read, with its name. Nothing else tells that it was read.
+  await expect(screen(page)).toHaveAttribute('data-mode', 'read');
+  await expect(screen(page).locator('.sheet-picture img')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Tarte aux pommes' })).toBeVisible({ timeout: 40_000 });
+  await screen(page).getByRole('button', { name: 'Retour', exact: true }).click();
+  await expect(screen(page)).toBeHidden();
+
+  await search(page, 'tarte au pomme');
+  await expect(page.getByRole('option', { name: /Tarte aux pommes/ }).first()).toBeVisible();
+  await page.getByPlaceholder(/Chercher/).fill('gousse de vanille');
+  await page.getByRole('option', { name: /gousse de vanille/ }).click();
+  // The picture where it is written is shown.
+  await expect(screen(page).locator('[data-kind="picture"][data-found]')).toBeVisible();
 });
 
-test('what flattens and what reads work without network once they have served', async ({ page, context }) => {
+test('a page scanned into another one is found too, closed before it was read', async ({ page }) => {
   await openScanner(page);
+  await scanner(page).getByLabel('Choisir', { exact: true }).setInputFiles(files([await bookPage(page, 0)]));
+  await expect(scanner(page).getByAltText('La page scannée')).toBeVisible({ timeout: 40_000 });
+  await lay(page);
+  await screen(page).getByRole('button', { name: 'Retour', exact: true }).click();
+  await search(page, 'gousse de vanille');
+  await expect(page.getByRole('option', { name: /gousse de vanille/ })).toBeVisible({ timeout: 40_000 });
+  // That page is one's own: it is not named after what one put on it.
+  await expect(page.getByRole('option', { name: /Sans titre/ })).toBeVisible();
+});
+
+test('without network a page is scanned all the same, and read once there is some', async ({ page, context }) => {
+  await page.goto('/');
+  await goInto(page, 'Personnel');
+  await look(page, 'Pages');
   await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).active)), { timeout: 30_000 }).toBe(true);
-  await page.waitForTimeout(1500); // the page, with its picture, is saved a moment after
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
-  const again = async () => {
-    await expect(screen(page)).toBeVisible();
-    if ((await screen(page).getAttribute('data-mode')) !== 'edit') await screen(page).getByRole('button', { name: 'Modifier' }).click();
-    await screen(page).locator('[data-kind="picture"]').click();
-    const scan = screen(page).getByRole('button', { name: 'Scanner', exact: true });
-    if (!(await scan.isVisible())) await screen(page).getByRole('button', { name: 'Choisir l’image' }).click();
-    await scan.click();
-    await scanner(page).getByLabel('Choisir', { exact: true }).setInputFiles(files([await bookPage(page, 0.04)]));
-    await scanner(page).getByRole('button', { name: 'Redresser' }).click();
-    await scanner(page).getByRole('button', { name: 'Aplatir' }).click();
-  };
-  const flat = scanner(page).getByRole('button', { name: 'Aplatir', pressed: true });
-  const words = screen(page).getByRole('button', { name: 'Texte de l’image' });
-  const said = screen(page).getByRole('textbox', { name: 'Texte lu dans l’image' });
+  const flatten = scanner(page).getByRole('button', { name: 'Aplatir' });
+  const keep = scanner(page).getByRole('button', { name: 'Garder la page' });
+  const named = page.getByRole('dialog', { name: 'Tarte aux pommes' });
 
-  // Never fetched: it says why it does not work, and the page is still there.
+  // Never fetched: it stays as it was taken, and has no name yet.
   await context.setOffline(true);
-  await again();
+  await scanPage(page, await bookPage(page, 0.04));
+  await expect(flatten).toHaveAttribute('aria-pressed', 'false', { timeout: 40_000 });
+  await flatten.click();
   await expect(scanner(page).getByText('Il faut être en ligne une première fois pour aplatir une page.')).toBeVisible({ timeout: 20_000 });
-  await lay(page);
-  await words.click();
-  await expect(screen(page).getByText('Il faut être en ligne une première fois pour lire le texte d’une image.')).toBeVisible({ timeout: 20_000 });
-
+  await keep.click();
+  await expect(page.getByRole('dialog', { name: 'Page sans titre' })).toBeVisible();
   await context.setOffline(false);
-  await screen(page).getByRole('button', { name: 'Relire' }).click();
-  await expect(said).toHaveValue(/rhubarbe/i, { timeout: 40_000 });
-  await page.reload();
-  await again();
-  await expect(flat).toBeVisible({ timeout: 40_000 });
+  await expect(named).toBeVisible({ timeout: 40_000 });
 
+  // Both have served: they are there without network too.
+  const again = async () => {
+    await screen(page).getByRole('button', { name: 'Retour', exact: true }).click();
+    await page.getByRole('button', { name: 'Page', exact: true }).click();
+    await scanPage(page, await bookPage(page, 0.04));
+    await expect(flatten).toHaveAttribute('aria-pressed', 'true', { timeout: 40_000 });
+  };
+  await again();
+  await scanner(page).getByRole('button', { name: 'Revenir' }).click();
+  await scanner(page).getByRole('button', { name: 'Fermer' }).click();
   await context.setOffline(true);
   await page.reload();
-  await again();
-  await expect(flat).toBeVisible({ timeout: 40_000 });
-  await lay(page);
-  await words.click();
-  await expect(said).toHaveValue(/rhubarbe/i, { timeout: 40_000 });
+  await page.getByRole('button', { name: 'Page', exact: true }).click();
+  await scanPage(page, await bookPage(page, 0.04));
+  await expect(flatten).toHaveAttribute('aria-pressed', 'true', { timeout: 40_000 });
+  await keep.click();
+  await expect(named).toBeVisible({ timeout: 40_000 });
   await context.setOffline(false);
 });

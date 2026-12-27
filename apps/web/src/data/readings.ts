@@ -1,31 +1,28 @@
-import { KEPT_AT, keptPlace, readIn, type AlvObject, type SheetElement } from '@alvea/model';
+import { KEPT_AT, keptPlace, type AlvObject, type SheetElement } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { create } from 'zustand';
 import { loadBlob } from './files';
 import { noteReading } from './sheets';
 
 /**
- * What is written in the pictures of a page (decision 0055): read on the
- * device, then kept with the picture, where the search finds it. By the bytes
- * of the picture: how it goes, for whoever looks. What was read is in the page.
+ * What is written on a scanned page (decision 0055): read on the device while
+ * one goes on, and kept with the picture, where the search finds it. Nothing
+ * of it shows: one only finds the page. By the bytes of the pictures being read.
  */
-export type ReadingState = 'reading' | 'nothing' | 'away' | 'failed';
-const useStates = create<Record<string, ReadingState | undefined>>(() => ({}));
-export const useReadingState = (hash: string | undefined): ReadingState | undefined => useStates((s) => (hash ? s[hash] : undefined));
+const under = new Set<string>();
 
-/** `again`: even if it was read already. The page may be closed before it is over. */
-export async function readPicture(db: PowerSyncDatabase, page: AlvObject, e: Pick<SheetElement, 'id' | 'hash' | 'reading'>, again = false): Promise<void> {
-  const { id, hash } = e;
-  const state = hash && useStates.getState()[hash];
-  if (!hash || state === 'reading' || (!again && (state === 'nothing' || readIn(e)))) return;
-  useStates.setState({ [hash]: 'reading' });
+/** One that says it was not read yet (`unread`). The page may be closed before it is over; without network, it waits for it. */
+export async function readPicture(db: PowerSyncDatabase, page: Pick<AlvObject, 'id' | 'spaceId' | 'properties'>, e: Pick<SheetElement, 'id' | 'hash' | 'unread'>): Promise<void> {
+  const { id, hash, unread } = e;
+  if (!hash || !unread || under.has(hash)) return;
+  under.add(hash);
   try {
-    const [{ readText }, picture] = await Promise.all([import('../scan/reader'), loadBlob(page.spaceId, hash, keptPlace(page.properties[KEPT_AT], hash))]);
-    const text = await readText(picture);
-    if (text) await noteReading(db, page.id, id, { of: hash, text });
-    useStates.setState({ [hash]: text ? undefined : 'nothing' });
+    const [{ readPage }, picture] = await Promise.all([import('../scan/reader'), loadBlob(page.spaceId, hash, keptPlace(page.properties[KEPT_AT], hash))]);
+    const { text, title } = await readPage(picture);
+    await noteReading(db, page.id, { id, hash, text, title: unread === 'title' ? title : '' });
   } catch {
-    // What reads is not on this device yet, or the picture is not.
-    useStates.setState({ [hash]: navigator.onLine ? 'failed' : 'away' });
+    // What reads is not on this device yet, or the picture is not: again once there is network, or when the page is next opened.
+    if (!navigator.onLine) window.addEventListener('online', () => void readPicture(db, page, e), { once: true });
+  } finally {
+    under.delete(hash);
   }
 }

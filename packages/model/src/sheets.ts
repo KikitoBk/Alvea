@@ -92,6 +92,8 @@ export interface SheetElement {
   round?: number;
   /** What is written in the picture, for the search (decision 0055), and in which one it was read: another one says something else. */
   reading?: { of: string; text: string };
+  /** Scanned and not read yet: closed too early, or without network. `title`: the page takes its name from it. */
+  unread?: 'words' | 'title';
   /** A checklist: boxes to tick, or numbered steps, done one after the other. */
   marks?: 'box' | 'number';
   items?: SheetItem[];
@@ -101,6 +103,15 @@ export interface Sheet {
   paper: Paper;
   /** From the bottom one to the top one. */
   elements: SheetElement[];
+}
+
+/** A page that is one picture, whole: a paper page that was scanned. An A4 is the shape of ours: it goes to the edges. */
+export function pictureSheet(id: string, picture: Pick<SheetElement, 'hash' | 'ratio' | 'unread'>): Sheet {
+  const ours = SHEET.width / SHEET.height;
+  const ratio = picture.ratio ?? ours;
+  const whole = Math.abs(ratio / ours - 1) < 0.02;
+  const [w, h] = whole ? [SHEET.width, SHEET.height] : ratio > ours ? [SHEET.width, SHEET.width / ratio] : [SHEET.height * ratio, SHEET.height];
+  return { paper: 'white', elements: [{ ...picture, id, kind: 'picture', x: (SHEET.width - w) / 2, y: (SHEET.height - h) / 2, w, h, z: rankBetween(null, null) }] };
 }
 
 // ---------------------------------------------------------------------------

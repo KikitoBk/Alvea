@@ -147,6 +147,8 @@ export interface SheetRequest {
   placeId?: Id;
   /** Those one kept to: the page has them from the start. */
   tags?: readonly string[];
+  /** Of paper, taken in photo. */
+  scan?: boolean;
 }
 
 export type SpaceDialog = { mode: 'create'; kind?: SpaceKind; /** In that one, rather than where one is. */ within?: Id } | { mode: 'settings'; /** Any alvéole, by itself or in another. */ id: Id } | { mode: 'join'; code?: string } | { mode: 'github'; spaceId?: Id };
