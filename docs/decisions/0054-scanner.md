@@ -29,7 +29,7 @@ Une recette de famille, un ticket, une vieille photo : pour les mettre dans un c
 
 - 24 vraies photos (papier mat, papier glacé, livres ouverts, un tirage). Sans rien toucher : 16 justes, 4 où un côté est à tirer, 4 où l'app dit qu'elle ne trouve pas la page et laisse poser les coins. Les ratés sont surtout des livres et du papier de la couleur de la table.
 - Trois séries de cinq photos **simulées** à partir de vraies images (papier qui gondole, lampe et fenêtre qui bougent, exposition qui change, bruit) : le reflet disparaît, le texte reste net. Il reste à le vérifier avec un vrai téléphone.
-- Sur la machine d'essai : une photo en moins d'une seconde, cinq en 5 secondes environ. Un téléphone sera plus lent.
+- Sur la machine d'essai : une photo en moins d'une seconde, cinq en 5 à 8 secondes. Un téléphone sera plus lent.
 
 ## Limites
 
