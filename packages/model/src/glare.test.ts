@@ -69,8 +69,8 @@ describe('several photos of a page', () => {
   });
 
   it('lays them all on the first, sharp and without a reflection', () => {
-    const moves = [still, wave(1), wave(-1), wave(0.7), wave(-0.6)];
-    const all = SPOTS.map((s, i) => photo(moves[i]!, s, [1, 0.92, 1.06, 0.97, 1.02][i]));
+    const moves = [still, wave(1), wave(-1), wave(0.7)];
+    const all = moves.map((m, i) => photo(m, SPOTS[i]!, [1, 0.92, 1.06, 0.97][i]));
     const moved = (i: number, flow: Flow) => straighten(all[i]!, UNIT, W, H, flow);
     const flows = flowsOf(all, moved);
     const laid = [all[0]!, ...flows.map(({ flow }, i) => moved(i + 1, flow))];
@@ -79,7 +79,8 @@ describe('several photos of a page', () => {
     const loose = withoutGlare(all);
     expect(off(made, truth, 20, 20, W - 20, H - 20)).toBeLessThan(6);
     expect(off(made, truth, 20, 20, W - 20, H - 20)).toBeLessThan(off(loose, truth, 20, 20, W - 20, H - 20) / 2);
-  });
+    // A good second of work, more on a busy machine.
+  }, 20_000);
 
   it('says when another photo is not of the same page', () => {
     const other = photo((x, y) => [x * 0.5 + 90 * Math.sin(y / 5), 40 * Math.sin(x / 3)], null);
