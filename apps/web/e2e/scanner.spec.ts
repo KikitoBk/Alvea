@@ -286,6 +286,7 @@ test('the text of a picture is read when one asks, put right, and leaves with th
 test('what flattens and what reads work without network once they have served', async ({ page, context }) => {
   await openScanner(page);
   await expect.poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.ready).active)), { timeout: 30_000 }).toBe(true);
+  await page.waitForTimeout(1500); // the page, with its picture, is saved a moment after
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   const again = async () => {
