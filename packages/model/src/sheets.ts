@@ -311,6 +311,15 @@ export function placeFor({ w, h }: { w: number; h: number }, others: readonly Re
   return { x: mm(p.x), y: mm(p.y) };
 }
 
+/** The frame of an empty picture, once one knows what goes in it: as large, the shape of what it shows, on the page. */
+export function frameFor(f: Frame, ratio: number): Frame {
+  const k = Math.min(1, (SHEET.height - 2 * SHEET_MARGIN) / (f.w / ratio));
+  const [w, h] = [mm(f.w * k), mm((f.w / ratio) * k)];
+  const c = centreOf(f);
+  const within = (v: number, size: number, whole: number) => mm(Math.min(whole - SHEET_MARGIN - size, Math.max(SHEET_MARGIN, v)));
+  return { ...f, x: within(c.x - w / 2, w, SHEET.width), y: within(c.y - h / 2, h, SHEET.height), w, h };
+}
+
 /** Turned around its middle, as one sees it. */
 export function turned(f: Frame, turn: number): Frame {
   const c = centreOf(f);

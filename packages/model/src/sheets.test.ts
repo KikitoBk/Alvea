@@ -10,7 +10,7 @@ import {
   fileNameOf,
   inTheirOrder,
   inkOn,
-  placeFor,
+  frameFor, placeFor,
   isSheetContent,
   pageBlocks,
   pictureIn,
@@ -238,5 +238,15 @@ describe('a page drawn', () => {
     expect(fileNameOf('Voyage : Lisbonne ?\n', 'Carnet')).toBe('Voyage - Lisbonne -');
     expect(fileNameOf('  ', 'Carnet')).toBe('Carnet');
     expect(fileNameOf('a'.repeat(300), 'Carnet')).toHaveLength(80);
+  });
+
+  it('gives an empty frame the shape of what goes in it, on the page', () => {
+    // As wide as it was, around the same middle.
+    expect(frameFor({ x: 34, y: 75, w: 80, h: 60, turn: 0 }, 1 / Math.SQRT2)).toMatchObject({ x: 34, y: 48.5, w: 80, h: 113.1 });
+    // Too high for the page: smaller, and none of it outside.
+    const tall = frameFor({ x: 60, y: 10, w: 80, h: 60, turn: 0 }, 0.3);
+    expect(tall.w / tall.h).toBeCloseTo(0.3, 1);
+    expect(tall.y).toBeGreaterThan(0);
+    expect(tall.y + tall.h).toBeLessThan(SHEET.height);
   });
 });

@@ -1,4 +1,4 @@
-import { NOTE_COLORS, PAPERS, SHEET_COLORS, SHEET_FONTS, SHEET_SHAPES, coverOf, fileOf, type Align, type AlvObject, type Paper, type Sheet, type SheetColor, type SheetElement, type SheetKind, type SheetShape } from '@alvea/model';
+import { NOTE_COLORS, PAPERS, SHEET_COLORS, SHEET_FONTS, SHEET_SHAPES, coverOf, fileOf, frameFor, type Align, type AlvObject, type Paper, type Sheet, type SheetColor, type SheetElement, type SheetKind, type SheetShape } from '@alvea/model';
 import {
   AlignCenter,
   AlignCenterHorizontal,
@@ -23,6 +23,7 @@ import {
   PaintBucket,
   Plus,
   Scaling,
+  ScanLine,
   SendToBack,
   Shapes,
   Square,
@@ -33,14 +34,16 @@ import {
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
 import { FileThumb } from '../components/Files';
 import { useDb, useObjects } from '../data/hooks';
 import { addPicture } from '../data/sheets';
 import { FONTS } from './fonts';
 
+const Scanner = lazy(() => import('../scan/Scanner'));
+
 /** What opens over the bar, for one thing to choose. */
-export type Panel = 'font' | 'color' | 'fill' | 'stroke' | 'shape' | 'place' | 'picture' | 'crop' | 'paper';
+export type Panel = 'font' | 'color' | 'fill' | 'stroke' | 'shape' | 'place' | 'picture' | 'scan' | 'crop' | 'paper';
 
 const COLOR_NAMES: Record<SheetColor, string> = { ink: 'Encre', stone: 'Pierre', sand: 'Sable', white: 'Blanc', honey: 'Miel', copper: 'Cuivre', coral: 'Corail', rose: 'Rose', violet: 'Violet', blue: 'Bleu', lagoon: 'Lagon', sage: 'Sauge' };
 const NOTE_NAMES: Record<keyof typeof NOTE_COLORS, string> = { honey: 'Miel', rose: 'Rose', sage: 'Sauge', sky: 'Ciel', wax: 'Cire' };
@@ -198,7 +201,20 @@ export function SheetTools({
           <Slide label="Haut, bas" min={0} max={1} value={e.cy ?? 0.5} onChange={(cy) => onPut({ cy })} />
         </Row>
       )}
-      {panel === 'picture' && <Pictures object={object} onChoose={(p) => (onPut({ ...p, cx: undefined, cy: undefined, zoom: undefined }), onPanel(null))} />}
+      {panel === 'picture' && <Pictures object={object} onScan={() => onPanel('scan')} onChoose={(p) => (onPut({ ...p, cx: undefined, cy: undefined, zoom: undefined }), onPanel(null))} />}
+      {panel === 'scan' && (
+        <Suspense fallback={null}>
+          <Scanner
+            onClose={() => onPanel('picture')}
+            onDone={async (file) => {
+              const picture = await addPicture(file);
+              // A page is seen whole: an empty frame takes its shape. One that had a picture stays as it was drawn.
+              onPut({ ...picture, object: undefined, cx: undefined, cy: undefined, zoom: undefined, ...(e.hash ? {} : frameFor({ x: e.x, y: e.y, w: e.w, h: e.h ?? e.w, turn: e.turn }, picture.ratio)) });
+              onPanel(null);
+            }}
+          />
+        </Suspense>
+      )}
 
       <div className="flex items-center max-md:flex-col max-md:items-stretch">
         <div className="flex items-center gap-0.5 max-md:justify-between">
@@ -287,7 +303,7 @@ function Slide({ label, min, max, value, onChange }: { label: string; min: numbe
 }
 
 /** From the device, or one of the pictures the alvéole has already: that one is not copied. */
-function Pictures({ object, onChoose }: { object: AlvObject; onChoose(p: Partial<SheetElement>): void }) {
+function Pictures({ object, onScan, onChoose }: { object: AlvObject; onScan(): void; onChoose(p: Partial<SheetElement>): void }) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const there = useObjects(object.spaceId).filter((o) => fileOf(o)?.kind === 'image' && !coverOf(o));
@@ -303,6 +319,9 @@ function Pictures({ object, onChoose }: { object: AlvObject; onChoose(p: Partial
     <Row label="Images">
       <button type="button" onClick={() => input.current?.click()} className="btn-amber flex h-14 shrink-0 items-center gap-2 rounded-[14px] px-4 font-semibold">
         <ImageUp size={17} /> Depuis l’appareil
+      </button>
+      <button type="button" onClick={onScan} title="Une page ou une photo papier, redressée et éclaircie" className="ml-1.5 flex h-14 shrink-0 items-center gap-2 rounded-[14px] bg-well px-4 font-semibold hover:text-amber">
+        <ScanLine size={17} /> Scanner
       </button>
       <input ref={input} type="file" accept="image/*" hidden onChange={(ev) => void add(ev.target.files?.[0])} />
       {error && <span className="px-3 text-danger">{error}</span>}

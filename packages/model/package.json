@@ -6,7 +6,9 @@
   "description": "Modèle de données d'Alvéa : espaces, types, objets, relations, vues. Aucune dépendance à l'interface ni au stockage.",
   "exports": {
     ".": "./src/index.ts",
-    "./sheet-doc": "./src/sheet-doc.ts"
+    "./sheet-doc": "./src/sheet-doc.ts",
+    "./scan": "./src/scan.ts",
+    "./glare": "./src/glare.ts"
   },
   "scripts": {
     "test": "vitest run",

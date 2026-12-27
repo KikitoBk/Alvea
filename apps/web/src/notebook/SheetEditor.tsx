@@ -239,6 +239,8 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The scanner is over the page: what one presses is for it.
+      if (panel === 'scan') return;
       const key = e.key.toLowerCase();
       const command = e.ctrlKey || e.metaKey;
       if (command && (key === 'z' || key === 'y')) {

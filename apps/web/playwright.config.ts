@@ -14,7 +14,8 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     ...devices['Desktop Chrome'],
     viewport: { width: 1440, height: 900 },
-    launchOptions: process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
+    // The browser's own made-up camera, for the scanner.
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) },
   },
   webServer: {
     command: 'pnpm run widget && pnpm build && pnpm preview --port 4173 --strictPort',
