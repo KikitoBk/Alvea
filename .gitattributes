@@ -1,0 +1,2 @@
+# A network, not text: never touch its bytes.
+*.onnx binary
