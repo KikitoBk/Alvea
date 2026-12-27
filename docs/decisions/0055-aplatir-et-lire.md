@@ -24,7 +24,7 @@ Le scanner (0054) redresse un plan : la page d'un livre ouvert restait courbée.
 - `onnxruntime-web` (MIT), processeur seul, un seul fil : GitHub Pages ne permet pas plus.
 
 **Lire.**
-- Tesseract.js (Apache 2.0), le français seul (0,7 Mo) : il lit aussi bien l'anglais imprimé que les données anglaises, et les deux ensemble sont plus lents sans mieux lire. Tout est servi par l'app : par défaut, la bibliothèque irait chercher moteur et langue sur un autre site.
+- Tesseract.js (Apache 2.0), le français seul (0,7 Mo) : sur de l'anglais imprimé, il fait presque aussi bien que les données anglaises (93 % de confiance contre 94 % sur une page nette, 70 % contre 73 % sur une photo difficile). Les deux ensemble gagnent 1 à 7 points sur l'anglais, mais mettent jusqu'à deux fois plus de temps, pour un téléchargement de plus. Tout est servi par l'app : par défaut, la bibliothèque irait chercher moteur et langue sur un autre site.
 - `src/scan/reader.ts` lit, un à la fois, dans son propre worker, qui s'arrête après une minute sans rien à lire. L'encre est séparée du papier autour de chaque endroit (Sauvola), parce qu'une photo n'est jamais éclairée partout pareil.
 - `packages/model/src/reading.ts` (pur) garde ce qui est sûr. Tesseract voit toujours quelque chose, même dans un dessin : une ligne mal lue ne garde que ses mots les plus sûrs, une image sans texte ne garde rien.
 - Le texte est dans `reading` de l'image, avec l'empreinte de celle où il a été lu : si l'image change, il ne compte plus, et revient si l'on annule. Dans `content`, c'est le texte du bloc, comme pour les autres éléments : la recherche le lit déjà. Ce que l'app lit d'elle-même n'est pas une action : rien à annuler, pas de ligne d'historique.
@@ -34,13 +34,14 @@ Le scanner (0054) redresse un plan : la page d'un livre ouvert restait courbée.
 
 ## Ce qui a été essayé
 
-- Vraies photos de livres ouverts : les lignes redeviennent droites sur une page comme sur deux, imprimé ou écrit à la main. Une feuille à plat n'est pas abîmée.
-- Une page de livre courbée, simulée : le texte se lit à 76 % de confiance sans aplatir, 94 % après.
+- Vraies photos de livres ouverts, les coins posés sur une page ou sur les deux : les lignes redeviennent droites, imprimées ou écrites à la main. Une feuille à plat n'est pas abîmée.
+- Une page de livre courbée, simulée : le texte se lit avec 76 % de confiance seulement redressé, 94 % une fois aplati.
 - Sur la machine d'essai : aplatir ajoute 1,5 seconde, lire en prend 2 à 3. Un téléphone sera plus lent ; à vérifier sur un vrai.
 
 ## Limites
 
+- Les coins comptent. Posés à cheval sur une page et la moitié de l'autre, l'image se tord : les remettre, ou ne pas aplatir. Le scanner ne trouve pas toujours seul la page d'un livre ouvert.
 - Très courbé (un gros livre pris de biais), il en reste.
-- L'écriture à la main ne se lit pas : 27 % de confiance sur un formulaire rempli. Aucun réglage n'y change rien.
+- L'écriture à la main ne se lit pas : 23 % de confiance sur un carnet, 1 mot sûr sur 34. Tesseract est fait pour l'imprimé.
 - Une image couchée ne se lit pas : la tourner dans le scanner d'abord.
 - On sait dans quelle image est un mot, pas à quel endroit.
