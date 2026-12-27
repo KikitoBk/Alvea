@@ -924,6 +924,8 @@ html[data-lens] .liquid.liquid-dense {
   color: #fff;
   background: var(--sheet-mark);
 }
+/* What the search found is written in this picture. */
+.sheet-element[data-found] { box-shadow: 0 0 0 1.5px var(--sheet-mark), 0 0 0 5px rgb(255 194 94 / 0.75); }
 .sheet-guide {
   position: absolute;
   background: var(--sheet-guide);

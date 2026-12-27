@@ -20,6 +20,7 @@ export function useFound(pageId: Id, root: RefObject<HTMLElement | null>) {
     const { block, words } = found;
     let moved = false;
     let again = 0;
+    let picture: HTMLElement | null = null;
     const show = () => {
       // The page of a notebook, else a document.
       const paper = root.current?.querySelector<HTMLElement>(`[data-leaf="${CSS.escape(pageId)}"] .sheet`);
@@ -28,6 +29,11 @@ export function useFound(pageId: Id, root: RefObject<HTMLElement | null>) {
       if (!editor || (block && !at)) return false;
       const ranges = rangesOf(editor, words);
       lights()?.set(NAME, new Highlight(...ranges));
+      // The words are in a picture (decision 0055): that one is shown.
+      if (at?.dataset.kind === 'picture') {
+        picture = at;
+        at.dataset.found = '';
+      }
       // Seen whole: there is nowhere to go.
       if (paper) return true;
       const target = (ranges.find((r) => at?.contains(r.startContainer)) ?? ranges[0])?.startContainer.parentElement ?? at;
@@ -41,7 +47,10 @@ export function useFound(pageId: Id, root: RefObject<HTMLElement | null>) {
     const from = Date.now();
     const timer = window.setInterval(() => (show() || Date.now() - from > WAIT) && window.clearInterval(timer), EVERY);
     // Writing, or Escape: one has seen it.
-    const clear = () => lights()?.delete(NAME);
+    const clear = () => {
+      lights()?.delete(NAME);
+      delete picture?.dataset.found;
+    };
     const onKey = (e: KeyboardEvent) => {
       moved = true;
       if (e.key === 'Escape') clear();

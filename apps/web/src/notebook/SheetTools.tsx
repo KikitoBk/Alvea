@@ -1,4 +1,4 @@
-import { NOTE_COLORS, PAPERS, SHEET_COLORS, SHEET_FONTS, SHEET_SHAPES, coverOf, fileOf, frameFor, type Align, type AlvObject, type Paper, type Sheet, type SheetColor, type SheetElement, type SheetKind, type SheetShape } from '@alvea/model';
+import { NOTE_COLORS, PAPERS, SHEET_COLORS, SHEET_FONTS, SHEET_SHAPES, coverOf, fileOf, frameFor, readIn, type Align, type AlvObject, type Paper, type Sheet, type SheetColor, type SheetElement, type SheetKind, type SheetShape } from '@alvea/model';
 import {
   AlignCenter,
   AlignCenterHorizontal,
@@ -12,6 +12,7 @@ import {
   Bold,
   BringToFront,
   Circle,
+  Copy,
   CopyPlus,
   Hexagon,
   Image as ImageIcon,
@@ -19,11 +20,14 @@ import {
   Italic,
   ListChecks,
   ListOrdered,
+  LoaderCircle,
   Minus,
   PaintBucket,
   Plus,
+  RefreshCw,
   Scaling,
   ScanLine,
+  ScanText,
   SendToBack,
   Shapes,
   Square,
@@ -34,16 +38,18 @@ import {
   ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
-import { Suspense, lazy, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { FileThumb } from '../components/Files';
+import { useDraft } from '../components/useDraft';
 import { useDb, useObjects } from '../data/hooks';
+import { readPicture, useReadingState, type ReadingState } from '../data/readings';
 import { addPicture } from '../data/sheets';
 import { FONTS } from './fonts';
 
 const Scanner = lazy(() => import('../scan/Scanner'));
 
 /** What opens over the bar, for one thing to choose. */
-export type Panel = 'font' | 'color' | 'fill' | 'stroke' | 'shape' | 'place' | 'picture' | 'scan' | 'crop' | 'paper';
+export type Panel = 'font' | 'color' | 'fill' | 'stroke' | 'shape' | 'place' | 'picture' | 'scan' | 'words' | 'crop' | 'paper';
 
 const COLOR_NAMES: Record<SheetColor, string> = { ink: 'Encre', stone: 'Pierre', sand: 'Sable', white: 'Blanc', honey: 'Miel', copper: 'Cuivre', coral: 'Corail', rose: 'Rose', violet: 'Violet', blue: 'Bleu', lagoon: 'Lagon', sage: 'Sauge' };
 const NOTE_NAMES: Record<keyof typeof NOTE_COLORS, string> = { honey: 'Miel', rose: 'Rose', sage: 'Sauge', sky: 'Ciel', wax: 'Cire' };
@@ -112,6 +118,7 @@ export function SheetTools({
   onOrder(by: 1 | -1): void;
   onAlign(to: Align): void;
 }) {
+  const db = useDb();
   const toggle = (p: Panel) => () => onPanel(panel === p ? null : p);
   const bar = 'liquid liquid-dense max-w-full rounded-[22px] p-1.5';
   if (!e)
@@ -206,15 +213,19 @@ export function SheetTools({
         <Suspense fallback={null}>
           <Scanner
             onClose={() => onPanel('picture')}
-            onDone={async (file) => {
+            onDone={async (file, written) => {
               const picture = await addPicture(file);
               // A page is seen whole: an empty frame takes its shape. One that had a picture stays as it was drawn.
               onPut({ ...picture, object: undefined, cx: undefined, cy: undefined, zoom: undefined, ...(e.hash ? {} : frameFor({ x: e.x, y: e.y, w: e.w, h: e.h ?? e.w, turn: e.turn }, picture.ratio)) });
+              // Read while one goes on: the search finds the page by what is written on it.
+              if (written) void readPicture(db, object, { id: e.id, hash: picture.hash });
               onPanel(null);
             }}
           />
         </Suspense>
       )}
+
+      {panel === 'words' && e.hash && <PictureText key={`${e.id} ${e.hash}`} text={readIn(e) ?? ''} hash={e.hash} onRead={(again) => void readPicture(db, object, e, again)} onText={(text) => onPut({ reading: text.trim() ? { of: e.hash!, text } : undefined })} />}
 
       <div className="flex items-center max-md:flex-col max-md:items-stretch">
         <div className="flex items-center gap-0.5 max-md:justify-between">
@@ -252,6 +263,11 @@ export function SheetTools({
               {e.hash && (
                 <Tool icon={ZoomIn} label="Cadrer" on={panel === 'crop'} onClick={toggle('crop')}>
                   Cadrer
+                </Tool>
+              )}
+              {e.hash && (
+                <Tool icon={ScanText} label="Texte de l’image" on={panel === 'words'} onClick={toggle('words')}>
+                  Texte
                 </Tool>
               )}
               <Tool icon={Squircle} label="Coins arrondis" on={Boolean(e.round)} onClick={() => onPut({ round: e.round ? undefined : 3 })}>
@@ -299,6 +315,51 @@ function Slide({ label, min, max, value, onChange }: { label: string; min: numbe
       {label}
       <input type="range" min={min} max={max} step={0.01} value={value} onChange={(ev) => onChange(Number(ev.target.value))} className="accent-(--color-amber)" />
     </label>
+  );
+}
+
+const NOT_READ: Record<Exclude<ReadingState, 'reading'>, string> = {
+  nothing: 'Rien de lisible dans cette image. L’écriture à la main ne se lit pas.',
+  away: 'Il faut être en ligne une première fois pour lire le texte d’une image.',
+  failed: 'Cette image n’a pas pu être lue.',
+};
+/** What is written in the picture (decision 0055): for the search, to copy, and to put right. */
+function PictureText({ text, hash, onRead, onText }: { text: string; hash: string; onRead(again: boolean): void; onText(text: string): void }) {
+  const state = useReadingState(hash);
+  const { draft, change, leave } = useDraft(text, onText);
+  const [copied, setCopied] = useState(false);
+  const read = useRef(onRead);
+  read.current = onRead;
+  // Asked for: that is what one came for.
+  useLayoutEffect(() => read.current(false), []);
+  const small = 'flex h-11 items-center gap-2 rounded-[14px] px-3.5 font-medium text-ink-muted hover:bg-ink/[0.07] hover:text-ink disabled:opacity-50';
+  return (
+    <div role="group" aria-label="Texte de l’image" className="animate-fade-in mb-1.5 border-b border-line pb-1.5 md:w-0 md:min-w-full">
+      {text ? (
+        <textarea aria-label="Texte lu dans l’image" value={draft} onChange={(ev) => change(ev.target.value)} onBlur={leave} rows={7} spellCheck={false} className="block w-full resize-none rounded-[14px] bg-well px-3.5 py-3 leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-amber" />
+      ) : (
+        <p role="status" className="flex min-h-24 items-center justify-center gap-2 px-4 text-center text-balance text-ink-muted">
+          {state === 'reading' ? (
+            <>
+              <LoaderCircle size={16} className="shrink-0 animate-spin" /> Lecture du texte…
+            </>
+          ) : (
+            (state && NOT_READ[state]) || 'Aucun texte.'
+          )}
+        </p>
+      )}
+      <div className="mt-1.5 flex items-center gap-1">
+        {text && (
+          <button type="button" onClick={() => void navigator.clipboard.writeText(draft).then(() => setCopied(true), () => undefined)} className={small}>
+            <Copy size={16} /> {copied ? 'Copié' : 'Copier'}
+          </button>
+        )}
+        <button type="button" disabled={state === 'reading'} onClick={() => onRead(true)} className={small}>
+          {state === 'reading' && text ? <LoaderCircle size={16} className="animate-spin" /> : <RefreshCw size={16} />} Relire
+        </button>
+        {text && <span className="ml-auto pr-2 text-right text-[12.5px] text-ink-muted">La recherche trouve la page par ce texte.</span>}
+      </div>
+    </div>
   );
 }
 

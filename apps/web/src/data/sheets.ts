@@ -1,5 +1,5 @@
 import { SHEET_TYPE, inTheirOrder, ranksToMove, sheetFiles, thumbKey, type AlvObject, type Id, type ViewDef } from '@alvea/model';
-import { absorbSheet, readSheet, sheetOf, sheetRoots, writeSheet } from '@alvea/model/sheet-doc';
+import { absorbSheet, patchElement, readSheet, sheetOf, sheetRoots, writeSheet } from '@alvea/model/sheet-doc';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Y from 'yjs';
@@ -8,7 +8,7 @@ import { putBlob } from './blobs';
 import { hashOf, imageThumb, sendFiles, typed } from './files';
 import { useDb, useViewLayouts, useViews } from './hooks';
 import { useHere } from './places';
-import { saveSheet, setViewLayouts } from './repo';
+import { savePictureText, saveSheet, setViewLayouts } from './repo';
 import { objectsAt } from './tabs';
 
 /** Notebooks (decision 0048): the pages of an alvéole in the order one gave them, and a page being changed. */
@@ -54,6 +54,13 @@ const ME = Symbol('me');
 const SAVED = Symbol('saved');
 /** Pages on the screen. From reading to changing, the same one goes on: what was just done to it is not written yet. */
 const living = new Map<Id, Y.Doc>();
+
+/** What was read in a picture of a page, on the screen or not. Nobody did it: one does not go back on it. */
+export async function noteReading(db: PowerSyncDatabase, pageId: Id, elementId: string, reading: { of: string; text: string }): Promise<void> {
+  const doc = living.get(pageId);
+  if (doc) doc.transact(() => patchElement(doc, elementId, { reading }));
+  else await savePictureText(db, pageId, elementId, reading);
+}
 
 /** A page being read or changed: what is on it, a way to change it, and to go back. */
 export function useSheet(object: AlvObject) {

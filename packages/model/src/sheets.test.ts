@@ -49,6 +49,19 @@ describe('a page composed freely', () => {
     expect(isSheetContent(null)).toBe(false);
   });
 
+  it('carries what was read in a picture, as long as it shows that one', () => {
+    const picture = { id: 'p', kind: 'picture' as const, x: 1, y: 2, w: 30, h: 40, z: 'V', hash: 'one', ratio: 0.7, reading: { of: 'one', text: 'Tarte aux mirabelles\n250 g de farine' } };
+    const sheet: Sheet = { paper: 'white', elements: [picture] };
+    const content = JSON.parse(JSON.stringify(sheetContent(sheet))) as unknown;
+    expect(readSheetBlocks(content)).toEqual(sheet);
+    // The search reads it there, without knowing of pictures.
+    expect(blockTexts(content, () => undefined)).toEqual([{ id: 'p', text: 'Tarte aux mirabelles 250 g de farine' }]);
+    // Another picture was put in its place, and nobody read that one.
+    const other = sheetContent({ ...sheet, elements: [{ ...picture, hash: 'two' }] });
+    expect(blockTexts(other, () => undefined)).toEqual([]);
+    expect(readSheetBlocks(other).elements[0]!.reading).toBeUndefined();
+  });
+
   it('keeps its state on the first block, that stays there when nothing is on the page', () => {
     const content = sheetContent({ paper: 'kraft', elements: [] }, 'state');
     expect(content).toHaveLength(1);

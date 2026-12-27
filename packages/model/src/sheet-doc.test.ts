@@ -108,6 +108,26 @@ describe('a composed page, changed by two people', () => {
     expect(sheetOf(doc).elements[1]!.size).toBe(40);
   });
 
+  it('keeps what was read in a picture apart from what one does, and never for another picture', () => {
+    const doc = readSheet(recipe(), 'page');
+    const me = {};
+    const undo = new Y.UndoManager(sheetRoots(doc), { trackedOrigins: new Set([me]), captureTimeout: 0 });
+    const photo = sheetOf(doc).elements.find((e) => e.kind === 'picture')!;
+    const said = () => sheetOf(readSheet(JSON.parse(JSON.stringify(writeSheet(doc))), 'page')).elements.find((e) => e.id === photo.id)!.reading?.text;
+    doc.transact(() => patchElement(doc, photo.id, { hash: 'one' }), me);
+    doc.transact(() => patchElement(doc, photo.id, { reading: { of: 'one', text: 'Tarte' } }));
+    expect(said()).toBe('Tarte');
+    doc.transact(() => patchElement(doc, photo.id, { hash: 'two' }), me);
+    expect(said()).toBeUndefined();
+    // Read late: that picture is not there any more.
+    doc.transact(() => patchElement(doc, photo.id, { reading: { of: 'one', text: 'Tarte' } }));
+    expect(said()).toBeUndefined();
+    undo.undo();
+    expect(said()).toBe('Tarte');
+    undo.undo();
+    expect([sheetOf(doc).elements.find((e) => e.id === photo.id)!.hash, said()]).toEqual([photo.hash, undefined]);
+  });
+
   it('writes only what differs', () => {
     const doc = readSheet(recipe(), 'page');
     const before = Y.encodeStateVector(doc);

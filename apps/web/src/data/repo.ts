@@ -748,6 +748,18 @@ async function saveContent(db: PowerSyncDatabase, objectId: Id, given: unknown, 
 /** A composed page (decision 0048), as `savePage` does a written one. */
 export const saveSheet = (db: PowerSyncDatabase, id: Id, content: unknown, known: unknown): Promise<void> => saveContent(db, id, content, known, nowIso(), false);
 
+/** What was read in a picture (decision 0055), once its page is closed. The app does it by itself: nothing to undo, no line in the history. */
+export async function savePictureText(db: PowerSyncDatabase, id: Id, elementId: string, reading: { of: string; text: string }): Promise<void> {
+  const row = await db.getOptional<{ content: string | null }>('SELECT content FROM objects WHERE id = ? AND deleted_at IS NULL', [id]);
+  if (!row?.content) return;
+  const known: unknown = JSON.parse(row.content);
+  const { patchElement, readSheet, writeSheet } = await import('@alvea/model/sheet-doc');
+  const doc = readSheet(known, id);
+  patchElement(doc, elementId, { reading });
+  await saveContent(db, id, writeSheet(doc), known, nowIso(), true);
+  doc.destroy();
+}
+
 /** A page of a notebook, made from a template, in the alvéole one is in. */
 export async function createSheet(db: PowerSyncDatabase, input: { spaceId: Id; placeId?: Id | null; type: ObjectType; title: string; sheet: Sheet; tags?: readonly string[] }): Promise<Id> {
   const id = newId();

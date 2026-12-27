@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./sheet-doc": "./src/sheet-doc.ts",
     "./scan": "./src/scan.ts",
-    "./glare": "./src/glare.ts"
+    "./glare": "./src/glare.ts",
+    "./reading": "./src/reading.ts"
   },
   "scripts": {
     "test": "vitest run",

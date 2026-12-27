@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WHOLE, areaOf, clearness, greyOf, isPage, light, lookOf, pageRatio, pageSize, paperOf, settle, straighten, toPhoto, turnedOnce, withCorner, type Pixels, type Quad } from './scan';
+import { WHOLE, areaOf, clearness, flowOfGrid, greyOf, isPage, light, lookOf, pageRatio, pageSize, paperOf, planesOf, roomAround, settle, straighten, through, toPhoto, turnedOnce, withCorner, type Pixels, type Quad } from './scan';
 
 type Rgb = readonly [number, number, number];
 function draw(width: number, height: number, at: (x: number, y: number) => Rgb): Pixels {
@@ -98,6 +98,66 @@ describe('the page seen from right above', () => {
     const flat = straighten(draw(100, 100, () => [200, 200, 200]), toPhoto(corners([-0.5, 0], [1, 0], [1, 1], [-0.5, 1])), 90, 60);
     expect(flat.data[(30 * 90 + 5) * 4 + 3]).toBe(0);
     expect(flat.data[(30 * 90 + 60) * 4 + 3]).toBe(255);
+  });
+});
+
+describe('a page that is not flat', () => {
+  // The paper rises near its left side: what is written there is higher in the photo.
+  const bend = (u: number) => -0.05 * Math.exp(-u * 4);
+  const [cols, rows] = [30, 44];
+  /** Three lines written on it, as the photo shows them. */
+  const lines = [0.25, 0.5, 0.75];
+  const page: Quad = corners([0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]);
+  const photo = draw(600, 800, (x, y) => {
+    const [u, v] = [(x / 600 - 0.2) / 0.6, (y / 800 - 0.2) / 0.6];
+    return lines.some((l) => Math.abs(v - bend(u) - l) < 0.012) ? [20, 20, 20] : [235, 230, 220];
+  });
+  /** What a network that knows says: for each knot of the flat page, where it is in what it is shown. */
+  const grid = (() => {
+    const out = new Float32Array((cols + 1) * (rows + 1) * 2);
+    for (let y = 0, n = 0; y <= rows; y++)
+      for (let x = 0; x <= cols; x++, n++) {
+        // The page has 8 % of what is around it on each side.
+        const [u, v] = [(x / cols + 0.08) / 1.16, (y / rows + bend(x / cols) + 0.08) / 1.16];
+        out[n] = u * 2 - 1;
+        out[n + (cols + 1) * (rows + 1)] = v * 2 - 1;
+      }
+    return out;
+  })();
+  const written = (p: Pixels) => {
+    const grey = greyOf(p);
+    return [0.02, 0.2, 0.6, 0.97].map((u) => lines.every((l) => grey[Math.floor(l * p.height) * p.width + Math.floor(u * p.width)]! < 60));
+  };
+
+  it('is shown with a little of what is around it', () => {
+    const m = roomAround(page);
+    const at = (u: number, v: number) => [(m[0]! * u + m[1]! * v + m[2]!) / (m[6]! * u + m[7]! * v + m[8]!), (m[3]! * u + m[4]! * v + m[5]!) / (m[6]! * u + m[7]! * v + m[8]!)];
+    expect(at(0, 0)[0]).toBeCloseTo(0.2 - 0.6 * 0.08);
+    expect(at(1, 1)[1]).toBeCloseTo(0.8 + 0.6 * 0.08);
+    const planes = planesOf(draw(3, 2, (x, y) => [x * 100, y * 255, 51]));
+    expect([...planes].map((v) => Math.round(v * 255))).toEqual([0, 100, 200, 0, 100, 200, 0, 0, 0, 255, 255, 255, 51, 51, 51, 51, 51, 51]);
+  });
+  it('has its lines straight once it is told how it bends', () => {
+    expect(written(straighten(photo, toPhoto(page), 300, 400))).toContain(false);
+    const flow = flowOfGrid(grid, cols, rows)!;
+    expect(written(straighten(photo, roomAround(page), 300, 400, flow))).toEqual([true, true, true, true]);
+  });
+  it('is not bent by an answer that makes no sense', () => {
+    expect(flowOfGrid(new Float32Array(10), cols, rows)).toBeNull();
+    expect(flowOfGrid(grid.map((v, i) => (i === 40 ? NaN : v)), cols, rows)).toBeNull();
+    expect(flowOfGrid(grid.map((v, i) => (i === 40 ? 7 : v)), cols, rows)).toBeNull();
+  });
+  it('is moved twice in one go', () => {
+    const flow = flowOfGrid(grid, cols, rows)!;
+    const small = { cols: 4, rows: 6, dx: new Float32Array(35).fill(0.03), dy: new Float32Array(35).fill(-0.02) };
+    const both = through(flow, small)!;
+    expect([both.cols, both.rows]).toEqual([cols, rows]);
+    // Where a knot goes: first by the one, then by the other from there.
+    const n = 20 * (cols + 1) + 12;
+    expect(both.dx[n]).toBeCloseTo(0.03 + ((12 / cols + 0.03 + 0.08) / 1.16 - 12 / cols - 0.03), 3);
+    expect(both.dy[n]).toBeCloseTo(-0.02 + ((20 / rows - 0.02 + bend(12 / cols + 0.03) + 0.08) / 1.16 - 20 / rows + 0.02), 3);
+    expect(through(flow, undefined)).toBe(flow);
+    expect(through(undefined, undefined)).toBeUndefined();
   });
 });
 

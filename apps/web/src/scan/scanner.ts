@@ -38,7 +38,7 @@ export class Scan {
   warm = (): Promise<unknown> => this.ask({ what: 'warm' });
   /** One photo, or several of the same page: the first says how it is seen. */
   open = (photos: Blob[]): Promise<Says<'open'>> => this.ask({ what: 'open', photos });
-  /** `look` null: what suits it. */
-  make = (quad: Quad, look: ScanLook | null, onStep?: (done: number, of: number) => void): Promise<Says<'make'>> => this.ask({ what: 'make', quad, look }, [], onStep);
+  /** `look` null: what suits it. `curved`: the page is not flat. */
+  make = (quad: Quad, look: ScanLook | null, curved: boolean, onStep?: (done: number, of: number) => void): Promise<Says<'make'>> => this.ask({ what: 'make', quad, look, curved }, [], onStep);
   close = (): void => this.worker.terminate();
 }

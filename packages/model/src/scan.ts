@@ -210,6 +210,64 @@ export interface Flow {
   dy: Float32Array;
 }
 
+/** What it moves a point by, between its knots. */
+function movedBy({ cols, rows, dx, dy }: Flow, u: number, v: number): [number, number] {
+  const gx = clamp(u * cols, 0, cols - 0.001);
+  const gy = clamp(v * rows, 0, rows - 0.001);
+  const [col, row] = [gx | 0, gy | 0];
+  const [p, q] = [gx - col, gy - row];
+  const n = row * (cols + 1) + col;
+  const s = n + cols + 1;
+  const at = (d: Float32Array) => (d[n]! * (1 - p) + d[n + 1]! * p) * (1 - q) + (d[s]! * (1 - p) + d[s + 1]! * p) * q;
+  return [at(dx), at(dy)];
+}
+/** One after the other, in one: `b`, then `a`. The photo is then read once, and stays as sharp. */
+export function through(a: Flow | undefined, b: Flow | undefined): Flow | undefined {
+  if (!a || !b) return a ?? b;
+  const [cols, rows] = [Math.max(a.cols, b.cols), Math.max(a.rows, b.rows)];
+  const out: Flow = { cols, rows, dx: new Float32Array((cols + 1) * (rows + 1)), dy: new Float32Array((cols + 1) * (rows + 1)) };
+  for (let y = 0, n = 0; y <= rows; y++)
+    for (let x = 0; x <= cols; x++, n++) {
+      const [bx, by] = movedBy(b, x / cols, y / rows);
+      const [ax, ay] = movedBy(a, x / cols + bx, y / rows + by);
+      out.dx[n] = bx + ax;
+      out.dy[n] = by + ay;
+    }
+  return out;
+}
+
+/** What is shown around a page to what flattens it: it has to see where the paper ends. */
+const AROUND = 0.08;
+/** The size it is shown at. */
+export const SHOWN = { width: 488, height: 712 };
+/** The page and a little of what is around it. As `toPhoto`: from a point of that to the photo. */
+export const roomAround = (q: Quad): number[] => after(toPhoto(q), [1 + 2 * AROUND, 0, -AROUND, 0, 1 + 2 * AROUND, -AROUND, 0, 0, 1]);
+
+/** The page as a network is shown it (decision 0055): red, then green, then blue, from 0 to 1. */
+export function planesOf({ data, width, height }: Pixels): Float32Array {
+  const n = width * height;
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) out[c * n + i] = data[i * 4 + c]! / 255;
+  return out;
+}
+/**
+ * What a network says of a page that is not flat: for each knot of the flat
+ * one, where it is in what it was shown, across then down, from -1 to 1. Left
+ * out where it makes no sense: null.
+ */
+export function flowOfGrid(grid: ArrayLike<number>, cols: number, rows: number): Flow | null {
+  const knots = (cols + 1) * (rows + 1);
+  if (grid.length !== knots * 2) return null;
+  const flow: Flow = { cols, rows, dx: new Float32Array(knots), dy: new Float32Array(knots) };
+  for (let y = 0, n = 0; y <= rows; y++)
+    for (let x = 0; x <= cols; x++, n++) {
+      flow.dx[n] = (grid[n]! + 1) / 2 - x / cols;
+      flow.dy[n] = (grid[knots + n]! + 1) / 2 - y / rows;
+      if (!(Math.abs(flow.dx[n]!) < 1 && Math.abs(flow.dy[n]!) < 1)) return null;
+    }
+  return flow;
+}
+
 /**
  * The page as if one looked at it from right above. `m` takes a point of the
  * page to the photo. What the photo does not show has no alpha, and less of it

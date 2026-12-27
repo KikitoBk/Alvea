@@ -45,8 +45,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,webmanifest}', 'assets/*-latin-{400,700}-*.woff', 'assets/doccornernet*.bin'],
         // The encrypted SQLite builds are never used.
         // Penpot (88 MB) has a service worker of its own, that keeps it once opened.
-        // PlantUML's emoji (2 MB) are kept the first time a diagram uses one; OpenCV (11 MB) the first time one scans in five photos.
-        globIgnores: ['**/mc-wa-sqlite*', 'penpot/**', '**/emoji-????????.js', '**/opencv-*.js'],
+        // PlantUML's emoji (2 MB) are kept the first time a diagram uses one; OpenCV (11 MB) the first time one scans in five photos,
+        // what flattens a page (23 MB, 12 to fetch) and what reads one (5 MB) the first time they do (decision 0055).
+        globIgnores: ['**/mc-wa-sqlite*', 'penpot/**', '**/emoji-????????.js', '**/opencv-*.js', '**/ort-wasm-*', '**/tesseract-core-*'],
         manifestTransforms: [async (entries) => ({ manifest: entries.filter((e) => !FOREIGN_EMOJI_DATA.test(`/${e.url}`)), warnings: [] })],
         // Hestia (decision 0037) is among them: a family tree opens offline too.
         // The SQLite engine (WASM) is about 2 MB.

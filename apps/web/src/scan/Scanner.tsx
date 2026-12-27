@@ -1,5 +1,5 @@
 import { ALL, turnedOnce, withCorner, type Quad, type ScanLook } from '@alvea/model/scan';
-import { ArrowLeft, Camera, Images, LoaderCircle, RotateCw, ScanLine, Scan as Frame } from 'lucide-react';
+import { ArrowLeft, BookOpen, Camera, Images, LoaderCircle, RotateCw, ScanLine, Scan as Frame } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ROUND } from '../notebook/stage';
@@ -16,17 +16,20 @@ const LOOKS: { look: ScanLook; name: string; title: string }[] = [
 ];
 const CORNERS = ['en haut à gauche', 'en haut à droite', 'en bas à droite', 'en bas à gauche'];
 
+/** Of a book, one scans several pages: what one asked for the last goes for the next. */
+let curvedLast = false;
+
 type Step =
   | { at: 'shoot' }
   | { at: 'corners'; url: string; width: number; height: number; quad: Quad; sure: boolean; many: boolean }
-  | { at: 'done'; from: Extract<Step, { at: 'corners' }>; quad: Quad; look: ScanLook; before: string; after: string; file: Blob; ratio: number; used: number; of: number };
+  | { at: 'done'; from: Extract<Step, { at: 'corners' }>; quad: Quad; look: ScanLook; curved: boolean; before: string; after: string; file: Blob; written: boolean; ratio: number; used: number; of: number };
 
 /**
  * A paper page made into a picture (decision 0054): the photo, its corners,
  * what comes of it. All of it is on the device. `onDone` gets a picture like
- * any other.
+ * any other, and whether it has words on it.
  */
-export default function Scanner({ onDone, onClose }: { onDone(picture: File): Promise<void>; onClose(): void }) {
+export default function Scanner({ onDone, onClose }: { onDone(picture: File, written: boolean): Promise<void>; onClose(): void }) {
   const scan = useRef<Scan | null>(null);
   const [step, setStep] = useState<Step>({ at: 'shoot' });
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,14 +73,16 @@ export default function Scanner({ onDone, onClose }: { onDone(picture: File): Pr
       },
       'Cette photo n’a pas pu être lue.',
     );
-  const make = (from: Extract<Step, { at: 'corners' }>, quad: Quad, look: ScanLook | null) =>
+  const make = (from: Extract<Step, { at: 'corners' }>, quad: Quad, look: ScanLook | null, curved: boolean) =>
     doing(
-      from.many ? 'Les photos sont posées l’une sur l’autre…' : 'La page est redressée…',
+      curved ? 'La page est aplatie, un peu plus lentement la première fois…' : from.many ? 'Les photos sont posées l’une sur l’autre…' : 'La page est redressée…',
       async () => {
-        const made = await scan.current!.make(quad, look, (done, of) => setBusy(`Les photos sont posées l’une sur l’autre… ${Math.round((100 * done) / of)} %`));
-        setStep({ at: 'done', from: { ...from, quad }, quad, look: made.look, before: urlOf(made.before), after: urlOf(made.after), file: made.after, ratio: made.ratio, used: made.used, of: count.current });
+        curvedLast = false;
+        const made = await scan.current!.make(quad, look, curved, (done, of) => setBusy(`Les photos sont posées l’une sur l’autre… ${Math.round((100 * done) / of)} %`));
+        curvedLast = curved;
+        setStep({ at: 'done', from: { ...from, quad }, quad, look: made.look, curved, before: urlOf(made.before), after: urlOf(made.after), file: made.after, written: made.written, ratio: made.ratio, used: made.used, of: count.current });
       },
-      from.many && !navigator.onLine ? 'Il faut être en ligne une première fois pour réunir plusieurs photos.' : 'La page n’a pas pu être redressée.',
+      !navigator.onLine && (curved || from.many) ? `Il faut être en ligne une première fois pour ${curved ? 'aplatir une page' : 'réunir plusieurs photos'}.` : `La page n’a pas pu être ${curved ? 'aplatie' : 'redressée'}.`,
     );
 
   const back = () => {
@@ -109,18 +114,19 @@ export default function Scanner({ onDone, onClose }: { onDone(picture: File): Pr
         </div>
       </header>
       {step.at === 'shoot' && <Shoot onPhotos={(photos) => void open(photos)} live={(frame) => scan.current?.live(frame) ?? Promise.resolve(null)} warm={() => scan.current?.warm() ?? Promise.resolve()} busy={busy !== null} />}
-      {step.at === 'corners' && <Corners key={step.url} {...step} busy={busy !== null} onQuad={(quad) => setStep({ ...step, quad })} onNext={() => void make(step, step.quad, null)} />}
+      {step.at === 'corners' && <Corners key={step.url} {...step} busy={busy !== null} onQuad={(quad) => setStep({ ...step, quad })} onNext={() => void make(step, step.quad, null, curvedLast)} />}
       {step.at === 'done' && (
         <Done
           {...step}
           busy={busy !== null}
-          onLook={(look) => void make(step.from, step.quad, look)}
-          onTurn={() => void make(step.from, turnedOnce(step.quad), step.look)}
-          onKeep={() => void doing('La page est posée…', () => onDone(new File([step.file], 'Page scannée.jpg', { type: 'image/jpeg' })), 'La page n’a pas pu être enregistrée.')}
+          onLook={(look) => void make(step.from, step.quad, look, step.curved)}
+          onCurved={() => void make(step.from, step.quad, step.look, !step.curved)}
+          onTurn={() => void make(step.from, turnedOnce(step.quad), step.look, step.curved)}
+          onKeep={() => void doing('La page est posée…', () => onDone(new File([step.file], 'Page scannée.jpg', { type: 'image/jpeg' }), step.written), 'La page n’a pas pu être enregistrée.')}
         />
       )}
       {(busy || error) && (
-        <p role={error ? 'alert' : 'status'} className={`liquid liquid-dense absolute top-20 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 font-medium ${error ? 'text-danger' : ''}`}>
+        <p role={error ? 'alert' : 'status'} className={`liquid liquid-dense pointer-events-none absolute bottom-22 left-1/2 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 font-medium ${error ? 'text-danger' : ''}`}>
           {!error && <LoaderCircle size={16} className="shrink-0 animate-spin" />} {error ?? busy}
         </p>
       )}
@@ -353,13 +359,13 @@ function Loupe({ url, at, ratio, box }: { url: string; at: { x: number; y: numbe
 // ---------------------------------------------------------------------------
 // What comes of it
 
-function Done({ before, after, ratio, look, used, of, busy, onLook, onTurn, onKeep }: { before: string; after: string; ratio: number; look: ScanLook; used: number; of: number; busy: boolean; onLook(look: ScanLook): void; onTurn(): void; onKeep(): void }) {
+function Done({ before, after, ratio, look, curved, used, of, busy, onLook, onCurved, onTurn, onKeep }: { before: string; after: string; ratio: number; look: ScanLook; curved: boolean; used: number; of: number; busy: boolean; onLook(look: ScanLook): void; onCurved(): void; onTurn(): void; onKeep(): void }) {
   const [was, setWas] = useState(false);
   const show = useCallback((on: boolean) => () => setWas(on), []);
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col items-center gap-3">
-        <div className="flex max-w-full items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
           <div role="group" aria-label="Aspect" className="liquid liquid-dense flex rounded-full p-1">
             {LOOKS.map((l) => (
               <button key={l.look} type="button" title={l.title} disabled={busy} aria-pressed={look === l.look} onClick={() => onLook(l.look)} className={`h-11 rounded-full px-4 font-medium whitespace-nowrap transition-colors max-sm:px-3 ${look === l.look ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
@@ -368,6 +374,9 @@ function Done({ before, after, ratio, look, used, of, busy, onLook, onTurn, onKe
             ))}
           </div>
           <div className="liquid liquid-dense flex rounded-full p-1">
+            <button type="button" onClick={onCurved} disabled={busy} aria-pressed={curved} title="La page d’un livre, un papier qui gondole : les lignes redeviennent droites" className={`flex h-11 items-center gap-2 rounded-full px-4 font-medium transition-colors ${curved ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
+              <BookOpen size={18} /> Aplatir
+            </button>
             <button type="button" onClick={onTurn} disabled={busy} aria-label="Tourner" title="Tourner d’un quart de tour" className={ROUND}>
               <RotateCw size={18} />
             </button>

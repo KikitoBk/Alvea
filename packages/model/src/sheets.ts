@@ -90,6 +90,8 @@ export interface SheetElement {
   cy?: number;
   zoom?: number;
   round?: number;
+  /** What is written in the picture, for the search (decision 0055), and in which one it was read: another one says something else. */
+  reading?: { of: string; text: string };
   /** A checklist: boxes to tick, or numbered steps, done one after the other. */
   marks?: 'box' | 'number';
   items?: SheetItem[];
@@ -120,11 +122,11 @@ const byRank = (a: { z: string; id: string }, b: { z: string; id: string }) => (
 export function sheetBlocks({ paper, elements }: Sheet): PageBlock[] {
   return [
     { id: 'paper', type: PAPER_BLOCK, props: { color: paper } },
-    ...[...elements].sort(byRank).map(({ id, kind, text, items, ...props }): PageBlock => ({
+    ...[...elements].sort(byRank).map(({ id, kind, text, items, reading, ...props }): PageBlock => ({
       id,
       type: PREFIX + kind,
       props: Object.fromEntries(Object.entries(props).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1))),
-      content: words(props.bind ? undefined : text),
+      content: words(props.bind ? undefined : kind === 'picture' ? readIn({ hash: props.hash, reading }) : text),
       ...(items ? { children: [...items].sort(byRank).map((i) => ({ id: i.id, type: ITEM_BLOCK, props: { done: i.done, z: i.z }, content: words(i.text) })) } : {}),
     })),
   ];
@@ -136,6 +138,9 @@ export function sheetContent(sheet: Sheet, state?: string): PageBlock[] {
   const shared: SharedState | undefined = state === undefined ? undefined : { state, print: pagePrint([first!, ...rest]) };
   return [{ ...first!, ...(shared ? { shared } : {}) }, ...rest];
 }
+
+/** What was read in the picture it shows now. */
+export const readIn = ({ hash, reading }: Pick<SheetElement, 'hash' | 'reading'>): string | undefined => (hash && reading?.of === hash && reading.text ? reading.text : undefined);
 
 const num = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) ? v : or);
 /** A page as it is stored. What this version does not know is left out, never a reason to stop. */
@@ -150,6 +155,7 @@ export function readSheetBlocks(content: unknown): Sheet {
     const e: SheetElement = { ...p, id: b.id, kind, x: num(p.x, 0), y: num(p.y, 0), w: num(p.w, 40), z: String(p.z ?? '') };
     if (!flows(e)) e.h = num(p.h, 30);
     if (kind !== 'picture' && !p.bind) e.text = text;
+    if (kind === 'picture' && text && e.hash) e.reading = { of: e.hash, text };
     if (kind === 'checklist') {
       delete e.text;
       e.items = (b.children ?? []).filter((c) => c.type === ITEM_BLOCK).map((c) => ({ id: c.id, text: read(c.content), done: c.props?.done === true, z: String(c.props?.z ?? '') }));

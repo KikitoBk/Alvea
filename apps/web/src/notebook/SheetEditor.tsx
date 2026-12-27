@@ -243,6 +243,8 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
       if (panel === 'scan') return;
       const key = e.key.toLowerCase();
       const command = e.ctrlKey || e.metaKey;
+      // In a field of the tools, one goes back on what one typed there.
+      if (command && (e.target as HTMLElement).tagName === 'TEXTAREA') return;
       if (command && (key === 'z' || key === 'y')) {
         // One goes back on what one did here, not on what was done before in the app.
         e.preventDefault();

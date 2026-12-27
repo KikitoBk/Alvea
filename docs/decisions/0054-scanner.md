@@ -33,12 +33,10 @@ Une recette de famille, un ticket, une vieille photo : pour les mettre dans un c
 
 ## Limites
 
-- Une page courbée le reste : on redresse un plan. Un pli marqué, une ombre au bord net aussi.
+- Un pli marqué, une ombre au bord net restent. Une page courbée aussi, tant qu'on ne demande pas de l'aplatir (0055).
 - Le reflet d'une seule photo ne s'enlève pas : sous un reflet blanc, il n'y a plus rien.
 - Si le reflet couvre le même endroit sur les cinq photos, il reste.
 
-## Évalué, pas fait
+## Suite
 
-**UVDoc, pour les pages courbées.** Faisable, et ça entrerait bien : le réseau rend une grille de déplacements, exactement ce que `straighten` sait déjà suivre. Licence MIT. Le prix est le poids : environ 31 Mo pour le modèle, et 3,8 Mo compressés (15 Mo dépliés) pour `onnxruntime-web`. Le modèle voit la page en 488 × 712 : il redresse les lignes, il n'ajoute pas de finesse. Pas mesuré : sa vitesse sur un téléphone, et sa tenue sur un livre pris de haut. Avis : utile si l'on scanne souvent des livres, à charger à part comme OpenCV, après un essai sur de vraies pages.
-
-**Tesseract.js, pour chercher dans le texte.** Mesuré sur nos pages scannées : 1,5 à 2,5 s par page, environ 4 Mo de moteur et 0,7 Mo pour le français. Une page imprimée et propre se lit à 94 % de confiance ; la même page avec son reflet à 73 %, sans à 89 %. Un formulaire rempli à la main tombe à 27 % : **l'écriture manuscrite ne se lit pas**, et la documentation dit qu'aucun réglage n'y changera rien. Avis : bon pour l'imprimé (recettes découpées, tickets, livres), à ne pas promettre pour le manuscrit. Le texte irait dans la page à côté de l'image, sans s'afficher, et la recherche le trouverait d'elle-même.
+Les pages courbées (UVDoc) et la recherche dans le texte des images (Tesseract), évaluées ici, sont faites : voir 0055.

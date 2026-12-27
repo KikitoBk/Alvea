@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { LIKE, flowsOf, sameLight, withoutGlare } from '@alvea/model/glare';
-import { WHOLE, after, areaOf, clearness, greyOf, isPage, light, lookOf, pageSize, paperOf, settle, straighten, toPhoto, type Pixels, type Quad, type ScanLook } from '@alvea/model/scan';
+import { SHOWN, WHOLE, after as then, areaOf, clearness, greyOf, isPage, light, lookOf, pageSize, paperOf, roomAround, settle, straighten, through, toPhoto, type Flow, type Pixels, type Quad, type ScanLook } from '@alvea/model/scan';
 import { Scanner, type DetectionOptions } from 'scanic';
 import type { Cv } from './opencv';
 import weights from 'scanic-ml/dist/doccornernet_lean.bin?url';
@@ -8,7 +8,7 @@ import weights from 'scanic-ml/dist/doccornernet_lean.bin?url';
 /**
  * Where a scan is made (decision 0054): the screen stays free, and nothing of
  * it is loaded before. Scanic finds the page, OpenCV brings several photos of
- * it together; the rest is in the model.
+ * it together, UVDoc says how it bends (decision 0055); the rest is in the model.
  */
 
 /** A photo beyond that is brought down: a page does not keep more, and a phone would run out of memory. */
@@ -21,12 +21,14 @@ export type ScanAsk =
   | { what: 'live'; frame: ImageBitmap }
   /** Several photos are coming: what lays them together is large, and fetched the first time. */
   | { what: 'warm' }
-  | { what: 'make'; quad: Quad; look: ScanLook | null };
+  /** `curved`: the page of a book, or paper that is not flat. */
+  | { what: 'make'; quad: Quad; look: ScanLook | null; curved: boolean };
 export type ScanSays =
   | { what: 'open'; width: number; height: number; quad: Quad; sure: boolean }
   | { what: 'live'; quad: Quad | null }
   | { what: 'warm' }
-  | { what: 'make'; look: ScanLook; before: Blob; after: Blob; ratio: number; used: number }
+  /** `written`: a page with words on it, rather than a picture. */
+  | { what: 'make'; look: ScanLook; written: boolean; before: Blob; after: Blob; ratio: number; used: number }
   /** How many photos are laid on the first. */
   | { what: 'step'; done: number; of: number };
 export type ScanAnswer = { id: number } & (ScanSays | { what: 'error'; message: string });
@@ -35,8 +37,12 @@ const host = self as unknown as DedicatedWorkerGlobalScope;
 
 let photos: Blob[] = [];
 let whole: Pixels | null = null;
-/** The page straightened, as long as its corners stay where they are. */
-let flat: { key: string; pixels: Pixels; used: number } | null = null;
+/** The page straightened, and flattened if one asked for it, as long as its corners stay where they are. */
+let made: { corners: string; plain?: Made; curved?: Made } | null = null;
+interface Made {
+  pixels: Pixels;
+  used: number;
+}
 
 const canvasOf = (width: number, height: number) => {
   const canvas = new OffscreenCanvas(width, height);
@@ -171,28 +177,44 @@ async function placesOf(small: readonly Pixels[]): Promise<(number[] | null)[]> 
   return out;
 }
 
-async function together(quad: Quad, width: number, height: number, step: (done: number) => void): Promise<{ pixels: Pixels; used: number }> {
-  const page = toPhoto(quad);
+async function together(page: readonly number[], bend: Flow | undefined, width: number, height: number, step: (done: number) => void): Promise<Made> {
   const small: Pixels[] = [];
   for (const p of photos) small.push(await read(p, 1000));
   const places = await placesOf(small);
   step(1);
-  const there = places.flatMap((m, i) => (m ? [{ photo: photos[i]!, small: small[i]!, m: after(m, page) }] : []));
+  const there = places.flatMap((m, i) => (m ? [{ photo: photos[i]!, small: small[i]!, m: then(m, page) }] : []));
   const k = Math.min(1, 600 / Math.max(width, height));
   const [w, h] = [Math.round(width * k), Math.round(height * k)];
-  const flows = there.length > 1 ? flowsOf(there.map((t) => straighten(t.small, t.m, w, h)), (i, flow) => straighten(there[i]!.small, there[i]!.m, w, h, flow)) : [];
+  const flows = there.length > 1 ? flowsOf(there.map((t) => straighten(t.small, t.m, w, h, bend)), (i, flow) => straighten(there[i]!.small, there[i]!.m, w, h, through(bend, flow))) : [];
   step(2);
-  const laid = [straighten(whole!, page, width, height)];
+  const laid = [straighten(whole!, page, width, height, bend)];
   for (const [i, t] of there.entries()) {
     const found = flows[i - 1];
     if (i > 0 && found && found.like > LIKE) {
-      const pixels = straighten(await read(t.photo), t.m, width, height, found.flow);
+      const pixels = straighten(await read(t.photo), t.m, width, height, through(bend, found.flow));
       sameLight(laid[0]!, pixels);
       laid.push(pixels);
     }
     step(2 + i);
   }
   return { pixels: laid.length > 1 ? withoutGlare(laid) : laid[0]!, used: laid.length };
+}
+
+// ---------------------------------------------------------------------------
+// A page that is not flat
+
+let flattener: Promise<(page: Pixels) => Promise<Flow>> | null = null;
+/** How the page bends in the first photo. */
+async function bendOf(quad: Quad): Promise<Flow> {
+  flattener ??= import('./flatten')
+    .then((m) => m.wake())
+    .catch((e: unknown) => {
+      flattener = null;
+      throw e;
+    });
+  // Brought down first: read here and there in a large one, letters would be noise.
+  const page = straighten(smaller(whole!, 1200), roomAround(quad), SHOWN.width, SHOWN.height);
+  return (await flattener)(page);
 }
 
 // ---------------------------------------------------------------------------
@@ -209,27 +231,31 @@ async function answer(ask: ScanAsk, says: (s: ScanSays) => void): Promise<ScanSa
   }
   if (ask.what === 'open') {
     photos = ask.photos;
-    flat = null;
+    made = null;
     whole = await read(photos[0]!);
     const found = await find(smaller(whole, 1000));
     return { what: 'open', width: whole.width, height: whole.height, quad: found?.quad ?? WHOLE, sure: found?.sure ?? false };
   }
   if (!whole) throw new Error('Aucune photo.');
-  const key = JSON.stringify(ask.quad);
-  if (flat?.key !== key) {
-    const size = pageSize(ask.quad, whole.width, whole.height, KEPT);
+  const corners = JSON.stringify(ask.quad);
+  if (made?.corners !== corners) made = { corners };
+  const way = ask.curved ? 'curved' : 'plain';
+  if (!made[way]) {
+    const { width, height } = pageSize(ask.quad, whole.width, whole.height, KEPT);
     const of = photos.length + 1;
-    const made = photos.length > 1 ? await together(ask.quad, size.width, size.height, (done) => says({ what: 'step', done, of })) : { pixels: straighten(whole, toPhoto(ask.quad), size.width, size.height), used: 1 };
-    for (let o = 3; o < made.pixels.data.length; o += 4) made.pixels.data[o] = 255;
-    flat = { key, ...made };
+    const [page, bend] = ask.curved ? [roomAround(ask.quad), await bendOf(ask.quad)] : [toPhoto(ask.quad), undefined];
+    const one = photos.length > 1 ? await together(page, bend, width, height, (done) => says({ what: 'step', done, of })) : { pixels: straighten(whole, page, width, height, bend), used: 1 };
+    for (let o = 3; o < one.pixels.data.length; o += 4) one.pixels.data[o] = 255;
+    made[way] = one;
   }
-  const { pixels, used } = flat;
+  const { pixels, used } = made[way]!;
   const paper = paperOf(pixels);
-  const look = ask.look ?? lookOf(paper);
+  const suits = lookOf(paper);
+  const look = ask.look ?? suits;
   const done: Pixels = { ...pixels, data: new Uint8ClampedArray(pixels.data) };
   light(done, look, paper);
-  const [before, made] = await Promise.all([jpegOf(photos.length > 1 ? straighten(whole, toPhoto(ask.quad), pixels.width, pixels.height) : pixels, 0.85), jpegOf(done, 0.92)]);
-  return { what: 'make', look, before, after: made, ratio: pixels.width / pixels.height, used };
+  const [before, after] = await Promise.all([jpegOf(photos.length > 1 || ask.curved ? straighten(whole, toPhoto(ask.quad), pixels.width, pixels.height) : pixels, 0.85), jpegOf(done, 0.92)]);
+  return { what: 'make', look, written: suits === 'page', before, after, ratio: pixels.width / pixels.height, used };
 }
 
 // One at a time, in the order they were asked.

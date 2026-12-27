@@ -1,4 +1,4 @@
-import { HEXAGON, PAPERS, SHEET, SHEET_COLORS, flows, inkOn, keptPlace, noteColor, pictureIn, rankBetween, shapeColor, thumbKey, thumbPath, type Frame, type Id, type Sheet, type SheetElement, type SheetItem } from '@alvea/model';
+import { HEXAGON, PAPERS, SHEET, SHEET_COLORS, flows, inkOn, keptPlace, noteColor, pictureIn, rankBetween, readIn, shapeColor, thumbKey, thumbPath, type Frame, type Id, type Sheet, type SheetElement, type SheetItem } from '@alvea/model';
 import { Check, ImageOff, ImagePlus } from 'lucide-react';
 import { memo, useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useBlob, useBlobUrl } from '../data/files';
@@ -171,7 +171,7 @@ function Picture({ e, spaceId, kept, small, bare }: { e: SheetElement; spaceId: 
           {(e.h ?? 0) > 34 && e.w > 50 && <p>{error}</p>}
         </div>
       )}
-      {url && <img src={url} alt="" draggable={false} decoding="async" style={{ width: `${seen.w * 100}%`, height: `${seen.h * 100}%`, left: `${seen.left * 100}%`, top: `${seen.top * 100}%` }} />}
+      {url && <img src={url} alt="" aria-label={readIn(e)} draggable={false} decoding="async" style={{ width: `${seen.w * 100}%`, height: `${seen.h * 100}%`, left: `${seen.left * 100}%`, top: `${seen.top * 100}%` }} />}
     </div>
   );
 }
