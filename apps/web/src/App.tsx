@@ -292,7 +292,7 @@ function Workspace() {
   };
 
   const panelOpen = useUi((s) => s.selectedId !== null);
-  const spatial = !pageId && (view?.renderer === 'graph' || view?.renderer === 'canvas');
+  const spatial = !pageId && (view?.renderer === 'graph' || view?.renderer === 'canvas' || view?.renderer === 'timeline');
   const addView = async () => {
     openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: inside ? { place: inside.id } : {} }));
     setSettingsOpen(true);
@@ -313,9 +313,11 @@ function Workspace() {
       <Ambient />
       <LiquidLens />
       {/* The open alvéole's name, cast huge behind the work; keyed so it re-enters on change. */}
-      <div key={place} className="space-title" data-behind={comb ? undefined : ''} aria-hidden>
-        {here.name}
-      </div>
+      {(comb || pageId || view?.renderer !== 'timeline') && ( // There, the name of the period is in its place.
+        <div key={place} className="space-title" data-behind={comb ? undefined : ''} aria-hidden>
+          {here.name}
+        </div>
+      )}
 
       {/* Full-bleed stage: the view sits directly on the light, the chrome floats over it. */}
       <main

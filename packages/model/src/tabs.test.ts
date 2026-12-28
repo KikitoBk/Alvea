@@ -39,10 +39,10 @@ describe('the tabs of an alvéole', () => {
 
   it('leave the others one click away, those that would show something', () => {
     // No pages for what is no notebook, no columns for what has no stages.
-    expect(tabs(many(4, 'sheet')).more).toEqual(['Tableau', 'Canvas', 'Graphe', 'Bilan']);
-    expect(tabs(many(4, 'media_item')).more).toEqual(['Kanban', 'Calendrier', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
+    expect(tabs(many(4, 'sheet')).more).toEqual(['Frise', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
+    expect(tabs(many(4, 'media_item')).more).toEqual(['Kanban', 'Calendrier', 'Frise', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
     // A task has no date yet: a calendar is where one gives it one.
-    expect(tabs(many(4, 'task')).more).toEqual(['Calendrier', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
+    expect(tabs(many(4, 'task')).more).toEqual(['Calendrier', 'Frise', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
   });
 
   it('have a calendar as soon as there is a date, but not for films already out', () => {

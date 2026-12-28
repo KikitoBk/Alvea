@@ -179,6 +179,16 @@ export function useActivity(objectId: Id | null, limit = 12) {
   return useMemo(() => data.map(toActivity), [data]);
 }
 
+/** How many changes each object had, by the hour (in universal time): what the timeline shows of the history. */
+export function useChangesByHour(spaceId: Id | null): Array<{ objectId: Id; hour: string; count: number }> {
+  const { data } = useQuery<{ object_id: string; hour: string; n: number }>(
+    `SELECT object_id, substr(at, 1, 13) AS hour, count(*) AS n FROM activity ${spaceId === null ? '' : 'WHERE space_id = ?'} GROUP BY object_id, hour`,
+    spaceId === null ? [] : [spaceId],
+    { throttleMs: 1000 },
+  );
+  return useMemo(() => data.map((r) => ({ objectId: r.object_id, hour: r.hour, count: r.n })), [data]);
+}
+
 /** What one worked on last, on any device, the latest first. */
 export function useMyRecent(limit = 40): Id[] {
   const { data } = useQuery<{ object_id: string }>('SELECT object_id FROM activity WHERE user_id = ? GROUP BY object_id ORDER BY max(at) DESC LIMIT ?', [currentUserId(), limit]);

@@ -1125,7 +1125,9 @@ export async function applyGitHubImport(
         at,
         u.id,
       ]);
-      await logActivity(tx, u.id, 'update', diff, at);
+      // The day it was closed says when: nothing was done to it now.
+      delete diff['properties.closed_at'];
+      if (Object.keys(diff).length > 0) await logActivity(tx, u.id, 'update', diff, at);
     }
     if (doneOutboxId) await tx.execute('DELETE FROM github_outbox WHERE id = ?', [doneOutboxId]);
     for (const l of plan.links) {

@@ -147,7 +147,7 @@ export function pagesIn(content: unknown): Id[] {
  */
 export const THIS_PAGE = '@page';
 
-/** The ways of looking that fit in a text. Canvas and graph need the whole screen. */
+/** The ways of looking that fit in a text. Canvas, graph and timeline need the whole screen. */
 export const PAGE_RENDERERS: readonly ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'gallery', 'dashboard'];
 
 export type PageViewDef = Pick<ViewDef, 'name' | 'renderer' | 'query' | 'config'>;

@@ -10,7 +10,7 @@ import { MEDIA_KINDS } from './media';
 import type { AlvObject, Id, ObjectType, PropertyValues, ViewConfig, ViewDef, ViewQuery, ViewRenderer } from './types';
 import { RENDERER_LABELS } from './views';
 
-export const WAYS: readonly ViewRenderer[] = ['notebook', 'pages', 'gallery', 'kanban', 'list', 'calendar', 'table', 'canvas', 'graph', 'dashboard'];
+export const WAYS: readonly ViewRenderer[] = ['notebook', 'pages', 'gallery', 'kanban', 'list', 'calendar', 'timeline', 'table', 'canvas', 'graph', 'dashboard'];
 
 const wayConfig = (renderer: ViewRenderer, placeId: Id | null): ViewConfig => ({ way: true, ...(placeId ? { place: placeId } : {}), ...(renderer === 'dashboard' ? { groupBy: 'status' } : {}) });
 

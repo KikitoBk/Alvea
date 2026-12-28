@@ -9,6 +9,7 @@ import {
   fromGitHubPull,
   githubCommitId,
   githubObjectId,
+  githubProperties,
   githubRequest,
   heldFields,
   isBranchName,
@@ -40,6 +41,8 @@ describe('reading GitHub', () => {
   it('tells issues from pull requests, and their states', () => {
     expect(fromGitHubApi({ ...base, state: 'open' })).toMatchObject({ kind: 'issue', state: 'open', labels: ['bug', 'ui'], author: 'kiki', assignees: ['lea'], body: '' });
     expect(fromGitHubApi({ ...base, state: 'closed' }).state).toBe('closed');
+    expect(githubProperties(fromGitHubApi({ ...base, state: 'closed', closed_at: '2026-12-01T00:00:00Z' })).closed_at).toBe('2026-12-01T00:00:00Z');
+    expect(githubProperties(fromGitHubApi({ ...base, state: 'open', closed_at: null })).closed_at).toBeNull();
     expect(fromGitHubApi({ ...base, state: 'open', draft: true, pull_request: { merged_at: null } })).toMatchObject({ kind: 'pull_request', state: 'draft' });
     expect(fromGitHubApi({ ...base, state: 'closed', pull_request: { merged_at: '2026-12-01T00:00:00Z' } }).state).toBe('merged');
     expect(fromGitHubApi({ ...base, state: 'closed', pull_request: { merged_at: null } }).state).toBe('closed');

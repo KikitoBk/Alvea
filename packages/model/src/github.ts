@@ -41,6 +41,8 @@ export interface GitHubItem {
   url: string;
   body: string;
   comments: number;
+  /** When an issue was closed: null while it is open. */
+  closedAt?: string | null;
   /** For a pull request, "head → base", when it was fetched (the issue list does not carry it). */
   branch?: string;
 }
@@ -73,6 +75,7 @@ export function fromGitHubApi(json: Record<string, unknown>): GitHubItem {
     url: String(json.html_url ?? ''),
     body: String(json.body ?? ''),
     comments: Number(json.comments ?? 0),
+    ...(pr ? {} : { closedAt: closed && typeof json.closed_at === 'string' ? json.closed_at : null }),
   };
 }
 
@@ -108,6 +111,7 @@ export function githubProperties(item: GitHubItem): PropertyValues {
     url: item.url || null,
   };
   if (item.branch !== undefined) props.branch = item.branch;
+  if (item.closedAt !== undefined) props.closed_at = item.closedAt;
   return props;
 }
 

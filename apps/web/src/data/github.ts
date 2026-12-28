@@ -307,11 +307,13 @@ async function importNow(db: PowerSyncDatabase, repository: AlvObject, types: Re
   const info = await fetchRepo(ref);
   const last = typeof repository.properties.synced_at === 'string' ? repository.properties.synced_at : null;
   // A minute of overlap: an issue changed during the last import is not missed.
-  const since = last ? new Date(Date.parse(last) - 60_000).toISOString() : null;
+  const prefix = `github:${repository.spaceId}:${repoSlug(info.ref)}#`;
+  // Imported before one kept the day an issue was closed: all of them are read once more.
+  const undated = await db.get<{ closed: number; dated: number }>("SELECT count(*) AS closed, count(properties ->> 'closed_at') AS dated FROM objects WHERE id >= ? AND id < ? || '~' AND type_id = 'type.issue' AND properties ->> 'state' = 'closed'", [prefix, prefix]);
+  const since = last && !(undated.closed > 0 && undated.dated === 0) ? new Date(Date.parse(last) - 60_000).toISOString() : null;
   const items = await fetchItems(info.ref, since);
   await addBranches(info.ref, items);
 
-  const prefix = `github:${repository.spaceId}:${repoSlug(info.ref)}#`;
   const rows = await db.getAll<ObjectRow & { id: string }>("SELECT * FROM objects WHERE id >= ? AND id < ? || '~'", [prefix, prefix]);
   // Those written here that have no number yet are not GitHub's to tell.
   const existing = new Map(rows.filter((r) => parseGitHubObjectId(r.id)).map((r) => [r.id, toObject(r)]));

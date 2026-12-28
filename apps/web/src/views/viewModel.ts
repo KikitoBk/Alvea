@@ -10,7 +10,7 @@ export function viewTypes(view: ViewDef, types: TypeIndex): ObjectType[] {
   return keys.map((k) => types.byKey.get(k)).filter((t): t is ObjectType => !!t);
 }
 
-const FIRST_MADE: Partial<Record<ViewRenderer, string>> = { calendar: 'event', gallery: 'media_item', pages: 'document', notebook: 'sheet' };
+const FIRST_MADE: Partial<Record<ViewRenderer, string>> = { calendar: 'event', timeline: 'event', gallery: 'media_item', pages: 'document', notebook: 'sheet' };
 /** The type new objects get when created from this view. */
 export function defaultTypeFor(view: ViewDef, types: TypeIndex): ObjectType | undefined {
   // Nothing there to go by, or everything there is (canvas, graph): what one most often makes that way.
@@ -66,7 +66,7 @@ export function useViewObjects(view: ViewDef, objects: AlvObject[], types: TypeI
   const { places } = useHere();
   // In an alvéole: in those it holds too, as when one is in it.
   const held = useMemo(() => (within && isPlace(places.objects.get(within)) ? insideOf(places, within) : members), [within, places, members]);
-  // A calendar is where what an agenda brings is looked for (decision 0046).
-  const agendas = view.renderer === 'calendar';
+  // By date is how what an agenda brings is looked for (decision 0046).
+  const agendas = view.renderer === 'calendar' || view.renderer === 'timeline';
   return useMemo(() => runQuery(objects, view.query, types.byId, held, agendas), [objects, view.query, types.byId, held, agendas]);
 }

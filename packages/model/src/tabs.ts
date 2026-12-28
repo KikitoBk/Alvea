@@ -88,7 +88,7 @@ export function fits(renderer: ViewRenderer, holds: Holds): boolean {
 }
 
 /** These show anything there is; the others are empty where there is nothing of theirs. */
-const SHOWS_ALL = new Set<ViewRenderer>(['list', 'table', 'canvas', 'graph', 'dashboard']);
+const SHOWS_ALL = new Set<ViewRenderer>(['list', 'timeline', 'table', 'canvas', 'graph', 'dashboard']);
 /** Whether to stay in a view when going there from another alvéole (decision 0041). */
 export const staysIn = (renderer: ViewRenderer, holds: Holds): boolean => SHOWS_ALL.has(renderer) || fits(renderer, holds);
 

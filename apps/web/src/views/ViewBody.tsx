@@ -10,6 +10,7 @@ const KanbanView = lazy(() => import('./KanbanView').then((m) => ({ default: m.K
 const ListView = lazy(() => import('./ListView').then((m) => ({ default: m.ListView })));
 const DashboardView = lazy(() => import('./DashboardView').then((m) => ({ default: m.DashboardView })));
 const CalendarView = lazy(() => import('./CalendarView').then((m) => ({ default: m.CalendarView })));
+const TimelineView = lazy(() => import('./timeline/TimelineView').then((m) => ({ default: m.TimelineView })));
 const GalleryView = lazy(() => import('./GalleryView').then((m) => ({ default: m.GalleryView })));
 const NotebookView = lazy(() => import('../notebook/NotebookView'));
 const PagesView = lazy(() => import('./PagesView').then((m) => ({ default: m.PagesView })));
@@ -49,6 +50,8 @@ export function ViewBody({
       return <ListView key={view.id} {...props} onCreate={(p, title) => void onCreate(p, undefined, undefined, title)} />;
     case 'calendar':
       return <CalendarView key={view.id} {...props} onCreate={(p, typeKey, title) => void onCreate(p, typeKey, view.query.within, title)} />;
+    case 'timeline':
+      return <TimelineView key={view.id} {...props} />;
     case 'gallery':
       return <GalleryView key={view.id} {...props} onCreate={() => void onCreate()} />;
     case 'dashboard':

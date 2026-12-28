@@ -37,9 +37,9 @@ const issue = (number: number, title: string, extra: object = {}) => ({
 test('a GitHub repository brings its issues and pull requests in, linked', async ({ page }) => {
   let firstIssueState = 'open';
   const calls = await fakeGitHub(page, () => [
-    issue(1, 'Le graphe saute au chargement', { state: firstIssueState }),
+    issue(1, 'Le graphe saute au chargement', { state: firstIssueState, closed_at: firstIssueState === 'closed' ? '2026-12-22T09:00:00Z' : null }),
     issue(2, 'Corrige le saut du graphe', { pull_request: { merged_at: '2026-12-20T10:00:00Z' }, state: 'closed', body: 'Fixes #1' }),
-    issue(3, 'Thème clair', { state: 'closed' }),
+    issue(3, 'Thème clair', { state: 'closed', closed_at: '2026-12-18T16:30:00Z' }),
   ]);
   await page.goto('/?ensemble');
   await expect(page.getByTestId('graph-node').first()).toBeVisible();
@@ -76,6 +76,22 @@ test('a GitHub repository brings its issues and pull requests in, linked', async
   await page.keyboard.press('Escape');
   await openFromSearch(page, 'Le graphe saute au chargement');
   await expect(page.getByTestId('context-panel')).toContainText('Fermée');
+
+  // Brought in before one kept the day an issue was closed: read whole once more, and nothing is said to have been done now.
+  const db = () =>
+    page.evaluate(async () => {
+      const db = (window as unknown as { alveaTestDb: { get<T>(sql: string): Promise<T> } }).alveaTestDb;
+      return db.get<{ days: string; lines: number }>("SELECT group_concat(properties ->> 'closed_at') AS days, (SELECT count(*) FROM activity) AS lines FROM (SELECT properties FROM objects WHERE type_id = 'type.issue' AND id LIKE 'github:%' ORDER BY id)");
+    });
+  const before = await db();
+  expect(before.days).toBe('2026-12-22T09:00:00Z,2026-12-18T16:30:00Z');
+  await page.evaluate(() => (window as unknown as { alveaTestDb: { execute(sql: string): Promise<unknown> } }).alveaTestDb.execute("UPDATE objects SET properties = json_remove(properties, '$.closed_at') WHERE type_id = 'type.issue'"));
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Réglages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Réglages et membres' }).click();
+  await section.getByRole('button', { name: 'Mettre à jour' }).click();
+  await expect.poll(db).toEqual(before);
+  expect(calls.filter((c) => c.startsWith('/repos/KikitoBk/Alvea/issues')).at(-1)).not.toContain('since=');
 });
 
 test('an unknown or private repository is explained', async ({ page }) => {

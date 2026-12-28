@@ -32,6 +32,7 @@ export * from './when';
 export * from './repeat';
 export * from './agenda';
 export * from './calendar';
+export * from './timeline';
 export * from './reminders';
 export * from './releases';
 export * from './ics';

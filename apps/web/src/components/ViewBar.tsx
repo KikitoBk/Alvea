@@ -15,6 +15,7 @@ const FOR: Record<ViewRenderer, string> = {
   kanban: 'par étapes',
   list: 'tout, ligne par ligne',
   calendar: 'par date',
+  timeline: 'du siècle à la journée',
   table: 'lignes et colonnes',
   canvas: 'poser où l’on veut',
   graph: 'ce qui est relié',

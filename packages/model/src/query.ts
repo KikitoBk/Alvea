@@ -21,6 +21,8 @@ export function fieldValue(object: AlvObject, field: string): PropertyValue {
   return asList(field, shownValue(object, field) ?? null);
 }
 
+/** Made once: asking for one at each comparison takes a second for five thousand objects. */
+const inWords = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 function compare(a: PropertyValue, b: PropertyValue): number {
   // Empty values always sort last, whatever the direction.
   const ea = isEmptyValue(a);
@@ -28,7 +30,7 @@ function compare(a: PropertyValue, b: PropertyValue): number {
   if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
   if (typeof a === 'number' && typeof b === 'number') return a - b;
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
-  return String(a).localeCompare(String(b), 'fr', { sensitivity: 'base', numeric: true });
+  return a === b ? 0 : inWords.compare(String(a), String(b));
 }
 
 /** A date with a time or an end, looked at by the day the filter asks about. */
@@ -141,7 +143,7 @@ export function runQuery(
       const c = compare(va, vb);
       if (c !== 0) return s.direction === 'asc' ? c : -c;
     }
-    return a.id.localeCompare(b.id);
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
 }
 
