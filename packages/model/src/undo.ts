@@ -67,6 +67,8 @@ export function reversal({ table, before, after }: RowChange, now: StoredRow | n
     return now.deleted_at ? { kind: 'none', kept: false } : { kind: 'update', values: { deleted_at: true }, kept: false };
   }
   // It removed the row.
+  // Taken back, an object that was made is in the trash: doing it again takes it out of there.
+  if (!after && now && table === 'objects' && now.deleted_at && !before.deleted_at) return { kind: 'update', values: { deleted_at: null }, kept: false };
   if (!after) return now ? { kind: 'none', kept: false } : { kind: 'insert', row: before };
   if (!now) return { kind: 'none', kept: true };
   const values: Record<string, unknown> = {};

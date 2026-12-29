@@ -121,6 +121,7 @@
   --color-type-commit: #d3c4a8;
   --color-type-person: #f0a8a0;
   --color-type-note: #ffcf70;
+  --color-type-drawing: #f2b8a0;
   --color-type-video: #ff8a8a;
   --color-type-link: #8fd8c8;
   --color-type-event: #ffd27a;
@@ -1326,6 +1327,7 @@ html[data-theme="miel"] {
   --color-type-commit: #57492f;
   --color-type-person: #8c2f3c;
   --color-type-note: #7a5200;
+  --color-type-drawing: #8a3f22;
   --color-type-video: #a32020;
   --color-type-link: #0e6353;
   --color-type-event: #a33f00;
@@ -1668,6 +1670,7 @@ html[data-theme="miel"] .on-ink {
   --color-type-commit: #d3c4a8;
   --color-type-person: #f0a8a0;
   --color-type-note: #ffcf70;
+  --color-type-drawing: #f2b8a0;
   --color-type-video: #ff8a8a;
   --color-type-link: #8fd8c8;
   --color-type-event: #ffd27a;

@@ -129,10 +129,12 @@ export interface NewObject {
   properties?: PropertyValues;
   /** What it belongs to, from the start: nothing ever sees it anywhere else. */
   within?: Id;
+  /** Chosen already, for what shows before it is written. */
+  id?: Id;
 }
 
 export async function createObject(db: PowerSyncDatabase, input: NewObject): Promise<Id> {
-  const id = newId();
+  const id = input.id ?? newId();
   const at = nowIso();
   const defs = new Map(input.type.properties.map((d) => [d.key, d]));
   const properties: PropertyValues = {};
@@ -1009,23 +1011,19 @@ export async function saveTree(db: PowerSyncDatabase, id: Id, changes: ReadonlyA
 /**
  * What was just drawn by hand on an object, or rubbed out (decision 0058): rows
  * that stand for themselves, like those of a tree. Each is written once and
- * never changed, so that two people who draw at once lose nothing. `name`: an
- * action of its own in the app; on a page, one goes back with the page's arrows.
+ * never changed, so that two people who draw at once lose nothing.
  */
-export async function saveInk(db: PowerSyncDatabase, id: Id, { put, drop }: InkChange, name?: string): Promise<void> {
+export async function saveInk(db: PowerSyncDatabase, id: Id, { put, drop }: InkChange): Promise<void> {
   const at = nowIso();
-  const write = async (tx: Transaction) => {
-    const object = await tx.getOptional<{ space_id: string | null }>('SELECT space_id FROM objects WHERE id = ?', [id]);
+  await act(db, async (tx, name) => {
+    const object = await tx.getOptional<{ space_id: string | null; type_id: string }>('SELECT space_id, type_id FROM objects WHERE id = ?', [id]);
     if (!object) return;
+    // On a page, one goes back from the page itself, with the rest of what is on it.
+    if (object.type_id === 'type.drawing') name('dessin');
     for (const r of drop) await tx.execute('DELETE FROM view_items WHERE id = ?', [r.id]);
     for (const r of put) if (!(await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [r.id]))) await tx.execute('INSERT INTO view_items (id, view_id, space_id, owner_id, object_id, layout) VALUES (?, ?, ?, NULL, ?, ?)', [r.id, id, object.space_id, id, JSON.stringify(r.layout)]);
     await tx.execute('UPDATE objects SET updated_at = ? WHERE id = ?', [at, id]);
     await logContentEdit(tx, id, at);
-  };
-  if (!name) return db.writeTransaction(write);
-  await act(db, async (tx, say) => {
-    say(name);
-    await write(tx);
   });
 }
 

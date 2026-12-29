@@ -46,6 +46,9 @@ export interface CanvasLayout {
   /** Size, for what can be resized (notes). */
   w?: number;
   h?: number;
+  /** A drawing (decision 0058): how much larger than it was drawn, and the card it is drawn on, that it follows. */
+  k?: number;
+  on?: Id;
 }
 
 export interface AutoPlaceOptions {

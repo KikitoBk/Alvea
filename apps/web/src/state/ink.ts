@@ -1,4 +1,5 @@
 import type { InkColor, InkTool } from '@alvea/model/ink';
+import type { Id } from '@alvea/model';
 import { create } from 'zustand';
 
 /** What one draws with, on this device (decision 0058). */
@@ -27,6 +28,9 @@ function saved(): Saved {
     return FIRST;
   }
 }
+/** Drawing on a canvas, asked from elsewhere: it begins once there. `at`: the drawing one goes on with, to bring it in front. */
+export const useCanvasInk = create<{ asked: boolean; at: Id | null }>(() => ({ asked: false, at: null }));
+
 export const useInkBox = create<Saved & { keep(some: Partial<Saved>): void }>((set, get) => ({
   ...saved(),
   // One comes to draw: the pen is in hand, whatever one did last.

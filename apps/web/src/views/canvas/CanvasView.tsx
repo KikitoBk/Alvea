@@ -15,6 +15,7 @@ import {
   useInternalNode,
   useNodesState,
   useReactFlow,
+  useViewport,
   type InternalNode,
   type Connection,
   type Edge,
@@ -22,6 +23,7 @@ import {
   type EdgeProps,
   type Node,
   type NodeProps,
+  type OnNodesChange,
 } from '@xyflow/react';
 import { cardChoices, formatWhen, mainDateKey, shownValue, autoPlace,
   buildGraph,
@@ -33,20 +35,26 @@ import { cardChoices, formatWhen, mainDateKey, shownValue, autoPlace,
   type PropertyValues,
   type Space,
   type ViewDef } from '@alvea/model';
-import { CalendarDays, Paperclip, PenTool, Plus, SquareCheck, StickyNote } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ON_CANVAS, cardUnder, inkColor, type Box as InkBox } from '@alvea/model/ink';
+import { CalendarDays, Paperclip, PenLine, PenTool, Plus, SquareCheck, StickyNote } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type WheelEvent } from 'react';
 import { MAKE } from '../../components/CreateMenu';
 import { FileThumb, pickFiles, useAddFiles } from '../../components/Files';
 import { Badge, TypeIcon, typeColor } from '../../components/ui';
 import { useAllRelations, useDb, useRelationTypes, useViewLayouts, type TypeIndex } from '../../data/hooks';
 import { useHere } from '../../data/places';
 import { createRelation, deleteRelation, setViewLayouts } from '../../data/repo';
+import { InkDesk } from '../../ink/InkDesk';
+import type { Look } from '../../ink/InkSurface';
+import { useCanvasInk } from '../../state/ink';
 import { useUi } from '../../state/ui';
 import { useViewObjects } from '../viewModel';
 import { cardLayout } from '../graph/forces';
 import { stagePadding, UNDER_BAR } from '../stage';
 import { FLOW_WORDS } from '../flowWords';
+import { DrawingView, originOf, roomOf, type DrawingNode } from './DrawingNode';
 import { NOTE_HEIGHT, NOTE_WIDTH, NoteCard, useNotes, type NoteNode } from './NoteCard';
+import { useDrawings } from './useDrawings';
 
 interface CardData extends Record<string, unknown> {
   object: AlvObject;
@@ -54,12 +62,16 @@ interface CardData extends Record<string, unknown> {
   spaceName: string | null;
 }
 type CardNode = Node<CardData, 'card'>;
-type CanvasNode = CardNode | NoteNode;
+type CanvasNode = CardNode | NoteNode | DrawingNode;
 type RelationEdge = Edge<{ label: string; focused: boolean; dimmed: boolean }, 'relation'>;
 
 const CARD_WIDTH = 248;
 /** Typical card height, for the first layout (cards vary a little). */
 const CARD_HEIGHT = 96;
+/** How far, and how close, one looks. */
+const [FAR, CLOSE] = [0.15, 3];
+/** A drawing is over the cards, the one being carried too. */
+const OVER = 1500;
 
 export interface CanvasViewProps {
   view: ViewDef;
@@ -68,7 +80,7 @@ export interface CanvasViewProps {
   spaces: Map<string, Space>;
   showSpace: boolean;
   /** Creates an object in the current space and returns its id. A note stays closed: it is written in place. */
-  onCreate: (properties?: PropertyValues, typeKey?: string) => Promise<Id | undefined>;
+  onCreate: (properties?: PropertyValues, typeKey?: string, title?: string, id?: Id) => Promise<Id | undefined>;
   /** Where added files go. */
   spaceId: Id | null;
 }
@@ -104,7 +116,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   const positions = useMemo(() => autoPlace(rows, layouts ?? new Map()), [rows, layouts]);
   const select = useUi((s) => s.select);
   const selectedId = useUi((s) => s.selectedId);
-  const { screenToFlowPosition, fitView, getNodes } = useReactFlow<CanvasNode, RelationEdge>();
+  const { screenToFlowPosition, fitView, getNodes, getViewport, setViewport } = useReactFlow<CanvasNode, RelationEdge>();
 
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   /** This opening is the first one: the cards are being laid out. */
@@ -150,33 +162,85 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   // Read by callbacks that outlive a render.
   const saved = useRef(positions);
   saved.current = positions;
-  /** Saves a place without losing the size a note was given. */
+  /** Saves a place without losing the size a note was given, or what a drawing is on (null: no longer on anything). */
   const place = useCallback(
-    (moved: Array<{ id: Id; x: number; y: number; w?: number; h?: number }>) =>
+    (moved: Array<{ id: Id; x: number; y: number; w?: number; h?: number; k?: number; on?: Id | null }>) =>
       setViewLayouts(
         db,
         view,
-        moved.map(({ id, x, y, w, h }) => {
+        moved.map(({ id, x, y, w, h, k, on }) => {
           const before = saved.current.get(id);
           const width = w ?? before?.w;
           const height = h ?? before?.h;
-          return { objectId: id, layout: { x: Math.round(x), y: Math.round(y), ...(width && height ? { w: Math.round(width), h: Math.round(height) } : {}) } };
+          const larger = k ?? before?.k ?? 1;
+          const under = on === undefined ? before?.on : on;
+          return {
+            objectId: id,
+            layout: { x: Math.round(x), y: Math.round(y), ...(width && height ? { w: Math.round(width), h: Math.round(height) } : {}), ...(Math.abs(larger - 1) > 0.001 ? { k: Math.round(larger * 1000) / 1000 } : {}), ...(under ? { on: under } : {}) },
+          };
         }),
       ),
     [db, view],
   );
 
+  // What is drawn by hand (decision 0058).
+  const [drawing, setDrawing] = useState(false);
+  /** What one can draw on, or see something drawn on, in units of drawing. */
+  const cards = (): Array<{ id: Id; box: InkBox }> =>
+    getNodes().flatMap((n) => {
+      if (n.type === 'drawing') return [];
+      const [w, h] = [n.measured?.width ?? CARD_WIDTH, n.measured?.height ?? CARD_HEIGHT];
+      return [{ id: n.id, box: { left: n.position.x / ON_CANVAS, top: n.position.y / ON_CANVAS, right: (n.position.x + w) / ON_CANVAS, bottom: (n.position.y + h) / ON_CANVAS } }];
+    });
+  const drawings = useMemo(() => rows.filter((o) => types.of(o)?.key === 'drawing'), [rows, types]);
+  const { laid, ink, begin, finish } = useDrawings({
+    drawings,
+    positions,
+    saved: layouts,
+    cards,
+    zoom: () => getViewport().zoom,
+    make: async (id, at) => {
+      // The first thing on an empty canvas stays where one draws it.
+      laidOut.current = framed.current = true;
+      if (await onCreate({}, 'drawing', 'Dessin', id)) await place([{ id, x: at.x, y: at.y, on: at.on }]);
+    },
+  });
+  const draw = () => {
+    begin();
+    // Still coming into view: there at once, or it would slip away under the pen.
+    if (!ready) void fitView({ padding: stagePadding(), maxZoom: 1 });
+    setNodes((all) => all.map((n) => (n.selected ? { ...n, selected: false } : n)));
+    setDrawing(true);
+  };
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+  const asked = useCanvasInk((s) => s.asked);
+  useEffect(() => {
+    if (!asked) return;
+    useCanvasInk.setState({ asked: false });
+    drawRef.current();
+  }, [asked]);
+  // The drawing one goes on with comes in front, once it is there.
+  const goOn = useCanvasInk((s) => s.at);
+  const there = goOn !== null && nodes.some((n) => n.id === goOn);
+  useEffect(() => {
+    if (!there || !ready) return;
+    useCanvasInk.setState({ at: null });
+    void fitView({ nodes: [{ id: goOn! }], padding: 0.4, maxZoom: 1.5, duration: 400 });
+  }, [there, ready, goOn, fitView]);
+
   // Database → nodes. A node being dragged keeps its live position.
   useEffect(() => {
     setNodes((previous) => {
       const before = new Map(previous.map((n) => [n.id, n]));
-      return rows.map((o) => {
+      const flat = rows.flatMap((o): CanvasNode[] => {
+        if (types.of(o)?.key === 'drawing') return [];
         const old = before.get(o.id);
         const type = types.of(o);
         const spaceName = showSpace ? (spaces.get(o.spaceId)?.name ?? null) : null;
         if (type?.key === 'note') {
           const at = positions.get(o.id) ?? { x: 0, y: 0 };
-          return {
+          return [{
             id: o.id,
             type: 'note',
             position: old?.dragging ? old.position : { x: at.x, y: at.y },
@@ -185,19 +249,87 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
             selected: old?.selected ?? false,
             deletable: false,
             data: { object: o, type, spaceName, onResized: (id, box) => void place([{ id, ...box }]) },
-          } satisfies NoteNode;
+          } satisfies NoteNode];
         }
-        return {
+        return [{
           id: o.id,
           type: 'card',
           position: old?.dragging ? old.position : (positions.get(o.id) ?? { x: 0, y: 0 }),
           selected: old?.selected ?? false,
           deletable: false, // objects are trashed from the context panel, never by a stray key
           data: { object: o, type, spaceName },
-        } satisfies CardNode;
+        } satisfies CardNode];
+      });
+      const drawn = laid.flatMap(({ id, at, box, shown }): DrawingNode[] => {
+        if (!box) return [];
+        const old = before.get(id);
+        const object = drawings.find((o) => o.id === id) ?? { id, spaceId: spaceId ?? '', typeId: 'type.drawing', title: 'Dessin', properties: {}, content: null, createdAt: '', updatedAt: '', deletedAt: null };
+        const { x, y, width, height } = roomOf(box, at);
+        const under = at.on && rows.find((o) => o.id === at.on);
+        return [
+          {
+            id,
+            type: 'drawing',
+            position: old?.dragging ? old.position : { x, y },
+            width,
+            height,
+            zIndex: OVER,
+            selected: old?.selected ?? false,
+            deletable: false,
+            style: { pointerEvents: 'none' },
+            data: {
+              object,
+              type: types.of(object),
+              spaceName: showSpace ? (spaces.get(object.spaceId)?.name ?? null) : null,
+              strokes: shown,
+              box,
+              onPaper: Boolean(under) && types.of(under as AlvObject)?.key === 'note',
+              onResized: (it, to) => void place([{ id: it, ...originOf(box, to) }]),
+              onDraw: () => drawRef.current(),
+            },
+          },
+        ];
+      });
+      return [...flat, ...drawn];
+    });
+  }, [rows, positions, types, spaces, showSpace, setNodes, place, drawings, spaceId, laid]);
+
+  /** What is drawn on a card goes with it. */
+  const followersOf = (id: Id, but: ReadonlySet<Id>) => laid.filter((l) => l.at.on === id && l.box && !but.has(l.id));
+  const onMoved: OnNodesChange<CanvasNode> = (changes) => {
+    const carried = changes.getByType('position');
+    const moved = new Set(carried.map((c) => c.id));
+    const at = new Map(getNodes().map((n) => [n.id, n.position]));
+    const more = carried.flatMap((c) => {
+      const from = at.get(c.id);
+      if (!c.position || !from) return [];
+      const by = { x: c.position.x - from.x, y: c.position.y - from.y };
+      return followersOf(c.id, moved).flatMap((l) => {
+        const p = at.get(l.id);
+        return p ? [{ type: 'position' as const, id: l.id, dragging: c.dragging, position: { x: p.x + by.x, y: p.y + by.y } }] : [];
       });
     });
-  }, [rows, positions, types, spaces, showSpace, setNodes, place]);
+    if (more.length > 0) changes.add(more);
+    onNodesChange(changes);
+  };
+  const onDropped = (dragged: readonly CanvasNode[]) => {
+    const all = new Set(dragged.map((n) => n.id));
+    const under = cards();
+    void place(
+      dragged.flatMap((n) => {
+        const { x, y } = n.position;
+        if (n.type !== 'drawing') {
+          const from = saved.current.get(n.id) ?? n.position;
+          return [{ id: n.id, x, y }, ...followersOf(n.id, all).map((l) => ({ id: l.id, x: l.at.x + x - from.x, y: l.at.y + y - from.y }))];
+        }
+        const drawn = laid.find((l) => l.id === n.id);
+        if (!drawn?.box) return [];
+        // Carried with its card, it stays on it; alone, it is on what it is now over.
+        const on = drawn.at.on && all.has(drawn.at.on) ? drawn.at.on : cardUnder({ left: x / ON_CANVAS, top: y / ON_CANVAS, right: (x + (n.width ?? 0)) / ON_CANVAS, bottom: (y + (n.height ?? 0)) / ON_CANVAS }, under);
+        return [{ id: n.id, ...originOf(drawn.box, { x, y }, drawn.at.k), on }];
+      }),
+    );
+  };
 
   const edges: RelationEdge[] = useMemo(
     () =>
@@ -234,7 +366,8 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     if (!point) return;
     // Hit-test in flow coordinates: the DOM is busy with the connection line at this moment.
     const at = screenToFlowPosition({ x: point.clientX, y: point.clientY });
-    const other = getNodes().find((n) => {
+    // What is drawn around cards does not hide them.
+    const other = getNodes().sort((a, b) => Number(a.type === 'drawing') - Number(b.type === 'drawing')).find((n) => {
       const w = n.measured?.width ?? CARD_WIDTH;
       const h = n.measured?.height ?? CARD_HEIGHT;
       return at.x >= n.position.x && at.x <= n.position.x + w && at.y >= n.position.y && at.y <= n.position.y + h;
@@ -283,6 +416,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       className="relative h-full"
       data-testid="canvas-view"
       data-ready={ready}
+      data-drawing={drawing ? 'canvas' : undefined}
       onPointerMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).classList.contains('react-flow__pane')) void writeAt(e.clientX, e.clientY);
@@ -299,32 +433,33 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       <ReactFlow<CanvasNode, RelationEdge>
         nodes={nodes}
         edges={edges}
-        onNodesChange={onNodesChange}
+        onNodesChange={onMoved}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         ariaLabelConfig={FLOW_WORDS}
         fitView
         fitViewOptions={{ padding: stagePadding(), maxZoom: 1 }}
-        minZoom={0.15}
-        maxZoom={2}
+        minZoom={FAR}
+        maxZoom={CLOSE}
         zoomOnDoubleClick={false}
         deleteKeyCode={['Backspace', 'Delete']}
         onConnect={onConnect}
         onConnectEnd={onConnectEnd}
         onEdgesDelete={(deleted) => deleted.forEach((e) => void deleteRelation(db, e.id))}
         // A note is worked on in place; its panel opens from its toolbar.
-        onNodeClick={(_, n) => n.type !== 'note' && select(n.id)}
-        onNodeDragStop={(_, _node, dragged) =>
-          void place(dragged.map((n) => ({ id: n.id, x: n.position.x, y: n.position.y })))
-        }
+        onNodeClick={(_, n) => n.type === 'card' && select(n.id)}
+        onNodeDragStop={(_, _node, dragged) => onDropped(dragged)}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
-        <MiniMap pannable zoomable nodeColor={(n) => typeColor((n.data as CardData).type)} nodeBorderRadius={6} />
-        <Controls showInteractive={false} />
-        <Panel position="bottom-center">
+        {!drawing && <MiniMap pannable zoomable nodeColor={(n) => typeColor((n.data as CardData).type)} nodeBorderRadius={6} />}
+        {!drawing && <Controls showInteractive={false} />}
+        {!drawing && <Panel position="bottom-center">
           <div className="glass-strong canvas-tools select-none flex items-center gap-1 rounded-2xl p-1" role="toolbar" aria-label="Ajouter au canvas">
             <Tool label="Note" title="Écrire une note, ou double-clic n’importe où" onClick={() => void writeAt(...middle())}>
               <StickyNote size={16} />
+            </Tool>
+            <Tool label="Dessin" title="Dessiner à la main, au stylet ou au doigt" onClick={draw}>
+              <PenLine size={16} />
             </Tool>
             <Tool label="Tâche" title="Créer une tâche" onClick={() => void createTaskAt(...middle())}>
               <SquareCheck size={16} />
@@ -337,8 +472,8 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
             </Tool>
             <MoreTypes types={types} onPick={(key) => void createAt(key, ...middle())} />
           </div>
-        </Panel>
-        <Panel position="top-right" className={UNDER_BAR}>
+        </Panel>}
+        {!drawing && <Panel position="top-right" className={UNDER_BAR}>
           <button
             type="button"
             onClick={() => void fitView({ padding: stagePadding(), duration: 400, maxZoom: 1 })}
@@ -346,8 +481,22 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
           >
             Tout afficher
           </button>
-        </Panel>
+        </Panel>}
       </ReactFlow>
+      {drawing && (
+        <DrawOver
+          ink={ink}
+          onPaper={(p) => {
+            const on = cardUnder({ left: p.x, top: p.y, right: p.x, bottom: p.y }, cards());
+            const card = rows.find((o) => o.id === on);
+            return card !== undefined && types.of(card)?.key === 'note';
+          }}
+          onDone={() => {
+            setDrawing(false);
+            void finish();
+          }}
+        />
+      )}
 
       {pending && (
         <RelationMenu
@@ -365,6 +514,46 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   );
 }
 
+/** The pen over the canvas. Apart, so that looking around draws only this again. What still moves by itself stops as the pen comes down. */
+function DrawOver({ ink, onPaper, onDone }: { ink: ReturnType<typeof useDrawings>['ink']; onPaper(p: { x: number; y: number }): boolean; onDone(): void }) {
+  const { x, y, zoom } = useViewport();
+  const { getViewport, setViewport } = useReactFlow();
+  const from = useRef(1);
+  const auto = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim(), []);
+  const look = (at: { x: number; y: number }, to: number, by = { x: 0, y: 0 }) => {
+    const v = getViewport();
+    const k = Math.max(FAR, Math.min(CLOSE, to));
+    void setViewport({ x: at.x - ((at.x - by.x - v.x) / v.zoom) * k, y: at.y - ((at.y - by.y - v.y) / v.zoom) * k, zoom: k });
+  };
+  const onLook = ({ at, by, ratio, began }: Look) => {
+    if (began) from.current = getViewport().zoom;
+    look(at, from.current * ratio, by);
+  };
+  const onWheel = (e: WheelEvent) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    look({ x: e.clientX - box.left, y: e.clientY - box.top }, getViewport().zoom * 2 ** (-e.deltaY * (e.ctrlKey ? 0.02 : 0.002)));
+  };
+  return (
+    <div className="absolute inset-0 z-10" onPointerDownCapture={() => void setViewport(getViewport())}>
+      <InkDesk
+        view={{ scale: zoom * ON_CANVAS, left: x, up: y }}
+        strokes={ink.strokes}
+        auto={auto}
+        autoAt={(p) => (onPaper(p) ? inkColor('ink', auto) : auto)}
+        onStroke={ink.add}
+        onRub={ink.rub}
+        onHide={ink.hide}
+        onChange={ink.change}
+        onCopy={ink.copy}
+        onLook={onLook}
+        onWheel={onWheel}
+        onDone={onDone}
+        back={ink}
+      />
+    </div>
+  );
+}
+
 function Tool({ label, title, onClick, children }: { label: string; title: string; onClick(): void; children: ReactNode }) {
   return (
     <button type="button" title={title} onClick={onClick} className="canvas-tool flex h-10 items-center gap-2 rounded-xl px-3.5 font-medium text-ink-muted transition-colors hover:bg-ink/[0.08] hover:text-ink">
@@ -374,7 +563,7 @@ function Tool({ label, title, onClick, children }: { label: string; title: strin
 }
 
 /** Everything else one can put on a canvas, types of one's own first. */
-const MORE = [...MAKE.write, ...MAKE.work].filter((k) => !['task', 'note', 'design', 'meal'].includes(k)); // those have their button, a meal has its menu
+const MORE = [...MAKE.write, ...MAKE.work].filter((k) => !['task', 'note', 'drawing', 'design', 'meal'].includes(k)); // those have their button, a meal has its menu
 function MoreTypes({ types, onPick }: { types: TypeIndex; onPick(typeKey: string): void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -598,5 +787,5 @@ function RelationEdgeView({ id, source, target, markerEnd, selected, data }: Edg
   );
 }
 
-const nodeTypes = { card: CardView, note: NoteCard };
+const nodeTypes = { card: CardView, note: NoteCard, drawing: DrawingView };
 const edgeTypes = { relation: RelationEdgeView };

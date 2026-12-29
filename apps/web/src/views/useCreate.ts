@@ -19,7 +19,7 @@ export function libraryKind(view: ViewDef | undefined, types: TypeIndex): AddKin
 
 /** Whether a name is all it takes to make one there. */
 export function startsByName(view: ViewDef, types: TypeIndex): boolean {
-  return libraryKind(view, types) === null && !['issue', 'sheet', 'meal', 'pull_request', 'note', 'file', 'model3d'].includes(defaultTypeFor(view, types)?.key ?? '');
+  return libraryKind(view, types) === null && !['issue', 'sheet', 'meal', 'pull_request', 'note', 'drawing', 'file', 'model3d'].includes(defaultTypeFor(view, types)?.key ?? '');
 }
 
 /** Making something from a view: of its type, in what it shows. `made` says what to do with it once there. */
@@ -27,7 +27,7 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
   const db = useDb();
   const latest = useRef(given);
   latest.current = given;
-  return async (properties: PropertyValues = {}, typeKey?: string, placeId?: Id, /** Named already: one goes on where one is. */ title = ''): Promise<Id | undefined> => {
+  return async (properties: PropertyValues = {}, typeKey?: string, placeId?: Id, /** Named already: one goes on where one is. */ title = '', /** Shown before it is written. */ given?: Id): Promise<Id | undefined> => {
     // Just opened, the app may not have read its alvéoles yet: what one asks for waits, or it would be lost without a word.
     for (const until = Date.now() + 10_000; !(latest.current.spaceId && latest.current.allTypes.byKey.size > 0) && Date.now() < until; ) await new Promise((r) => setTimeout(r, 50));
     const { view, types, allTypes, spaceId, insideId, made } = latest.current;
@@ -66,7 +66,7 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
     const filters = view?.query.filters ?? [];
     const own = { ...startsAs(type), ...startsWith(filters, type), ...properties };
     // A type of one's own lives in its alvéole, wherever it is used from.
-    const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title, properties: own });
+    const id = await createObject(db, { spaceId: type.spaceId ?? spaceId, type, title, properties: own, id: given });
     // Made from a view of what is in something: it goes in it, or it would vanish.
     const holder = (typeKey ? placeId : within) ?? insideId;
     if (holder) await createRelation(db, id, holder, 'relation.belongs_to');

@@ -32,7 +32,7 @@ export const FORMS: readonly Form[] = [
   { key: 'library', name: 'Jeux, films, livres', more: 'Leurs couvertures, et où tu en es', icon: 'clapperboard', way: 'gallery', makes: 'media_item' },
   { key: 'documents', name: 'Documents', more: 'Du texte, des documents dans des documents', icon: 'file-text', way: 'pages', makes: 'document' },
   { key: 'agenda', name: 'Agenda', more: 'Des événements sur un calendrier', icon: 'calendar', way: 'calendar', makes: 'event' },
-  { key: 'board', name: 'Tableau blanc', more: 'Des notes posées où tu veux', icon: 'sticky-note', way: 'canvas', makes: 'note' },
+  { key: 'board', name: 'Tableau blanc', more: 'Des notes et des dessins, posés où tu veux', icon: 'sticky-note', way: 'canvas', makes: 'note' },
   { key: 'files', name: 'Fichiers', more: 'Images, PDF, modèles 3D', icon: 'image', way: 'gallery', makes: 'file' },
 ];
 const BY_KEY = new Map(FORMS.map((f) => [f.key, f]));

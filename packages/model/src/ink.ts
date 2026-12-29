@@ -497,4 +497,34 @@ export const copied = (strokes: readonly Drawn[], on: (was: string | null) => st
 /** What is behind says it, or the colour one chose. */
 export const inkColor = (color: InkColor, auto: string): string => (color === 'auto' ? auto : SHEET_COLORS[color]);
 
+// ---------------------------------------------------------------------------
+// On a canvas
+
+/** Pixels of a canvas, not zoomed, for one unit of a drawing: a line is as thick there as on a page. */
+export const ON_CANVAS = 4;
+/** Where a drawing is on a canvas, as a place in units of drawing. Its layout says where its own origin is: more drawn at its left moves nothing. */
+export const onCanvas = ({ x, y, k = 1 }: { x: number; y: number; k?: number }): Place => ({ x: x / ON_CANVAS, y: y / ON_CANVAS, k, turn: 0 });
+
+const overlap = (a: Box, b: Box, reach: number) => a.left <= b.right + reach && b.left <= a.right + reach && a.top <= b.bottom + reach && b.top <= a.bottom + reach;
+const partOf = (box: Box, of: Box) => {
+  const [w, h] = [Math.min(box.right, of.right) - Math.max(box.left, of.left), Math.min(box.bottom, of.bottom) - Math.max(box.top, of.top)];
+  // A straight line has no surface: what counts is how long it is.
+  const side = (part: number, whole: number) => (whole < 1e-6 ? (part >= 0 ? 1 : 0) : Math.max(0, part) / whole);
+  return side(w, box.right - box.left) * side(h, box.bottom - box.top);
+};
+/** The card something is drawn on: the one over the others, if most of it is there. From the bottom one to the top one. */
+export const cardUnder = (box: Box, cards: ReadonlyArray<{ id: string; box: Box }>): string | null => cards.findLast((c) => partOf(box, c.box) >= 0.5)?.id ?? null;
+
+/**
+ * Which drawing a line belongs to: the one it is close to, so that a word and
+ * a scheme stay each in one piece. The one drawn last comes first. What is on a
+ * card goes with it: never with what is beside.
+ */
+export function drawingFor(box: Box, drawings: ReadonlyArray<{ id: string; box: Box | null; on: string | null }>, cards: ReadonlyArray<{ id: string; box: Box }>, reach: number, last: string | null = null): { id: string } | { on: string | null } {
+  const on = cardUnder(box, cards);
+  const near = drawings.filter((d) => d.box && overlap(box, d.box, reach) && (on === null || d.on === on));
+  const found = near.find((d) => d.id === last) ?? near.at(-1);
+  return found ? { id: found.id } : { on };
+}
+
 export * from './ink-hand';

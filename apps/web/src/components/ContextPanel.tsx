@@ -20,6 +20,7 @@ import { SectionTitle, TypeIcon, typeColor } from './ui';
 import { useDraft } from './useDraft';
 import { WhereChip } from './WhereChip';
 
+const DrawingPreview = lazy(() => import('./Drawings').then((m) => ({ default: m.DrawingPreview })));
 const MediaPanel = lazy(() => import('./MediaPanel'));
 const MEDIA = new Set(['media_item', 'video', 'link']);
 
@@ -175,6 +176,11 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
       {type?.key === 'design' && pageId !== object.id && !drawn && <DesignPreview object={object} />}
       {type?.key === 'diagram' && pageId !== object.id && <DiagramPreview object={object} />}
       {type?.key === 'family_tree' && pageId !== object.id && <TreePreview object={object} />}
+      {type?.key === 'drawing' && (
+        <Suspense fallback={null}>
+          <DrawingPreview object={object} />
+        </Suspense>
+      )}
       {!here && <ElementPreview object={object} />}
 
       {type && MEDIA.has(type.key) && (

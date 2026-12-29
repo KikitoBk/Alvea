@@ -9,7 +9,7 @@ import { TypeIcon, typeColor } from './ui';
 /** What one makes oneself, by what it is for. The rest comes from a file, a catalogue or GitHub. */
 export const MAKE = {
   work: ['task', 'event', 'meal', 'feature', 'bug', 'milestone', 'decision'],
-  write: ['document', 'sheet', 'note', 'design', 'diagram', 'family_tree', 'asset'],
+  write: ['document', 'sheet', 'note', 'drawing', 'design', 'diagram', 'family_tree', 'asset'],
 } as const;
 /** What one makes most often, wherever one is. */
 const OFTEN: readonly string[] = ['task', 'document', 'sheet', 'note', 'event'];

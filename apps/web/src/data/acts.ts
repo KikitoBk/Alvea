@@ -92,6 +92,23 @@ function watched(tx: Transaction, seen: Map<string, { table: string; id: Id; bef
   });
 }
 
+/**
+ * What was done since then, as one action: one draws many lines, and takes back
+ * a drawing. `gone`: what no longer is, and never was for whoever looks.
+ */
+export const gather = (since: number, label: string, gone: ReadonlySet<Id> = new Set()) =>
+  useActs.setState(({ done }) => {
+    const mine = done.filter((a) => a.at >= since);
+    if (mine.length === 0 || mine.some((a) => a.why)) return {};
+    const net = new Map<string, RowChange>();
+    for (const c of mine.flatMap((a) => a.changes)) net.set(`${c.table} ${c.id}`, { ...c, before: net.has(`${c.table} ${c.id}`) ? net.get(`${c.table} ${c.id}`)!.before : c.before });
+    const about = ({ id, before, after }: RowChange) => [id, ...['object_id', 'from_id'].map((k) => String((after ?? before)?.[k] ?? ''))];
+    // What is drawn on something new goes to the trash with it, and comes back with it: its lines stay on it.
+    const made = new Set([...net.values()].flatMap((c) => (c.table === 'objects' && !c.before ? [c.id] : [])));
+    const changes = [...net.values()].filter((c) => JSON.stringify(c.before) !== JSON.stringify(c.after) && !about(c).some((id) => gone.has(id)) && !(c.id.includes('.ink.') && made.has(String((c.after ?? c.before)!.object_id))));
+    return { done: [...done.filter((a) => !mine.includes(a)), ...(changes.length > 0 ? [{ label, changes, at: Date.now() }] : [])] };
+  });
+
 const elided = (label: string) => label.replace('de un élément', 'd’un élément');
 
 /**

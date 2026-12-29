@@ -59,6 +59,7 @@ export function InkDesk({ onChange, onCopy, onDone, back, className = '', ...sur
       <div className={`pointer-events-none absolute inset-x-3 bottom-4 z-10 flex justify-center max-md:bottom-3 [&>*]:pointer-events-auto ${className}`}>
         <InkTools
           picked={picked.size}
+          auto={surface.auto}
           onColor={(color: InkColor) => change(chosen().map((s) => ({ was: s.id, now: { ...s, color } })))}
           onCopy={onCopy && (() => setNames(new Set(onCopy(chosen()))))}
           onRemove={remove}

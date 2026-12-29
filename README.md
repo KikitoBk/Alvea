@@ -26,6 +26,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - alvéoles : création, réglages, membres, suppression ; tout objet se déplace de l'une à l'autre avec ce qu'il contient ; partage par lien d'invitation ; l'historique montre qui a fait quoi ;
 - **notes libres** sur le canvas : double-cliquer pour écrire, cinq couleurs, taille au choix, « En faire une tâche » ;
 - **carnets** (recettes, voyage, artbook) : des pages A5 qu'on compose librement (texte, images, formes, notes, listes à cocher), avec modèles et tags, à lire en plein écran où la page se tourne comme du papier, et à exporter en PDF ; une page papier s'y scanne d'une photo : elle est redressée, éclaircie, aplatie si elle est courbée, prend le nom qui y est écrit et se retrouve par la recherche (décisions 0048, 0051, 0054, 0055) ;
+- **dessin à la main**, au stylet ou au doigt, sur les pages de carnet, sur leurs images et sur le canvas : le stylet trace, le doigt déplace, la paume est ignorée ; le trait reste net à tout zoom et dans le PDF (décision 0058) ;
 - **le menu de la semaine et la liste de courses** : les recettes des carnets se posent sur les jours, et ce qu'il faut acheter s'additionne tout seul, rangé par rayon, à cocher à deux dans le magasin (décision 0057) ;
 - **fichiers** : déposés n'importe où dans l'app, gardés hors ligne puis synchronisés, joints à n'importe quel objet, avec aperçu (images, PDF, sons, vidéos, texte) ;
 - **modèles 3D** (GLB, STL, 3MF, OBJ, PLY, FBX, DAE) : visionneuse avec dimensions, vignettes sur le canvas ;

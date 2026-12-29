@@ -1,6 +1,6 @@
 import { MAX_GITHUB_SIZE, MAX_ONLINE_SIZE, extensionOf, fileOf, formatBytes, thumbKey, thumbPath, upAxisOf, type AlvObject, type GitHubPlace, type Id } from '@alvea/model';
 import { Download, Focus, Grid3x3, LoaderCircle, Maximize2, Paperclip, Share2, Upload, Workflow, X, BookOpen } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import { addFiles, typed, useBlob, useBlobUrl, useFileOnline, useFiles, useGitHubError } from '../data/files';
 import { useFileChoice } from '../data/places';
@@ -12,12 +12,20 @@ import { useGitHub } from './githubShared';
 import { DiagramFigure, DiagramThumb, diagramText } from './Diagrams';
 import { SectionTitle, TypeIcon } from './ui';
 
+const DrawingThumb = lazy(() => import('./Drawings').then((m) => ({ default: m.DrawingThumb })));
+
 type FileInfo = NonNullable<ReturnType<typeof fileOf>>;
 
 /** The picture of a file on a card: the image itself in small, or the 3D model. Nothing until there is one. */
 export function FileThumb({ object, className = '' }: { object: AlvObject; className?: string }) {
   const file = fileOf(object);
   if (object.typeId === 'type.diagram') return <DiagramThumb source={diagramText(object)} className={className} />;
+  if (object.typeId === 'type.drawing')
+    return (
+      <Suspense fallback={null}>
+        <DrawingThumb id={object.id} className={className} />
+      </Suspense>
+    );
   return <StoredThumb object={object} file={file} className={className} />;
 }
 

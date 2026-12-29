@@ -1,5 +1,4 @@
-import { SHEET_COLORS } from '@alvea/model';
-import { INK_WIDTHS, type InkColor } from '@alvea/model/ink';
+import { INK_WIDTHS, inkColor, type InkColor } from '@alvea/model/ink';
 import { Check, CopyPlus, Eraser, Highlighter, Lasso, PenLine, Redo2, Trash2, Undo2, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { COLOR_NAMES } from '../notebook/colors';
@@ -15,9 +14,9 @@ const PEN: readonly InkColor[] = ['auto', 'stone', 'copper', 'coral', 'rose', 'v
 const MARKER: readonly InkColor[] = ['honey', 'coral', 'rose', 'violet', 'blue', 'lagoon', 'sage'];
 const WIDTHS = ['Fin', 'Moyen', 'Épais'] as const;
 
-const Colour = ({ color, on, onClick }: { color: InkColor; on: boolean; onClick(): void }) => (
-  <button type="button" aria-label={color === 'auto' ? 'Encre' : COLOR_NAMES[color]} title={color === 'auto' ? 'Encre : claire sur un papier sombre' : COLOR_NAMES[color]} aria-pressed={on} onClick={onClick} className="grid h-11 w-9 shrink-0 place-items-center">
-    <span className="sheet-swatch size-7 rounded-full" data-on={on || undefined} style={{ background: color === 'auto' ? SHEET_COLORS.ink : SHEET_COLORS[color] }} />
+const Colour = ({ color, auto, on, onClick }: { color: InkColor; auto: string; on: boolean; onClick(): void }) => (
+  <button type="button" aria-label={color === 'auto' ? 'Encre' : COLOR_NAMES[color]} title={color === 'auto' ? 'Encre : claire sur un fond sombre' : COLOR_NAMES[color]} aria-pressed={on} onClick={onClick} className="grid h-11 w-9 shrink-0 place-items-center">
+    <span className="sheet-swatch size-7 rounded-full" data-on={on || undefined} style={{ background: inkColor(color, auto) }} />
   </button>
 );
 const Act = ({ icon: Icon, label, onClick, disabled = false, children }: { icon: LucideIcon; label: string; onClick(): void; disabled?: boolean; children?: ReactNode }) => (
@@ -31,7 +30,7 @@ const Act = ({ icon: Icon, label, onClick, disabled = false, children }: { icon:
  * What one draws with. One bar, the colours in reach: choosing one is one touch,
  * as with pens on a table. It says so when a tool wants something first.
  */
-export function InkTools({ picked, onColor, onCopy, onRemove, onDone, back }: { picked: number; onColor(color: InkColor): void; onCopy?(): void; onRemove(): void; onDone(): void; /** Where nothing else on the screen goes back. */ back?: { undo(): void; redo(): void; canUndo: boolean; canRedo: boolean } }) {
+export function InkTools({ picked, auto, onColor, onCopy, onRemove, onDone, back }: { picked: number; /** The ink one has here when one chooses none. */ auto: string; onColor(color: InkColor): void; onCopy?(): void; onRemove(): void; onDone(): void; /** Where nothing else on the screen goes back. */ back?: { undo(): void; redo(): void; canUndo: boolean; canRedo: boolean } }) {
   const box = useInkBox();
   const { mode, stylus, drawn, keep } = box;
   const style: InkStyle | null = mode === 'pen' ? box.pen : mode === 'marker' ? box.marker : null;
@@ -56,8 +55,8 @@ export function InkTools({ picked, onColor, onCopy, onRemove, onDone, back }: { 
                 <Act icon={Redo2} label="Rétablir" disabled={!back.canRedo} onClick={back.redo} />
               </>
             )}
-            <button type="button" onClick={onDone} className="btn-amber ml-1 flex h-11 items-center gap-1.5 rounded-full px-4 font-semibold lg:hidden">
-              <Check size={17} /> Terminer
+            <button type="button" aria-label="Terminer" onClick={onDone} className={`btn-amber ml-1 flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full font-semibold lg:hidden ${back ? 'px-3 sm:px-4' : 'px-4'}`}>
+              <Check size={17} /> <span className={back ? 'max-sm:hidden' : ''}>Terminer</span>
             </button>
           </div>
         </div>
@@ -77,7 +76,7 @@ export function InkTools({ picked, onColor, onCopy, onRemove, onDone, back }: { 
           {!hint && (style || picked > 0) && (
             <div className="flex min-w-0 overflow-x-auto [scrollbar-width:none]">
               {(mode === 'marker' ? MARKER : PEN).map((c) => (
-                <Colour key={c} color={c} on={style?.color === c} onClick={() => (style ? put({ color: c }) : onColor(c))} />
+                <Colour key={c} color={c} auto={auto} on={style?.color === c} onClick={() => (style ? put({ color: c }) : onColor(c))} />
               ))}
             </div>
           )}

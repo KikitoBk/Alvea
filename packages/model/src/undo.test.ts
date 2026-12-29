@@ -18,6 +18,13 @@ describe('taking back an action', () => {
     expect(reversal(c, row())).toEqual({ kind: 'none', kept: false });
     expect(reversal(c, null)).toEqual({ kind: 'none', kept: true });
   });
+  it('does again what made an object: it leaves the trash, as it was', () => {
+    const again = inverse([change(null, row())])[0]!;
+    expect(reversal(again, row({ deleted_at: '5' }))).toEqual({ kind: 'update', values: { deleted_at: null }, kept: false });
+    expect(reversal(again, row())).toEqual({ kind: 'none', kept: false });
+    // Emptied from the trash since: made again.
+    expect(reversal(again, null)).toEqual({ kind: 'insert', row: row() });
+  });
   it('sends what was made to the trash, and brings back what was removed', () => {
     expect(reversal(change(null, row()), row({ title: 'later' }))).toEqual({ kind: 'update', values: { deleted_at: true }, kept: false });
     expect(reversal(change(null, row(), 'relations'), row())).toEqual({ kind: 'delete' });

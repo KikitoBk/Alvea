@@ -1,7 +1,7 @@
 import { drawing, drawnIn, inkRowId, readInkRow, reversed, rowsWith, strokeText, type Drawn, type InkChange, type InkRow, type Stroke } from '@alvea/model/ink';
 import type { Id } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useSyncExternalStore } from 'react';
 import { useDb } from './hooks';
 import { saveInk } from './repo';
 
@@ -68,6 +68,11 @@ export class Drawing {
     this.show();
   }
 
+  /** What is drawn on it is written once this is done: it is still being made. */
+  after(making: Promise<unknown>) {
+    this.saving = this.saving.then(() => making).then(() => undefined);
+    this.read = true;
+  }
   /** One more stroke; returns its name. */
   add(stroke: Stroke, on: string | null): string {
     if (this.open && (this.open.on !== on || this.open.s.length >= MOST)) this.settle();
@@ -192,6 +197,18 @@ export function useInk(id: Id, all = false): readonly Drawn[] {
   const shelf = shelfOf(useDb());
   const watch = useCallback((f: () => void) => shelf.watch(id, f), [shelf, id]);
   return useSyncExternalStore(watch, () => (all ? shelf.of(id).strokes : shelf.of(id).shown));
+}
+/** What is drawn on several: all of it, and what of it shows. */
+export function useInks(ids: readonly Id[]): ReadonlyMap<Id, Drawing> {
+  const db = useDb();
+  const shelf = shelfOf(db);
+  const key = ids.join(' ');
+  const [, tell] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const stops = key.split(' ').filter(Boolean).map((id) => shelf.watch(id, tell));
+    return () => stops.forEach((stop) => stop());
+  }, [shelf, key]);
+  return useMemo(() => new Map(ids.map((id) => [id, shelf.of(id)])), [shelf, key]);
 }
 /** The drawing itself, to change it. */
 export function useDrawing(id: Id): Drawing {

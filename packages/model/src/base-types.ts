@@ -396,6 +396,8 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
       },
     ],
   }),
+  // Drawn by hand on a canvas (decision 0058). What is drawn is beside it: see ink.ts.
+  define({ key: 'drawing', name: 'Dessin', pluralName: 'Dessins', icon: 'pen-line', properties: [] }),
   define({ key: 'file', name: 'Fichier', pluralName: 'Fichiers', icon: 'file', properties: [...fileProperties, { key: 'anchor', label: 'Exporté de', kind: 'text', source: 'file', hidden: true }, tags] }),
   define({ key: 'asset', name: 'Asset', pluralName: 'Assets', icon: 'image', properties: [tags] }),
   define({

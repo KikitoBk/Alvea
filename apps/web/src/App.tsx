@@ -46,6 +46,7 @@ import { useSharedAddress } from './shared';
 import { useTreeFromHestia } from './data/trees';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
+import { useCanvasInk } from './state/ink';
 import { placeKey, settleIn, useUi } from './state/ui';
 import { libraryKind, useCreate } from './views/useCreate';
 import { FilterBar } from './views/FilterBar';
@@ -251,7 +252,7 @@ function Workspace() {
     files: () => onAddFiles(),
     made: (id, typeKey) => {
       // A note is written where it is, a design where one draws.
-      if (typeKey !== 'note') select(id);
+      if (typeKey !== 'note' && typeKey !== 'drawing') select(id);
       if (typeKey === 'design') openDesign({ id, mode: 'edit' });
     },
   });
@@ -260,6 +261,12 @@ function Workspace() {
   const make = async (typeKey: string) => {
     // Named first, then one is in it.
     if (typeKey === 'project') return useUi.getState().setSpaceDialog({ mode: 'create' });
+    // Drawn where one is on a canvas: this one, or the one every alvéole has.
+    if (typeKey === 'drawing') {
+      useCanvasInk.setState({ asked: true });
+      if (pageId || view?.renderer !== 'canvas') openView(currentSpaceId, way('canvas').id);
+      return;
+    }
     const id = await create({}, typeKey);
     if (!id) return;
     if (typeKey === 'document' || typeKey === 'diagram' || typeKey === 'family_tree') openPage(id);
@@ -325,7 +332,7 @@ function Workspace() {
       <main
         className={`absolute inset-0 z-10 transition-[padding-right] duration-300 ${
           spatial ? '' : 'pt-[92px] pb-4 pl-[132px] max-md:pl-4 max-md:pb-[96px]'
-        } ${panelOpen && !spatial ? 'xl:pr-[436px]' : 'pr-4'}`}
+        } ${spatial ? '' : panelOpen ? 'xl:pr-[436px]' : 'pr-4'}`}
       >
         {/* Going through, the place says its name itself. */}
         {(!comb || here.path.length === 0) && <h1 className="sr-only">{here.name}</h1>}

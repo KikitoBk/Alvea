@@ -59,13 +59,44 @@
   opacity: 0;
   pointer-events: none;
 }
-/* Around the page while one draws: what blurs what is behind it would be worked out again at each line. */
-[data-drawing] .liquid {
+/* While one draws: what blurs what is behind it would be worked out again at each line. */
+html:has([data-drawing]) .liquid {
   backdrop-filter: none !important;
   background: var(--menu-bg) !important;
+}
+/* On a canvas, the whole screen is for the hand that rests on it. */
+html:has([data-drawing='canvas']) nav.rail {
+  display: none;
+}
+/* What one takes of a drawing is its lines, with some room around them for a finger. */
+.alv-drawing-reach {
+  fill: none;
+  stroke: transparent;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: stroke;
+  cursor: grab;
+}
+.alv-drawing {
+  --note: var(--color-amber);
+  position: relative;
+  border-radius: 10px;
+}
+.alv-drawing.is-picked {
+  box-shadow: 0 0 0 1.5px var(--color-line-strong);
+}
+.alv-drawing .note-handle {
+  pointer-events: all;
 }
 /* What the app has to say goes to the top: the bottom is for the pens. */
 html:has([data-drawing]) .pwa-toast {
   top: 76px;
   bottom: auto;
+}
+/* In small, it takes the place of an icon or of a name: nothing of them shows through. */
+.drawing-thumb {
+  background: var(--panel-bg);
+}
+.bg-well > .drawing-thumb {
+  background: none;
 }

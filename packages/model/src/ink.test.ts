@@ -1,40 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  NO_MOVE,
-  PICTURE,
-  ahead,
-  boxOf,
-  copied,
-  drawing,
-  drawnIn,
-  inkRowId,
-  isEven,
-  isInkRowId,
-  isWithin,
-  linePath,
-  movedBy,
-  onPicture,
-  outlinePath,
-  pictureUnder,
-  placed,
-  readInkRow,
-  readStroke,
-  redrawn,
-  reversed,
-  rowsWith,
-  rubbingOut,
-  seenOnPicture,
-  simplified,
-  steady,
-  strokeText,
-  followedBy,
-  touches,
-  undone,
-  type InkPoint,
-  type InkRow,
-  type Stroke,
-  type Touch,
-} from './ink';
+import { NO_MOVE, PICTURE, ahead, boxOf, copied, drawing, drawnIn, inkRowId, isEven, isInkRowId, isWithin, linePath, movedBy, onPicture, outlinePath, pictureUnder, placed, readInkRow, readStroke, redrawn, reversed, rowsWith, rubbingOut, seenOnPicture, simplified, steady, strokeText, followedBy, touches, undone, type InkPoint, type InkRow, type Stroke, type Touch, cardUnder, drawingFor, onCanvas } from './ink';
 import type { SheetElement } from './sheets';
 
 /** The same numbers at each run. */
@@ -400,5 +365,36 @@ describe('two people on the same drawing', () => {
     expect(isInkRowId('tree.3f2a')).toBe(false);
     expect(readInkRow(row.id, JSON.stringify(row.layout))).toEqual(row);
     for (const bad of [null, '', '{}', '{"ink":2,"s":[]}', '{"kind":"person"}']) expect(readInkRow('x', bad)).toBeNull();
+  });
+});
+
+describe('on a canvas', () => {
+  const at = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+  const cards = [{ id: 'card', box: at(0, 0, 60, 30) }, { id: 'over', box: at(40, 0, 100, 30) }];
+
+  it('is measured from its own origin, wherever it is and however large', () => {
+    const p = placed({ x: 2, y: 3 }, onCanvas({ x: 400, y: 80, k: 2 }));
+    expect(p).toEqual({ x: 104, y: 26 });
+  });
+  it('belongs to the card it is mostly on, the one over the others', () => {
+    expect(cardUnder(at(5, 5, 20, 10), cards)).toBe('card');
+    expect(cardUnder(at(45, 5, 55, 10), cards)).toBe('over');
+    expect(cardUnder(at(-40, 5, 10, 10), cards)).toBeNull();
+    // A line under a title has no height at all.
+    expect(cardUnder(at(5, 12, 30, 12), cards)).toBe('card');
+    expect(cardUnder(at(5, 40, 30, 40), cards)).toBeNull();
+  });
+  it('goes on with the drawing beside it, the last one first', () => {
+    const drawings = [{ id: 'a', box: at(200, 0, 220, 20), on: null }, { id: 'b', box: at(200, 30, 220, 50), on: null }, { id: 'empty', box: null, on: null }];
+    expect(drawingFor(at(225, 22, 235, 28), drawings, cards, 10)).toEqual({ id: 'b' });
+    expect(drawingFor(at(225, 22, 235, 28), drawings, cards, 10, 'a')).toEqual({ id: 'a' });
+    expect(drawingFor(at(300, 22, 310, 28), drawings, cards, 10, 'a')).toEqual({ on: null });
+  });
+  it('does not mix what is on a card with what is beside it', () => {
+    const drawings = [{ id: 'free', box: at(62, 0, 90, 60), on: null }, { id: 'mine', box: at(5, 5, 10, 10), on: 'card' }];
+    expect(drawingFor(at(20, 5, 30, 10), drawings, cards, 60)).toEqual({ id: 'mine' });
+    expect(drawingFor(at(60, 5, 95, 10), drawings, cards, 60)).toEqual({ on: 'over' });
+    // An arrow that leaves the card goes on with what is on it.
+    expect(drawingFor(at(-60, 8, 8, 12), [drawings[1]!], cards, 5)).toEqual({ id: 'mine' });
   });
 });

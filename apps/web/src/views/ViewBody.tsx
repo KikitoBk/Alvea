@@ -37,14 +37,14 @@ export function ViewBody({
   /** Shows those behind a number of the summary. */
   onKeep?(field: string, value: string): void;
   onKind?(typeKey: string): void;
-  onCreate(properties?: PropertyValues, typeKey?: string, placeId?: Id, title?: string): Promise<Id | undefined>;
+  onCreate(properties?: PropertyValues, typeKey?: string, placeId?: Id, title?: string, id?: Id): Promise<Id | undefined>;
 }) {
   const { view } = props;
   switch (view.renderer) {
     case 'kanban':
       return <KanbanView key={view.id} {...props} onCreate={(p, title) => void onCreate(p, undefined, undefined, title)} />;
     case 'canvas':
-      return <CanvasView key={view.id} {...props} spaceId={spaceId} onCreate={(p, typeKey) => onCreate(p, typeKey ?? 'task', view.query.within)} />;
+      return <CanvasView key={view.id} {...props} spaceId={spaceId} onCreate={(p, typeKey, title, id) => onCreate(p, typeKey ?? 'task', view.query.within, title, id)} />;
     case 'graph':
       return <GraphView key={view.id} {...props} />;
     case 'list':

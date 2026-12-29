@@ -77,6 +77,7 @@ const OF_KIND: Record<string, ViewRenderer> = {
   design: 'gallery',
   model3d: 'gallery',
   note: 'canvas',
+  drawing: 'canvas',
   event: 'calendar',
   meal: 'menu',
   // Its issues.

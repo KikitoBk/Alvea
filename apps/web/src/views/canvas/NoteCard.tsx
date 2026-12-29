@@ -120,7 +120,7 @@ export function NoteCard({ id, data, selected }: NodeProps<NoteNode>) {
   );
 }
 
-function ToolbarButton({ label, onClick, children }: { label: string; onClick(): void; children: React.ReactNode }) {
+export function ToolbarButton({ label, onClick, children }: { label: string; onClick(): void; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick} className="grid size-8 place-items-center rounded-lg text-ink-muted hover:bg-ink/[0.08] hover:text-ink">
       {children}
