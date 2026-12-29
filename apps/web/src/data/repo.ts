@@ -85,13 +85,14 @@ import {
   type StoredRow, treeMedia, treeRowId, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace, FORM_WAY, formOf, viewsHere, type FormKey, type ViewPlace, RECIPE_LINK } from '@alvea/model';
 import type { InkChange } from '@alvea/model/ink';
 import type { ShopWrite } from '@alvea/model/kitchen';
+import { withoutCard, rowAfter, type Spot, type Step, type VoyageWrite } from '@alvea/model';
 import { mergeContents, settleContent } from '../pages/merge';
 import type { Doc } from 'yjs';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal, rowsOf, say, settleActs } from './acts';
 import { currentUserId } from './user';
 import { createSpace as insertSpace } from './seed';
-import { dish, extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation, toView, type OutboxEntry } from './rows';
+import { dish, extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation, toView, toViewLayout, type OutboxEntry } from './rows';
 import type { ObjectRow, ObjectTypeRow, OutboxRow, RelationRow, ViewRow } from './schema';
 
 /**
@@ -244,7 +245,7 @@ export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to:
       const config = JSON.parse(view.config ?? '{}') as ViewConfig;
       if (!config.place || !going.has(config.place)) continue;
       await tx.execute('UPDATE views SET space_id = ?, config = ? WHERE id = ?', [to, JSON.stringify({ ...config, place: idThere(config.place, to) }), view.id]);
-      for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM view_items WHERE view_id = ?', [view.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to, id]);
+      for (const { id } of await tx.getAll<{ id: string }>("SELECT id FROM view_items WHERE view_id = ? AND object_id NOT LIKE 'mot:%'", [view.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to, id]);
     }
     const places = new Map<Id, string>();
     for (const o of objects) {
@@ -356,6 +357,7 @@ export async function eraseObjects(db: PowerSyncDatabase, ids: readonly Id[]): P
         const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
         if (!row) continue;
         for (const { id: relation } of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE from_id = ?1 OR to_id = ?1', [id])) await tx.execute('DELETE FROM relations WHERE id = ?', [relation]);
+        await leaveSteps(tx, id);
         await tx.execute('DELETE FROM view_items WHERE object_id = ?', [id]);
         // An alvéole's views go with it.
         for (const { id: view } of await tx.getAll<{ id: string }>("SELECT id FROM views WHERE json_extract(config, '$.place') = ?", [id])) {
@@ -495,7 +497,7 @@ export async function setViewLayouts(
     // A canvas one only went through has things in it too: it is not one where someone placed them (decision 0049).
     if (row && view.config.way) {
       const { auto: before = false, ...config } = JSON.parse(row.config ?? '{}') as ViewConfig;
-      const after = auto && (before || !(await tx.getOptional('SELECT id FROM view_items WHERE view_id = ? LIMIT 1', [view.id])));
+      const after = auto && (before || !(await tx.getOptional("SELECT id FROM view_items WHERE view_id = ? AND object_id NOT LIKE 'voyage:%' AND object_id NOT LIKE 'etape:%' AND object_id NOT LIKE 'mot:%' LIMIT 1", [view.id])));
       if (after !== before) await tx.execute('UPDATE views SET config = ? WHERE id = ?', [JSON.stringify(after ? { ...config, auto: true } : config), view.id]);
     }
     for (const { objectId, layout } of layouts) {
@@ -591,22 +593,37 @@ export async function setMealRecipe(db: PowerSyncDatabase, id: Id, to: { recipe:
   });
 }
 
-/** What one does to a shopping list: rows of the menu's own view, so nothing of it is in the history of an object. */
-export async function writeShop(db: PowerSyncDatabase, view: ViewDef, writes: readonly ShopWrite[], label: string): Promise<void> {
+/** What a view keeps besides where things are, a row for each: nothing of it is in the history of an object. `own`: for oneself only, whoever shares the alvéole. */
+async function writeBeside(db: PowerSyncDatabase, view: ViewDef, writes: ReadonlyArray<ShopWrite & Pick<VoyageWrite, 'own' | 'part'>>, label: string): Promise<void> {
   if (writes.length === 0) return;
   await act(db, async (tx, name) => {
     name(label);
     await keepWay(tx, view);
     const row = await tx.getOptional<{ space_id: string | null; owner_id: string | null }>('SELECT space_id, owner_id FROM views WHERE id = ?', [view.id]);
-    for (const { id: about, value } of writes) {
+    for (const write of writes) {
+      const { id: about, own } = write;
       const id = `${view.id}.${about}`;
-      const exists = await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [id]);
+      const exists = await tx.getOptional<{ layout: string | null }>('SELECT layout FROM view_items WHERE id = ?', [id]);
+      const value = rowAfter(exists?.layout ?? null, write);
       if (value === null) {
         if (exists) await tx.execute('DELETE FROM view_items WHERE id = ?', [id]);
       } else if (exists) await tx.execute('UPDATE view_items SET layout = ? WHERE id = ?', [JSON.stringify(value), id]);
-      else await tx.execute('INSERT INTO view_items (id, view_id, space_id, owner_id, object_id, layout) VALUES (?, ?, ?, ?, ?, ?)', [id, view.id, row?.space_id ?? null, row?.owner_id ?? null, about, JSON.stringify(value)]);
+      else await tx.execute('INSERT INTO view_items (id, view_id, space_id, owner_id, object_id, layout) VALUES (?, ?, ?, ?, ?, ?)', [id, view.id, own ? null : (row?.space_id ?? null), own ? currentUserId() : (row?.owner_id ?? null), about, JSON.stringify(value)]);
     }
   });
+}
+/** What one does to a shopping list (decision 0057). */
+export const writeShop: (db: PowerSyncDatabase, view: ViewDef, writes: readonly ShopWrite[], label: string) => Promise<void> = writeBeside;
+/** The voyages of a canvas, their steps, and one's own words on them (decision 0059). */
+export const writeVoyages: (db: PowerSyncDatabase, view: ViewDef, writes: readonly VoyageWrite[], label: string) => Promise<void> = writeBeside;
+
+/** Cards that go for good: the steps that followed them stay where they were last. */
+async function leaveSteps(tx: Transaction, card: Id) {
+  for (const row of await tx.getAll<{ id: string; view_id: string; layout: string }>("SELECT id, view_id, layout FROM view_items WHERE object_id LIKE 'etape:%' AND json_extract(layout, '$.card') = ?", [card])) {
+    const at = await tx.getOptional<{ layout: string | null }>('SELECT layout FROM view_items WHERE id = ?', [`${row.view_id}.${card}`]);
+    const step = JSON.parse(row.layout) as Step & { voyage: string };
+    await tx.execute('UPDATE view_items SET layout = ? WHERE id = ?', [JSON.stringify(withoutCard(step, at ? (toViewLayout<Spot>(at.layout) ?? undefined) : undefined)), row.id]);
+  }
 }
 
 export async function deleteRelation(db: PowerSyncDatabase, relationId: Id): Promise<void> {
@@ -660,7 +677,7 @@ export async function giveViews(db: PowerSyncDatabase, from: { spaceId: Id; plac
       const { place, ...config } = JSON.parse(row.config ?? '{}') as ViewConfig;
       if ((place ?? null) !== from.placeId) continue;
       await tx.execute('UPDATE views SET space_id = ?, config = ? WHERE id = ?', [to.spaceId, JSON.stringify(to.placeId ? { ...config, place: to.placeId } : config), row.id]);
-      if (to.spaceId !== from.spaceId) for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM view_items WHERE view_id = ?', [row.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to.spaceId, id]);
+      if (to.spaceId !== from.spaceId) for (const { id } of await tx.getAll<{ id: string }>("SELECT id FROM view_items WHERE view_id = ? AND object_id NOT LIKE 'mot:%'", [row.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to.spaceId, id]);
     }
   });
 }
@@ -1498,6 +1515,8 @@ export async function numberIssue(db: PowerSyncDatabase, entry: OutboxEntry, ite
       await tx.execute('DELETE FROM view_items WHERE id = ?', [old]);
       if (!(await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [`${place.view_id}.${id}`]))) await insertRow(tx, 'view_items', { ...place, id: `${place.view_id}.${id}`, object_id: id });
     }
+    for (const { id: step, layout } of await tx.getAll<{ id: string; layout: string }>("SELECT id, layout FROM view_items WHERE object_id LIKE 'etape:%' AND json_extract(layout, '$.card') = ?", [from]))
+      await tx.execute('UPDATE view_items SET layout = ? WHERE id = ?', [JSON.stringify({ ...(JSON.parse(layout) as object), card: id }), step]);
     await tx.execute('DELETE FROM objects WHERE id = ?', [from]);
 
     // What was asked of it meanwhile, now that it can be said to GitHub.

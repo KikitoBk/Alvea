@@ -1,7 +1,7 @@
 import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
-import { isFromGoogle, typeFromGoogle, typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, lifeIn, personIn, viewsHere, type Life } from '@alvea/model';
+import { isFromGoogle, typeFromGoogle, typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, isVoyageRow, lifeIn, personIn, readVoyages, viewsHere, type Life } from '@alvea/model';
 import { currentUserId } from './user';
 import { dish, toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
@@ -173,12 +173,20 @@ export function useViewLayouts<T>(viewId: Id): Map<Id, T> | null {
     if (isLoading) return null;
     const map = new Map<Id, T>();
     for (const row of data) {
+      // The voyages one makes there are rows of the view too.
+      if (isVoyageRow(row)) continue;
       // A missing or broken layout just means the object gets auto-placed again.
       const layout = toViewLayout<T>(row.layout);
       if (layout) map.set(row.object_id, layout);
     }
     return map;
   }, [data, isLoading]);
+}
+
+/** The voyages of a canvas, and one's own words on their steps (decision 0059). */
+export function useVoyages(viewId: Id): ReturnType<typeof readVoyages> {
+  const { data } = useQuery<{ object_id: string; layout: string | null }>("SELECT object_id, layout FROM view_items WHERE view_id = ? AND (object_id LIKE 'voyage:%' OR object_id LIKE 'etape:%' OR object_id LIKE 'mot:%')", [viewId]);
+  return useMemo(() => readVoyages(data, currentUserId()), [data]);
 }
 
 /** Lightweight index of every live object, for relation pickers and search. */

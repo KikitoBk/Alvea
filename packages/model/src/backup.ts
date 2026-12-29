@@ -2,6 +2,7 @@ import type { Id } from './types';
 import type { Row, TableRows } from './sync';
 import { isShopRow } from './meals';
 import { isTreeRow, treeRowId } from './trees';
+import { isOwnWord, isVoyageRow, wordFor } from './voyages';
 import { pageBlocks, pageContent, pagePrint, templateLink } from './templates';
 
 /**
@@ -273,12 +274,16 @@ export function planRestore(backup: Backup, here: TableRows, { spaces, back, me,
       continue;
     }
     const view = placed.get(String(i.view_id));
-    if (!view || !(exists(i.object_id) || isShopRow(i as { object_id?: unknown }))) continue;
-    const id = `${view.id}.${String(i.object_id)}`;
+    if (!view || !(exists(i.object_id) || isShopRow(i as { object_id?: unknown }) || isVoyageRow(i))) continue;
+    // One's own words on a voyage come back to oneself, whatever one is called now.
+    const own = isOwnWord(i);
+    if (own && i.owner_id !== backup.me) continue;
+    const about = own ? wordFor(String(i.object_id), backup.me, me) : String(i.object_id);
+    const id = `${view.id}.${about}`;
     const is = items.get(id);
     if (is) {
       if (back && is.layout !== i.layout) update.view_items.push({ id, layout: i.layout });
-    } else if (back || view.made || returned.has(String(i.object_id))) insert.view_items!.push({ id, view_id: view.id, space_id: view.space, owner_id: view.owner, object_id: i.object_id, layout: i.layout });
+    } else if (back || view.made || returned.has(String(i.object_id))) insert.view_items!.push({ id, view_id: view.id, space_id: own ? null : view.space, owner_id: own ? me : view.owner, object_id: about, layout: i.layout });
   }
 
   // One writes one's own history only: the server refuses that of others.

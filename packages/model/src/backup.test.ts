@@ -62,6 +62,19 @@ describe('a backup', () => {
     // Out of the trash, as it was when it went in.
     expect(update.objects).toEqual([{ id: B, deleted_at: null }]);
   });
+  it('brings a voyage back with its view, one’s own words to oneself alone', () => {
+    const from = base();
+    const step = { voyage: 'v', name: '', rank: 'U', frame: { x: 0, y: 0, w: 10, h: 10 }, card: A, from: { x: 1, y: 1 } };
+    const row = (id: string, layout: unknown, over: Partial<Row> = {}): Row => ({ id: `${V}.${id}`, view_id: V, space_id: S, owner_id: null, object_id: id, layout: JSON.stringify(layout), ...over });
+    from.view_items!.push(row('voyage:v', { name: 'Visite', rank: 'U' }), row('etape:e', step), row(`mot:e:${ME}`, { text: 'à dire' }, { space_id: null, owner_id: ME }), row('mot:e:autre', { text: 'pas à moi' }, { space_id: null, owner_id: 'autre' }));
+    const kept = readBackup(JSON.parse(JSON.stringify(makeBackup(from, new Set([S]), ME, '1'))));
+    const { insert, renamed } = planRestore(kept, { ...base(), spaces: [], objects: [], relations: [], view_items: [], object_types: [], activity: [], views: [] }, { ...options, me: 'moi', copies: true });
+    const about = (id: string) => insert.view_items!.find((i) => i.object_id === id);
+    expect(about('voyage:v')).toMatchObject({ view_id: renamed.get(V), owner_id: null });
+    expect(JSON.parse(String(about('etape:e')!.layout))).toMatchObject({ card: renamed.get(A) ?? A });
+    expect(about('mot:e:moi')).toMatchObject({ id: `${renamed.get(V)}.mot:e:moi`, space_id: null, owner_id: 'moi' });
+    expect(insert.view_items!.filter((i) => String(i.object_id).startsWith('mot:'))).toHaveLength(1);
+  });
   it('goes back to how things were only when asked, and keeps what was made since', () => {
     const here = base();
     here.objects![1] = object(B, { title: 'changé', properties: '{"status":"done","position":"p3"}' });

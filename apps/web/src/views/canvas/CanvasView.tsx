@@ -11,6 +11,7 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  ViewportPortal,
   getBezierPath,
   useInternalNode,
   useNodesState,
@@ -27,17 +28,22 @@ import {
 } from '@xyflow/react';
 import { cardChoices, formatWhen, mainDateKey, shownValue, autoPlace,
   buildGraph,
+  cameraFor,
   findOption,
+  frameOf,
+  isInFrame,
   type AlvObject,
+  type Area,
   type CanvasLayout,
+
   type Id,
   type ObjectType,
   type PropertyValues,
   type Space,
   type ViewDef } from '@alvea/model';
 import { ON_CANVAS, cardUnder, inkColor, type Box as InkBox } from '@alvea/model/ink';
-import { CalendarDays, Paperclip, PenLine, PenTool, Plus, SquareCheck, StickyNote } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode, type WheelEvent } from 'react';
+import { CalendarDays, Paperclip, PenLine, PenTool, Plus, Route, SquareCheck, StickyNote } from 'lucide-react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState, type ReactNode, type WheelEvent } from 'react';
 import { MAKE } from '../../components/CreateMenu';
 import { FileThumb, pickFiles, useAddFiles } from '../../components/Files';
 import { Badge, TypeIcon, typeColor } from '../../components/ui';
@@ -48,13 +54,20 @@ import { InkDesk } from '../../ink/InkDesk';
 import type { Look } from '../../ink/InkSurface';
 import { useCanvasInk } from '../../state/ink';
 import { useUi } from '../../state/ui';
+import { closeVoyage, onCanvas, openVoyage, useVoyage } from '../../state/voyage';
 import { useViewObjects } from '../viewModel';
 import { cardLayout } from '../graph/forces';
 import { stagePadding, UNDER_BAR } from '../stage';
 import { FLOW_WORDS } from '../flowWords';
 import { DrawingView, originOf, roomOf, type DrawingNode } from './DrawingNode';
 import { NOTE_HEIGHT, NOTE_WIDTH, NoteCard, useNotes, type NoteNode } from './NoteCard';
+import { PresenterBar } from './PresenterBar';
+import { useCamera } from './useCamera';
 import { useDrawings } from './useDrawings';
+import { usePresenter, type Stop } from './usePresenter';
+import { useVoyagePlan } from './useVoyagePlan';
+import { VoyageStrip, type Piece } from './VoyageStrip';
+import './voyage.css';
 
 interface CardData extends Record<string, unknown> {
   object: AlvObject;
@@ -375,6 +388,82 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     void place(moves);
   };
 
+  // A voyage through it (decision 0059).
+  const mode = useVoyage((s) => (s.view === view.id ? s.mode : null));
+  const [preparing, presenting] = [mode === 'prepare', mode === 'present'];
+  const boxes = () => getNodes().map((n) => ({ id: n.id, box: { x: n.position.x, y: n.position.y, w: n.measured?.width ?? n.width ?? CARD_WIDTH, h: n.measured?.height ?? n.height ?? CARD_HEIGHT } }));
+  const camera = useCamera(wrapper);
+  /** The part of the canvas that nothing is laid over while one prepares, on the screen. */
+  const free = (): Area => {
+    const [stage, strip] = [wrapper.current!.getBoundingClientRect(), wrapper.current!.querySelector('[data-testid="voyage-strip"]')?.getBoundingClientRect()];
+    const top = parseFloat(stagePadding().top) - 14;
+    return { x: 0, y: top, w: stage.width, h: Math.max(120, (strip?.top ?? stage.bottom) - stage.top - 12 - top) };
+  };
+  const seen = (): Area => {
+    const [{ x, y, zoom }, at] = [getViewport(), free()];
+    return { x: (at.x - x) / zoom, y: (at.y - y) / zoom, w: at.w / zoom, h: at.h / zoom };
+  };
+  const inStep = ({ step, frame }: Stop) => boxes().filter(({ id, box }) => id === step.card || isInFrame(box, frame)).map((b) => b.box);
+  const chosen = preparing ? nodes.filter((n) => n.selected).map((n) => n.id) : [];
+  const where = useMemo(() => new Map([...(layouts ?? []), ...positions]), [layouts, positions]);
+  const titles = useMemo(() => new Map(rows.map((o) => [o.id, o.title])), [rows]);
+  const { plan, stops } = useVoyagePlan({ view, positions: where, titles, boxes, seen, chosen, onAdded: () => choose(() => false) });
+  const choose = (is: (n: CanvasNode) => boolean) => setNodes((all) => all.map((n) => (Boolean(n.selected) === is(n) ? n : { ...n, selected: is(n) })));
+  const stepId = useVoyage((s) => s.step);
+  const see = (id: string) => {
+    const stop = stops.find((s) => s.step.id === id);
+    if (!stop) return;
+    useVoyage.setState({ step: id });
+    // In the room that is left, not under what is laid over it.
+    const at = free();
+    const to = cameraFor(stop.frame, inStep(stop), at);
+    const { w, h } = camera.screen();
+    void camera.fly({ ...to, x: to.x + (w / 2 - at.x - at.w / 2) / to.zoom, y: to.y + (h / 2 - at.y - at.h / 2) / to.zoom });
+  };
+  const prepare = () => {
+    select(null);
+    choose(() => false);
+    openVoyage(view.id, 'prepare');
+  };
+  const present = () => {
+    choose(() => false);
+    // From where one is in it; at its end, from its beginning.
+    if (!stops.slice(0, -1).some((s) => s.step.id === stepId)) useVoyage.setState({ step: stops[0]?.step.id ?? null });
+    openVoyage(view.id, 'present');
+    // It has to be asked for by the hand that touches. Refused, one presents without.
+    if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+  };
+  const closeRef = useRef(() => {});
+  closeRef.current = () => {
+    // One thing at a time: what is chosen, then the voyage.
+    if (chosen.length > 0) return choose(() => false);
+    closeVoyage();
+  };
+  useEffect(() => {
+    if (!preparing) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement).closest?.('input, textarea, [data-testid="voyage-step"]') && closeRef.current();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preparing]);
+  useEffect(() => onCanvas(view.id), [view.id]);
+  const voyageAsked = useVoyage((s) => s.asked);
+  useEffect(() => {
+    if (voyageAsked) prepare();
+  }, [voyageAsked]);
+  // While one prepares, a drag of a card does not draw every thumbnail again at each move.
+  const still = useDeferredValue(nodes);
+  const pieces = useMemo(
+    (): Piece[] =>
+      preparing
+        ? still.map((n) => {
+            const box = { x: n.position.x, y: n.position.y, w: n.measured?.width ?? n.width ?? CARD_WIDTH, h: n.measured?.height ?? n.height ?? CARD_HEIGHT };
+            const { object, type } = n.data as CardData;
+            return { id: n.id, box, color: typeColor(type), note: n.type === 'note' ? String(object.properties.color ?? 'honey') : null, ...(n.type === 'drawing' ? { ink: { strokes: n.data.strokes, box: n.data.box } } : {}) };
+          })
+        : [],
+    [preparing, still],
+  );
+
   const edges: RelationEdge[] = useMemo(
     () =>
       graph.edges.map((e) => ({
@@ -454,6 +543,9 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     return [box.left + (box.width - panel) / 2 - 110 + step, box.top + box.height / 2 - 150 + step];
   };
 
+  const presenter = usePresenter({ stage: wrapper, camera, stops: presenting ? stops : NO_STOPS, nodes, edges, boxes, seat: (stop) => cameraFor(stop.frame, inStep(stop), camera.screen()), ready });
+  const bare = drawing || mode !== null;
+
   return (
     <div
       ref={wrapper}
@@ -461,6 +553,16 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       data-testid="canvas-view"
       data-ready={ready}
       data-drawing={drawing ? 'canvas' : undefined}
+      data-preparing={preparing || undefined}
+      data-presenting={presenting || undefined}
+      // A finger on what flies holds it.
+      onPointerDownCapture={(e) => (e.target as Element).closest('.react-flow') && camera.stop()}
+      onDoubleClickCapture={(e) => mode && e.stopPropagation()}
+      onContextMenuCapture={(e) => {
+        if (!presenting) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onPointerMove={(e) => (pointer.current = { x: e.clientX, y: e.clientY })}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).classList.contains('react-flow__pane')) void writeAt(e.clientX, e.clientY);
@@ -490,14 +592,27 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
         onConnect={onConnect}
         onConnectEnd={onConnectEnd}
         onEdgesDelete={(deleted) => deleted.forEach((e) => void deleteRelation(db, e.id))}
-        // A note is worked on in place; its panel opens from its toolbar.
-        onNodeClick={(_, n) => n.type === 'card' && select(n.id)}
+        nodesDraggable={!presenting}
+        nodesConnectable={mode === null}
+        elementsSelectable={mode === null}
+        {...(presenting ? presenter.hands : {})}
+        onPaneClick={() => (presenting ? presenter.tap() : preparing && choose(() => false))}
+        onEdgeClick={() => presenting && presenter.tap()}
+        // A note is worked on in place; its panel opens from its toolbar. While one prepares, one chooses what a step is about.
+        onNodeClick={(e, n) => {
+          // What stepped back is not what one presents: touched, one goes on.
+          if (presenting && (e.target as Element).closest('[data-aside]')) presenter.tap();
+          else if (preparing) choose((o) => (o.id === n.id ? !o.selected : Boolean(o.selected)));
+          else if (n.type === 'card') select(n.id);
+          else if (presenting) presenter.tap();
+        }}
         onNodeDragStop={(_, _node, dragged) => onDropped(dragged)}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
-        {!drawing && <MiniMap pannable zoomable nodeColor={(n) => typeColor((n.data as CardData).type)} nodeBorderRadius={6} />}
-        {!drawing && <Controls showInteractive={false} />}
-        {!drawing && <Panel position="bottom-center">
+        {preparing && <StepFrames stops={stops} current={stepId} />}
+        {!bare && <MiniMap pannable zoomable nodeColor={(n) => typeColor((n.data as CardData).type)} nodeBorderRadius={6} />}
+        {!bare && <Controls showInteractive={false} />}
+        {!bare && <Panel position="bottom-center">
           <div className="glass-strong canvas-tools select-none flex items-center gap-1 rounded-2xl p-1" role="toolbar" aria-label="Ajouter au canvas">
             <Tool label="Note" title="Écrire une note, ou double-clic n’importe où" onClick={() => void writeAt(...middle())}>
               <StickyNote size={16} />
@@ -517,7 +632,17 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
             <MoreTypes types={types} onPick={(key) => void createAt(key, ...middle())} />
           </div>
         </Panel>}
-        {!drawing && <Panel position="top-right" className={UNDER_BAR}>
+        {!bare && <Panel position="top-right" className={`${UNDER_BAR} flex gap-2`}>
+          {(rows.length > 0 || plan.voyages.length > 0) && (
+            <button
+              type="button"
+              title="Préparer des étapes, et voler de l’une à l’autre"
+              onClick={prepare}
+              className="glass-strong flex items-center gap-1.5 rounded-xl px-3 py-2 text-[12px] font-medium text-ink-muted transition-colors hover:text-ink"
+            >
+              <Route size={14} /> Voyage
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void fitView({ padding: stagePadding(), duration: 400, maxZoom: 1 })}
@@ -527,6 +652,22 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
           </button>
         </Panel>}
       </ReactFlow>
+      {preparing && (
+        <VoyageStrip
+          plan={plan}
+          stops={stops}
+          current={stepId}
+          pieces={pieces}
+          chosen={chosen.length === 0 ? null : chosen.length === 1 ? `« ${titles.get(chosen[0]!) || 'cette carte'} »` : `les ${chosen.length} choisies`}
+          onSee={see}
+          onPresent={present}
+          onClose={() => {
+            choose(() => false);
+            closeVoyage();
+          }}
+        />
+      )}
+      {presenter.on && <PresenterBar presenter={presenter} total={stops.length} word={plan.words.get(presenter.stop?.step.id ?? '') ?? ''} />}
       {drawing && (
         <DrawOver
           ink={ink}
@@ -555,6 +696,23 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
         />
       )}
     </div>
+  );
+}
+
+const NO_STOPS: Stop[] = [];
+/** Where the steps are, while one prepares them. */
+function StepFrames({ stops, current }: { stops: readonly Stop[]; current: string | null }) {
+  const { zoom } = useViewport();
+  return (
+    <ViewportPortal>
+      <div style={{ '--px': `${1 / zoom}px` } as React.CSSProperties} aria-hidden>
+        {stops.map(({ step, frame }, i) => (
+          <div key={step.id} className="step-frame" data-on={step.id === current || undefined} style={{ transform: `translate(${frame.x}px, ${frame.y}px)`, width: frame.w, height: frame.h }}>
+            <span>{i + 1}</span>
+          </div>
+        ))}
+      </div>
+    </ViewportPortal>
   );
 }
 

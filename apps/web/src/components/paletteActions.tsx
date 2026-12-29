@@ -1,5 +1,5 @@
 import type { Id, ViewDef, ViewRenderer } from '@alvea/model';
-import { Archive, CalendarSync, CircleDot, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenLine, PenTool, Plus, RotateCcw, ScanLine, Settings2, Shapes, ShoppingBasket, Trash, TreeDeciduous, Utensils, Workflow } from 'lucide-react';
+import { Archive, CalendarSync, CircleDot, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenLine, PenTool, Plus, RotateCcw, Route, ScanLine, Settings2, Shapes, ShoppingBasket, Trash, TreeDeciduous, Utensils, Workflow } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import type { TypeIndex } from '../data/hooks';
@@ -7,6 +7,7 @@ import { useResetDevice } from '../data/reset';
 import { usePwa } from '../pwa';
 import { useMenu } from '../state/menu';
 import { useUi } from '../state/ui';
+import { useVoyage } from '../state/voyage';
 import { RENDERER_ICONS } from '../views/rendererIcons';
 import { TypeIcon, typeColor } from './ui';
 
@@ -52,6 +53,7 @@ export function usePaletteActions(types: TypeIndex, { onCreate, onAddFiles, onCr
     { words: 'action nouveau document depuis un modèle template gdd game design document', Icon: LayoutTemplate, label: 'Nouveau document depuis un modèle…', run: () => setTemplateDialog({}) },
     { words: 'action créer un modèle de gdd template game design document', Icon: LayoutTemplate, label: 'Créer un modèle de GDD', run: onCreateGddTemplate },
     { words: 'action nouveau dessin dessiner à la main stylet doigt crayon croquis schéma tableau blanc canvas créer', Icon: PenLine, label: 'Dessiner à la main', run: () => onCreate('drawing') },
+    ...views.filter((v) => v.renderer === 'canvas').slice(0, 1).map((v) => ({ words: 'présenter présentation étapes diaporama caméra canvas plein écran visite préparer', Icon: Route, label: 'Voyage sur le canvas', run: () => (useVoyage.setState({ asked: true }), onView(v.id)) })),
     { words: 'action nouveau design créer dessiner maquette interface penpot', Icon: PenTool, label: 'Nouveau design', run: () => onCreate('design') },
     { words: 'action nouveau diagramme créer plantuml uml schéma classes séquence états carte mentale planning gantt', Icon: Workflow, label: 'Nouveau diagramme', run: () => onCreate('diagram') },
     { words: 'action nouveau repas créer menu semaine recette dîner déjeuner manger cuisine', Icon: Utensils, label: 'Nouveau repas', run: () => onCreate('meal') },

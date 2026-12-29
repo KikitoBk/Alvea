@@ -50,3 +50,4 @@ export * from './sheets';
 export * from './sheet-templates';
 export * from './today';
 export * from './meals';
+export * from './voyages';

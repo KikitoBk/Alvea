@@ -1,0 +1,119 @@
+/* A voyage on a canvas (decision 0059). */
+
+/* In small: the cards as they lie, on the ground of the canvas. */
+.step-tile {
+  width: 148px;
+  background: var(--color-well);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+.step-tile[data-on] {
+  box-shadow: 0 0 0 2px var(--color-amber);
+}
+.step-card {
+  fill: var(--color-surface-2);
+  stroke: var(--color-line-strong);
+}
+.step-note {
+  fill: var(--note);
+  fill-opacity: 0.75;
+}
+.step-place[data-over]::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: -6px;
+  width: 3px;
+  height: 84px;
+  border-radius: 2px;
+  background: var(--color-amber);
+}
+.step-place[data-over='after']::before {
+  left: auto;
+  right: -6px;
+}
+
+/* Where the steps are. `--px`: a pixel of the screen, whatever the zoom. */
+.step-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  border: calc(1.5 * var(--px)) dashed var(--color-line-strong);
+  border-radius: calc(14 * var(--px));
+}
+.step-frame > span {
+  position: absolute;
+  top: calc(-11 * var(--px));
+  left: calc(14 * var(--px));
+  min-width: calc(22 * var(--px));
+  padding-inline: calc(6 * var(--px));
+  border-radius: calc(11 * var(--px));
+  background: var(--menu-bg);
+  color: var(--color-ink-muted);
+  font-size: calc(12.5 * var(--px));
+  font-weight: 600;
+  line-height: calc(22 * var(--px));
+  text-align: center;
+}
+.step-frame[data-on] {
+  border-color: var(--color-amber);
+}
+.step-frame[data-on] > span {
+  color: var(--color-ink);
+}
+
+/* One prepares along the bottom: what is there otherwise makes room, what the app has to say goes to the top. */
+html:has([data-preparing], [data-presenting]) nav.rail,
+[data-preparing] .react-flow__node-toolbar,
+[data-preparing] .react-flow__handle,
+[data-preparing] .react-flow__resize-control {
+  display: none;
+}
+html:has([data-preparing]) .act-toast,
+html:has([data-preparing]) .pwa-toast {
+  top: 76px;
+  bottom: auto;
+}
+
+/* One presents: only the canvas is left. */
+html:has([data-presenting]) :is(header.liquid, [data-testid='filter-bar'], .act-toast, .pwa-toast, .space-title) {
+  display: none !important;
+}
+[data-presenting] .react-flow__attribution,
+[data-presenting] .react-flow__handle,
+[data-presenting] .react-flow__node-toolbar,
+[data-presenting] .react-flow__resize-control {
+  display: none;
+}
+[data-presenting] :is(.react-flow__node, .react-flow__edge, .react-flow__edgelabel-renderer) {
+  transition: opacity 0.5s ease;
+}
+/* What is not in the step steps back: there, but not what one looks at. */
+[data-presenting] [data-aside] {
+  opacity: 0.22;
+}
+[data-presenting] .react-flow__pane,
+[data-presenting] .react-flow__node {
+  cursor: default !important;
+}
+.presenter-way {
+  background: var(--color-amber);
+  opacity: 0.7;
+  transition: width 0.6s ease;
+}
+
+/* While the camera flies, what is costly to draw at each image waits. */
+[data-flying] .alv-card {
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+[data-flying] .react-flow__viewport {
+  will-change: transform;
+}
+[data-fading] .react-flow__viewport {
+  opacity: 0;
+}
+[data-presenting] .react-flow__viewport,
+[data-preparing] .react-flow__viewport {
+  transition: opacity 0.22s ease;
+}

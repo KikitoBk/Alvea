@@ -17,7 +17,7 @@ export function ActToast() {
   }, [said]);
   if (!said) return null;
   return (
-    <div role="status" data-testid="act-toast" className="glass-strong animate-pop fixed bottom-[84px] left-1/2 z-[56] flex w-max max-w-[min(520px,calc(100vw-32px))] -translate-x-1/2 items-center gap-2 max-md:bottom-[112px] rounded-2xl py-2 pr-2 pl-4">
+    <div role="status" data-testid="act-toast" className="act-toast glass-strong animate-pop fixed bottom-[84px] left-1/2 z-[56] flex w-max max-w-[min(520px,calc(100vw-32px))] -translate-x-1/2 items-center gap-2 max-md:bottom-[112px] rounded-2xl py-2 pr-2 pl-4">
       <span className="min-w-0 py-1 leading-snug">{said.text}</span>
       {said.offer && (
         <button type="button" onClick={() => void step(db, said.offer!)} className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 font-semibold ring-1 ring-line ring-inset transition-colors hover:bg-ink/[0.07]">

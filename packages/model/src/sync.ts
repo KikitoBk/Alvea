@@ -4,6 +4,7 @@
  */
 
 import { isTreeRow } from './trees';
+import { isOwnWord, wordFor } from './voyages';
 
 export type Row = Record<string, unknown> & { id: string };
 export type TableRows = Record<string, Row[]>;
@@ -14,7 +15,8 @@ export type TableRows = Record<string, Row[]>;
  * - the local user becomes the account (members, history, creators, owners);
  * - home views (no alvéole) are owned by the account;
  * - relations and history carry the alvéole of their object;
- * - view items carry the alvéole and owner of their view.
+ * - view items carry the alvéole and owner of their view, but one's own words
+ *   on the steps of a voyage, that stay one's own (decision 0059).
  * Returns new rows; the input is not modified.
  */
 export function adoptRows(tables: TableRows, localUserId: string, userId: string): TableRows {
@@ -43,6 +45,7 @@ export function adoptRows(tables: TableRows, localUserId: string, userId: string
         out[table] = rows.map((r) => {
           // What a family tree is made of goes with the tree (decision 0037).
           if (isTreeRow(r)) return { ...r, space_id: spaceOfObject.get(String(r.object_id)) ?? r.space_id ?? null, owner_id: null };
+          if (isOwnWord(r)) return { ...r, id: wordFor(r.id, localUserId, userId), object_id: wordFor(String(r.object_id), localUserId, userId), space_id: null, owner_id: userId };
           const view = viewById.get(String(r.view_id));
           return { ...r, space_id: view?.space_id ?? null, owner_id: view?.owner_id ?? null };
         });

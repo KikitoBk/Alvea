@@ -21,6 +21,8 @@ describe('adoptRows', () => {
     view_items: [
       { id: 'home.o1', view_id: 'home', object_id: 'o1' },
       { id: 'v1.o1', view_id: 'v1', object_id: 'o1' },
+      { id: 'v1.etape:e', view_id: 'v1', object_id: 'etape:e' },
+      { id: `v1.mot:e:${LOCAL}`, view_id: 'v1', object_id: `mot:e:${LOCAL}`, owner_id: LOCAL },
     ],
   };
   const out = adoptRows(tables, LOCAL, ME);
@@ -36,6 +38,9 @@ describe('adoptRows', () => {
     expect(out.views![1]!.owner_id).toBeNull();
     expect(out.view_items![0]).toMatchObject({ owner_id: ME, space_id: null });
     expect(out.view_items![1]).toMatchObject({ owner_id: null, space_id: 's1' });
+    expect(out.view_items![2]).toMatchObject({ owner_id: null, space_id: 's1' });
+    // One's own word on a step stays one's own: the alvéole's members never get it.
+    expect(out.view_items![3]).toMatchObject({ id: `v1.mot:e:${ME}`, object_id: `mot:e:${ME}`, owner_id: ME, space_id: null });
   });
 
   it('files relations under the "from" object and history under its object', () => {
