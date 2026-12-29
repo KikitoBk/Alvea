@@ -85,7 +85,7 @@ html:has([data-presenting]) :is(header.liquid, [data-testid='filter-bar'], .act-
 [data-presenting] .react-flow__resize-control {
   display: none;
 }
-[data-presenting] :is(.react-flow__node, .react-flow__edge, .react-flow__edgelabel-renderer) {
+[data-presenting][data-soft] :is(.react-flow__node, .react-flow__edge) {
   transition: opacity 0.5s ease;
 }
 /* What is not in the step steps back: there, but not what one looks at. */
@@ -102,13 +102,15 @@ html:has([data-presenting]) :is(header.liquid, [data-testid='filter-bar'], .act-
   transition: width 0.6s ease;
 }
 
-/* While the camera flies, what is costly to draw at each image waits. */
-[data-flying] .alv-card {
-  box-shadow: none !important;
-  backdrop-filter: none !important;
+/* The dots of the canvas do not fly with it. */
+[data-presenting] .react-flow__background {
+  display: none;
 }
-[data-flying] .react-flow__viewport {
-  will-change: transform;
+[data-flying] .react-flow__background {
+  opacity: 0;
+}
+[data-flying] .alv-card {
+  backdrop-filter: none !important;
 }
 [data-fading] .react-flow__viewport {
   opacity: 0;

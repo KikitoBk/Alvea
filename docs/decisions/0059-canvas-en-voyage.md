@@ -21,7 +21,7 @@ Un canvas bien rempli se comprend mal d'un seul regard, et se raconte encore plu
 - Plein écran, interface cachée, écran qui reste allumé. Si l'appareil refuse le plein écran ou l'écran allumé, on présente sans.
 - Toucher, balayer, flèches, espace. La lecture automatique s'arrête à la dernière étape.
 - La caméra **recule, traverse, puis plonge** : plus c'est loin, plus elle prend de hauteur, et ce qu'on voit défile toujours au même rythme. Entre 0,45 et 2,4 secondes. Si l'appareil demande moins d'animations, un simple fondu.
-- Ce qui n'est pas dans l'étape s'estompe.
+- Ce qui n'est pas dans l'étape s'estompe, et ne s'ouvre pas : le toucher fait avancer.
 - **Se promener** : glisser ou pincer suffit. « Reprendre », ou un toucher, ramène à l'étape où l'on était. Toucher une carte l'ouvre, la fermer ramène à l'étape. Une page ouverte depuis une étape y ramène aussi.
 
 ### Sur tout écran
@@ -42,6 +42,14 @@ Pourquoi pas ailleurs :
 - **En objets** : une étape apparaîtrait dans les listes, la recherche et l'historique, alors qu'elle n'est qu'une façon de regarder.
 
 La note pour soi est une ligne à soi (`owner_id`, sans alvéole). Le serveur ne la donne donc à personne d'autre, avec les règles qu'il a déjà : rien n'est à y changer.
+
+## Le vol, avec beaucoup de cartes
+
+Redessiner le canvas à chaque image ne tient pas : avec 300 cartes, une image prenait de 0,1 à 0,5 seconde. Le vol est donc confié au navigateur, qui déplace une image du canvas sans rien redessiner.
+
+Une seule image pour tout le vol serait énorme (de près et de loin à la fois), et le départ attendait deux secondes. Le vol est coupé en tronçons : chaque image ne sert que jusqu'à deux fois plus près, ou trois fois plus loin. Pour la même raison, au-delà de quarante cartes, la lumière change d'un coup au lieu de fondre.
+
+Mesuré avec 304 cartes, sans carte graphique : 60 images par seconde, départ en 0,3 seconde, un seul arrêt de 0,1 seconde quand la caméra recule beaucoup.
 
 ## Limites
 

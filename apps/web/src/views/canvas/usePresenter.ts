@@ -9,6 +9,8 @@ import type { CanvasCamera } from './useCamera';
 const STILL = 9;
 /** When the hand did it, not when the page got to it: on a slow device a flick stays a flick. */
 const when = (e: unknown): number => (e instanceof Event && e.timeStamp > 0 ? e.timeStamp : performance.now());
+/** More than this many cards that change light do it at once: fading, each would be a picture of its own, and the flight would wait for all of them. */
+const FADING = 40;
 /** What one presents with goes away by itself. */
 const SHOWN_MS = 2800;
 
@@ -177,13 +179,16 @@ export function usePresenter(given: Given) {
     const el = latest.current.stage.current;
     if (!el) return;
     const inside = stop && new Set(latest.current.boxes().flatMap(({ id, box }) => (id === stop.step.card || isInFrame(box, stop.frame) ? [id] : [])));
-    const mark = (one: Element, out: boolean) => (out ? one.setAttribute('data-aside', '') : one.removeAttribute('data-aside'));
+    const changed: Element[] = [];
+    const mark = (one: Element, out: boolean) => one.hasAttribute('data-aside') !== out && changed.push(one);
     for (const n of el.querySelectorAll('.react-flow__node')) mark(n, Boolean(inside && !inside.has(n.getAttribute('data-id')!)));
     const ends = new Map(edges.map((e) => [e.id, e]));
     for (const n of el.querySelectorAll('.react-flow__edge')) {
       const e = ends.get(n.getAttribute('data-id')!);
       mark(n, Boolean(inside && e && !(inside.has(e.source) && inside.has(e.target))));
     }
+    el.toggleAttribute('data-soft', changed.length <= FADING);
+    for (const one of changed) one.toggleAttribute('data-aside');
   }, [stop?.step.id, stop?.frame, nodes, edges]);
 
   // A hand on the canvas: a touch, a flick, or a look around.
