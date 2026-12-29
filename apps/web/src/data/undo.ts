@@ -1,33 +1,38 @@
 import type { PowerSyncDatabase } from '@powersync/web';
 import { inverse } from '@alvea/model';
 import { useEffect } from 'react';
-import { say, useActs } from './acts';
+import { allWritten, say, useActs } from './acts';
 import { sendFiles } from './files';
 import { revertChanges } from './repo';
 import { useUi } from '../state/ui';
 
 let busy = false;
+let last: Promise<void> = Promise.resolve();
 
-/** Takes back the last action, or does again the last one taken back. */
-export async function step(db: PowerSyncDatabase, way: 'undo' | 'redo'): Promise<void> {
-  if (busy) return;
+/** Takes back the last action, or does again the last one taken back. A button touched twice does it once. */
+export const step = (db: PowerSyncDatabase, way: 'undo' | 'redo'): Promise<void> => (busy ? last : (last = once(db, way)));
+/** Asked by a key: pressed twice, it is meant twice, the second once the first is written. */
+const after = (db: PowerSyncDatabase, way: 'undo' | 'redo') => (last = last.then(() => once(db, way)));
+
+async function once(db: PowerSyncDatabase, way: 'undo' | 'redo'): Promise<void> {
   busy = true;
   const from = way === 'undo' ? 'done' : 'undone';
   const to = way === 'undo' ? 'undone' : 'done';
   try {
+    await allWritten();
     for (;;) {
-      const last = useActs.getState()[from].at(-1);
-      if (!last) return say(way === 'undo' ? 'Rien à annuler.' : 'Rien à rétablir.');
+      const act = useActs.getState()[from].at(-1);
+      if (!act) return say(way === 'undo' ? 'Rien à annuler.' : 'Rien à rétablir.');
       useActs.setState((s) => ({ [from]: s[from].slice(0, -1) }));
-      if (last.why) return say(last.why);
-      const { changed, kept } = await revertChanges(db, way === 'undo' ? last.changes : inverse(last.changes));
+      if (act.why) return say(act.why);
+      const { changed, kept } = await revertChanges(db, way === 'undo' ? act.changes : inverse(act.changes));
       // Undone already, some other way (an empty note goes by itself): the one before is meant.
       if (!changed && !kept) continue;
       // A file can be back in an alvéole it had left.
       void sendFiles(db);
-      if (!changed) return say(`Changé depuis, donc laissé tel quel : ${last.label}`);
-      useActs.setState((s) => ({ [to]: [...s[to], last] }));
-      return say(`${way === 'undo' ? 'Annulé' : 'Rétabli'}${kept ? ' en partie' : ''} : ${last.label}`, way === 'undo' ? 'redo' : 'undo');
+      if (!changed) return say(`Changé depuis, donc laissé tel quel : ${act.label}`);
+      useActs.setState((s) => ({ [to]: [...s[to], act] }));
+      return say(`${way === 'undo' ? 'Annulé' : 'Rétabli'}${kept ? ' en partie' : ''} : ${act.label}`, way === 'undo' ? 'redo' : 'undo');
     }
   } catch (e: unknown) {
     console.error(way, e);
@@ -57,7 +62,10 @@ export function useUndoKeys(db: PowerSyncDatabase) {
       const { design, readingId } = useUi.getState();
       if (writes(e.target) || design || readingId) return;
       e.preventDefault();
-      void step(db, key === 'y' || e.shiftKey ? 'redo' : 'undo');
+      const way = key === 'y' || e.shiftKey ? 'redo' : 'undo';
+      // Held down, it stops when one lets go.
+      if (!e.repeat) void after(db, way);
+      else if (!busy) void step(db, way);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

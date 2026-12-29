@@ -1,7 +1,7 @@
 import type { AlvObject, CanvasLayout, Id } from '@alvea/model';
 import { ON_CANVAS, boxOf, broughtBy, copied, drawing, drawingFor, movedBy, onCanvas, redrawn, rubbingOut, undone, type Box, type Drawn, type InkChange, type InkRow, type Stroke } from '@alvea/model/ink';
 import { useEffect, useMemo, useReducer, useRef } from 'react';
-import { gather } from '../../data/acts';
+import { gather, whole } from '../../data/acts';
 import { useDb } from '../../data/hooks';
 import { drawingOf, useInks } from '../../data/ink';
 import { deleteObject, eraseObjects } from '../../data/repo';
@@ -188,7 +188,8 @@ export function useDrawings(given: Given) {
 
   const begin = () => (session.current = { since: Date.now(), used: new Set(), last: null, done: [], undone: [] });
   /** Done drawing: what one did is one action, and what is empty was nothing. */
-  const finish = async () => {
+  const finish = () => whole(ended());
+  const ended = async () => {
     const { since, used } = session.current;
     const begun = new Set(fresh.current.keys());
     begin();

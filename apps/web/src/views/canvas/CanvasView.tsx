@@ -119,30 +119,60 @@ function useLayoutsHere(view: ViewDef, rows: readonly AlvObject[]): Map<Id, Canv
 
 /** How long the place of a thing can take to be read after the thing itself. */
 const READ_MS = 250;
+/** On a busy device, it is there and still not read: past that, it is not one that can be read. */
+const MOST_MS = 4000;
 /**
- * What has just come and whose place is not read yet: shown at once, it would be
- * somewhere for a moment, then jump to where it is. What really has no place
- * comes right after.
+ * Where each thing is. A thing and its place are read one after the other: what
+ * has just come, or is just leaving, is somewhere else in between. Its place is
+ * then the last one it had, or it waits (`waits`), until the database says that
+ * it really has none.
  */
-function useUnplaced(rows: readonly AlvObject[], layouts: ReadonlyMap<Id, CanvasLayout> | null): ReadonlySet<Id> {
-  const since = useRef<Map<Id, number> | null>(null);
+function usePlaces(view: ViewDef, rows: readonly AlvObject[]) {
+  const db = useDb();
+  const layouts = useLayoutsHere(view, rows);
   const [, again] = useReducer((n: number) => n + 1, 0);
-  const now = performance.now();
-  // What is there as one opens it is not waited for.
-  if (layouts && since.current === null) since.current = new Map(rows.map((o) => [o.id, -READ_MS]));
-  const waited = rows.flatMap((o) => {
-    if (!layouts || !since.current) return [o.id];
-    if (!since.current.has(o.id)) since.current.set(o.id, now);
-    return layouts.size > 0 && !layouts.has(o.id) && now - since.current.get(o.id)! < READ_MS ? [o.id] : [];
+  /** The last place each was seen at, here. */
+  const last = useRef(new Map<Id, CanvasLayout>());
+  useMemo(() => layouts?.forEach((at, id) => last.current.set(id, at)), [layouts]);
+  /** Those that have none: what is there as one opens it is not waited for. */
+  const bare = useRef<Set<Id> | null>(null);
+  if (layouts && bare.current === null) bare.current = new Set(rows.map((o) => o.id));
+  const missing = rows.flatMap((o) => {
+    if (!layouts || !bare.current) return [o.id];
+    if (!layouts.has(o.id)) return last.current.size > 0 && !bare.current.has(o.id) ? [o.id] : [];
+    bare.current.delete(o.id);
+    return [];
   });
-  for (const id of since.current?.keys() ?? []) if (!rows.some((o) => o.id === id)) since.current!.delete(id);
-  const key = waited.join();
+  const key = missing.join();
   useEffect(() => {
     if (!key || !layouts) return;
-    const t = window.setTimeout(again, READ_MS + 10);
-    return () => window.clearTimeout(t);
-  }, [key, layouts]);
-  return useMemo(() => new Set(waited), [key]);
+    const ids = key.split(',');
+    const since = performance.now();
+    let here = true;
+    let t = window.setTimeout(check, READ_MS);
+    async function check() {
+      const found = await db.getAll<{ id: Id; placed: number }>(
+        'SELECT id, EXISTS (SELECT 1 FROM view_items i WHERE i.object_id = o.id AND i.view_id IN (?, ?)) AS placed FROM objects o WHERE o.id IN (SELECT value FROM json_each(?)) AND o.deleted_at IS NULL',
+        [view.id, view.placedIn ?? '', JSON.stringify(ids)],
+      );
+      if (!here) return;
+      const none = found.filter((o) => !o.placed || performance.now() - since > MOST_MS);
+      for (const o of none) bare.current?.add(o.id);
+      if (none.length > 0) again();
+      if (none.length < ids.length) t = window.setTimeout(check, READ_MS);
+    }
+    return () => {
+      here = false;
+      window.clearTimeout(t);
+    };
+  }, [key, layouts, db, view.id, view.placedIn]);
+
+  const held = useMemo(() => new Map(key.split(',').flatMap((id) => (last.current.has(id) ? [[id, last.current.get(id)!] as const] : []))), [key]);
+  const positions = useMemo(() => autoPlace(rows, new Map([...(layouts ?? []), ...held])), [rows, layouts, held]);
+  const waits = useMemo(() => new Set(key.split(',').filter((id) => !held.has(id))), [key, held]);
+  /** Nobody ever put anything here. */
+  const blank = layouts !== null && layouts.size === 0 && last.current.size === 0;
+  return { layouts, positions, waits, blank };
 }
 
 function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceId }: CanvasViewProps) {
@@ -150,12 +180,10 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   const { inside } = useHere();
   const db = useDb();
   const rows = useViewObjects(view, objects, types);
-  const layouts = useLayoutsHere(view, rows);
+  const { layouts, positions, waits, blank } = usePlaces(view, rows);
   const relations = useAllRelations();
   const relationTypes = useRelationTypes();
-  const unplaced = useUnplaced(rows, layouts);
   const graph = useMemo(() => buildGraph(rows, relations), [rows, relations]);
-  const positions = useMemo(() => autoPlace(rows, layouts ?? new Map()), [rows, layouts]);
   const select = useUi((s) => s.select);
   const selectedId = useUi((s) => s.selectedId);
   const { screenToFlowPosition, fitView, getNodes, getViewport, setViewport } = useReactFlow<CanvasNode, RelationEdge>();
@@ -178,7 +206,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   // First opening of an empty canvas: lay cards out by their relations, once,
   // and save it, so the canvas starts readable and then belongs to the user.
   useEffect(() => {
-    if (laidOut.current || !layouts || layouts.size > 0 || rows.length === 0) return;
+    if (laidOut.current || !blank || rows.length === 0) return;
     laidOut.current = true;
     const initial = cardLayout(
       rows.map((o) => o.id),
@@ -191,7 +219,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       [...initial].map(([objectId, layout]) => ({ objectId, layout })),
       { auto: true },
     );
-  }, [layouts, rows, graph.edges, db, view]);
+  }, [blank, rows, graph.edges, db, view]);
   // Framed once the cards are where they were put, however long that takes.
   const framed = useRef(false);
   useEffect(() => {
@@ -287,9 +315,9 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
         letGo.current.delete(id);
         return null;
       };
-      const waits = (id: Id) => unplaced.has(id) && !before.has(id);
+      const later = (id: Id) => waits.has(id) && !before.has(id);
       const flat = rows.flatMap((o): CanvasNode[] => {
-        if (types.of(o)?.key === 'drawing' || waits(o.id)) return [];
+        if (types.of(o)?.key === 'drawing' || later(o.id)) return [];
         const old = before.get(o.id);
         const type = types.of(o);
         const spaceName = showSpace ? (spaces.get(o.spaceId)?.name ?? null) : null;
@@ -317,7 +345,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
         } satisfies CardNode];
       });
       const drawn = laid.flatMap(({ id, at, box, shown }): DrawingNode[] => {
-        if (!box || waits(id)) return [];
+        if (!box || later(id)) return [];
         const old = before.get(id);
         const object = drawings.find((o) => o.id === id) ?? { id, spaceId: spaceId ?? '', typeId: 'type.drawing', title: 'Dessin', properties: {}, content: null, createdAt: '', updatedAt: '', deletedAt: null };
         const { x, y, width, height } = roomOf(box, at);
@@ -348,7 +376,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       });
       return [...flat, ...drawn];
     });
-  }, [rows, positions, types, spaces, showSpace, setNodes, place, drawings, spaceId, laid, unplaced, settled]);
+  }, [rows, positions, types, spaces, showSpace, setNodes, place, drawings, spaceId, laid, waits, settled]);
 
   /** What is drawn on a card goes with it. */
   const followersOf = (id: Id, but: ReadonlySet<Id>) => laid.filter((l) => l.at.on === id && l.box && !but.has(l.id));

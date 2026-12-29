@@ -47,6 +47,16 @@ function keep(act: Act) {
   });
 }
 
+const unfinished = new Set<Promise<unknown>>();
+/** One action made of several writes: while they go on, taking back waits, or it would take back a part of it. */
+export function whole<T>(work: Promise<T>): Promise<T> {
+  unfinished.add(work);
+  const end = () => void unfinished.delete(work);
+  work.then(end, end);
+  return work;
+}
+export const allWritten = () => Promise.allSettled(unfinished);
+
 /** Something one cannot take back from here: better said than another action undone in its place. */
 export const noteFinal = (label: string, why: string) => keep({ label, why, changes: [], at: Date.now() });
 
@@ -139,7 +149,9 @@ export async function act<T>(db: PowerSyncDatabase, work: (tx: Transaction, name
  * once all is done. Returning false, it put everything back: there is nothing
  * to take back.
  */
-export async function asOne<T>(label: string, work: () => Promise<T>): Promise<T> {
+export const asOne = <T,>(label: string, work: () => Promise<T>): Promise<T> => whole(gathered(label, work));
+
+async function gathered<T>(label: string, work: () => Promise<T>): Promise<T> {
   const before = useActs.getState();
   apart = true;
   let nothing = false;
