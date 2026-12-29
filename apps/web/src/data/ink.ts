@@ -128,7 +128,10 @@ class Shelf {
   private reading: Promise<void> | null = null;
   constructor(db: PowerSyncDatabase) {
     this.db = db;
-    window.addEventListener('pagehide', () => this.drawings.forEach((d) => d.settle()));
+    // Put away, or closed: on a tablet the first is all one is told.
+    const settle = () => this.drawings.forEach((d) => d.settle());
+    window.addEventListener('pagehide', settle);
+    document.addEventListener('visibilitychange', () => document.hidden && settle());
   }
   of(id: Id): Drawing {
     let d = this.drawings.get(id);

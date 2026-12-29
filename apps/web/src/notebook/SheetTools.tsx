@@ -265,8 +265,13 @@ export function SheetTools({
                 </Tool>
               )}
               <Tool icon={Squircle} label="Coins arrondis" on={Boolean(e.round)} onClick={() => onPut({ round: e.round ? undefined : 3 })}>
-                Coins
+                <span className="max-md:hidden">Coins</span>
               </Tool>
+              {e.hash && (
+                <Tool icon={PenLine} label="Dessiner dessus" onClick={onDraw}>
+                  Dessiner
+                </Tool>
+              )}
             </>
           )}
         </div>
