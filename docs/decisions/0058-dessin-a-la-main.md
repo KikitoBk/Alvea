@@ -1,6 +1,6 @@
 # 0058 — Dessiner à la main, dans les carnets et sur le canvas
 
-- Statut : terminée sur sa branche, en attente d'accord pour la mise en ligne.
+- Statut : adoptée
 - Date : 2026-12-29. Complète 0015, 0033, 0048, 0051.
 
 ## Contexte

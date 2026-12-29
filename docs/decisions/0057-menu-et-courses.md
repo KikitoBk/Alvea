@@ -1,6 +1,6 @@
 # 0057 — Le menu de la semaine et la liste de courses
 
-- Statut : terminée sur sa branche, en attente d'accord pour la mise en ligne.
+- Statut : adoptée
 - Date : 2026-12-29. Complète 0045, 0048, 0049, 0053, 0056.
 
 ## Contexte

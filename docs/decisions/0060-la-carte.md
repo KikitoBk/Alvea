@@ -1,6 +1,6 @@
 # 0060 — La carte : tout ce qui a un lieu
 
-- Statut : terminée sur sa branche, en attente d'accord pour la mise en ligne.
+- Statut : adoptée
 - Date : 2026-12-29. Complète 0029, 0045, 0046, 0050. Reprend les choix de la carte d'Hestia (sa décision 0002).
 
 ## Contexte

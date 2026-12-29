@@ -1,6 +1,6 @@
 # 0056 — La Frise : tout ce qui a une date, du siècle à la journée
 
-- Statut : terminée sur sa branche, en attente d'accord pour la mise en ligne.
+- Statut : adoptée
 - Date : 2026-12-29. Complète 0029, 0037, 0046, 0049, 0052.
 
 ## Contexte

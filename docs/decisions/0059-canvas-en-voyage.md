@@ -1,6 +1,6 @@
 # 0059 — Un voyage sur le canvas : des étapes, et la caméra vole de l'une à l'autre
 
-- Statut : terminée sur sa branche, en attente d'accord pour la mise en ligne.
+- Statut : adoptée
 - Date : 2026-12-29. Complète 0015, 0045, 0058.
 
 ## Contexte
