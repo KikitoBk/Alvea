@@ -414,8 +414,11 @@ test('a family tree has a track: a band for each, from birth to death, and no da
   await page.keyboard.press('Shift+ArrowRight');
   await expect(page.getByText('Vient de l’arbre')).toBeVisible();
   await goTo(page, '1935');
-  await band('Émile Vautrin, 1931 – 2009').click();
-  await expect(page.getByTestId('tree-page')).toBeVisible();
+  // Longer than the screen, it does not say whether the line still moves: a touch that comes too soon only stops it.
+  await expect(async () => {
+    await band('Émile Vautrin, 1931 – 2009').click();
+    await expect(page.getByTestId('tree-page')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
   await page.goBack();
   await expect(band('Émile Vautrin, 1931 – 2009')).toBeInViewport();
 });

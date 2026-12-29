@@ -139,6 +139,7 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
   const settings = trying ? trying.settings : view.config.tracks;
   const kept = JSON.stringify(view.config.tracks);
   const writing = useRef(0);
+  const giving = useRef(0);
   // One can go faster than what is written comes back: what was asked last holds until then.
   useEffect(() => {
     if (trying && writing.current === 0 && JSON.stringify(trying.settings) === kept) setTrying(null);
@@ -149,9 +150,11 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
       if (JSON.stringify(next) === JSON.stringify(settings)) return;
       setTrying({ settings: next });
       writing.current++;
+      window.clearTimeout(giving.current);
       void updateView(db, view, { config: { ...view.config, tracks: next } }).finally(() => {
         writing.current--;
-        window.setTimeout(() => writing.current === 0 && setTrying(null), 500);
+        // Should it never come back as it was asked: someone else set them at the same time.
+        if (writing.current === 0) giving.current = window.setTimeout(() => setTrying(null), 4000);
       });
     },
   };
@@ -202,6 +205,8 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
   const bottomOf = (i: number, step: number) => (stack.tracks[trackAt[i]!]?.base ?? 0) + (stack.bare ? LIFT : FOOT) + rowOf(i, step) * line;
   latest.current = { stage, room, stack, things, moments, trackAt, bottomOf, part, now, changes, done, slice, types };
 
+  /** The height one was at, while there is not enough under it to be there yet. */
+  const back = useRef<{ want: number; got: number } | null>(null);
   const paint = useCallback(() => {
     const at = eye.current!;
     const { stage, room, stack, part, now, changes, done, slice } = latest.current;
@@ -212,7 +217,11 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
     const [from, to] = [at.when(0), at.when(stage.width)];
     const more = (to - from) * BESIDE;
     at.most = Math.max(0, Math.round(stack.tall - room));
+    // The tracks grow while the trees are read: one goes back up with them, unless one has moved meanwhile.
+    if (back.current?.got === at.rise) at.rise = back.current.want;
+    else back.current = null;
     at.rise = Math.min(at.rise, at.most);
+    if (back.current) back.current = back.current.want === at.rise ? null : { want: back.current.want, got: at.rise };
     /** How much of the tracks is under the line of time: the first ones are seen first. */
     const under = at.most - at.rise;
     if (step !== part.step || from < part.from || to > part.to || Math.abs(under - part.up) > ABOVE / 2) setPart({ step, from: from - more, to: to + more, up: under });
@@ -357,6 +366,7 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
       opened.current = true;
       const was = places.get(view.id);
       e.rise = was?.rise ?? 0;
+      back.current = { want: e.rise, got: e.rise };
       e.see(was ?? opening(moments, now, stage.width));
     }
     paint();
