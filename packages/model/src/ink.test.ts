@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_MOVE, PICTURE, ahead, boxOf, copied, drawing, drawnIn, inkRowId, isEven, isInkRowId, isWithin, linePath, movedBy, onPicture, outlinePath, pictureUnder, placed, readInkRow, readStroke, redrawn, reversed, rowsWith, rubbingOut, seenOnPicture, simplified, steady, strokeText, followedBy, touches, undone, type InkPoint, type InkRow, type Stroke, type Touch, cardUnder, drawingFor, onCanvas } from './ink';
+import { NO_MOVE, PICTURE, ahead, boxOf, copied, drawing, drawnIn, inkRowId, isEven, isInkRowId, isWithin, linePath, movedBy, onPicture, outlinePath, pictureUnder, placed, readInkRow, readStroke, redrawn, reversed, rowsWith, rubbingOut, seenOnPicture, simplified, steady, strokeText, followedBy, touches, undone, type InkPoint, type InkRow, type Stroke, type Touch, cardUnder, drawingFor, onCanvas, together, type InkChange } from './ink';
 import type { SheetElement } from './sheets';
 
 /** The same numbers at each run. */
@@ -287,6 +287,36 @@ describe('where it is', () => {
     const there = movedBy(s, undone(onPicture(at('a', {}))));
     expect(seenOnPicture(there, at('a', {}))).toBe(true);
     expect(seenOnPicture(there, e)).toBe(false);
+  });
+});
+
+describe('several changes at once', () => {
+  const row = (n: number): InkRow => ({ id: `o.ink.${n}`, layout: { ink: 1, s: [`! ${n}`] } });
+  const names = (rows: readonly InkRow[]) => rows.map((r) => r.id).sort();
+  it('drawn, taken back, put back: only drawn', () => {
+    const drawn: InkChange = { put: [row(1)], drop: [] };
+    expect(together([drawn, reversed(drawn), drawn])).toEqual(drawn);
+    expect(together([drawn, reversed(drawn)])).toEqual({ put: [], drop: [] });
+    // There before: taken out and put back is nothing to write.
+    expect(together([reversed(drawn), drawn])).toEqual({ put: [], drop: [] });
+  });
+  it('ends as one by one, whatever they are', () => {
+    const random = dice(41);
+    for (let i = 0; i < 300; i++) {
+      const base = [1, 2, 3, 4].filter(() => random() < 0.5).map(row);
+      let rows = base;
+      const changes = Array.from({ length: 1 + Math.floor(random() * 6) }, (): InkChange => {
+        const there = new Set(rows.map((r) => r.id));
+        const some = [1, 2, 3, 4, 5, 6].map(row).filter(() => random() < 0.4);
+        const change = { put: some.filter((r) => !there.has(r.id)), drop: some.filter((r) => there.has(r.id)) };
+        rows = rowsWith(rows, change);
+        return change;
+      });
+      const one = together(changes);
+      expect(names(rowsWith(base, one))).toEqual(names(rows));
+      // Nothing written that is there, nor taken out that is not.
+      expect(one.put.every((r) => !base.some((b) => b.id === r.id)) && one.drop.every((r) => base.some((b) => b.id === r.id))).toBe(true);
+    }
   });
 });
 

@@ -37,7 +37,7 @@ import { cardChoices, formatWhen, mainDateKey, shownValue, autoPlace,
   type ViewDef } from '@alvea/model';
 import { ON_CANVAS, cardUnder, inkColor, type Box as InkBox } from '@alvea/model/ink';
 import { CalendarDays, Paperclip, PenLine, PenTool, Plus, SquareCheck, StickyNote } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type WheelEvent } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode, type WheelEvent } from 'react';
 import { MAKE } from '../../components/CreateMenu';
 import { FileThumb, pickFiles, useAddFiles } from '../../components/Files';
 import { Badge, TypeIcon, typeColor } from '../../components/ui';
@@ -104,6 +104,34 @@ function useLayoutsHere(view: ViewDef, rows: readonly AlvObject[]): Map<Id, Canv
   }, [mine, before, view.placedIn, rows]);
 }
 
+/** How long the place of a thing can take to be read after the thing itself. */
+const READ_MS = 250;
+/**
+ * What has just come and whose place is not read yet: shown at once, it would be
+ * somewhere for a moment, then jump to where it is. What really has no place
+ * comes right after.
+ */
+function useUnplaced(rows: readonly AlvObject[], layouts: ReadonlyMap<Id, CanvasLayout> | null): ReadonlySet<Id> {
+  const since = useRef<Map<Id, number> | null>(null);
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const now = performance.now();
+  // What is there as one opens it is not waited for.
+  if (layouts && since.current === null) since.current = new Map(rows.map((o) => [o.id, -READ_MS]));
+  const waited = rows.flatMap((o) => {
+    if (!layouts || !since.current) return [o.id];
+    if (!since.current.has(o.id)) since.current.set(o.id, now);
+    return layouts.size > 0 && !layouts.has(o.id) && now - since.current.get(o.id)! < READ_MS ? [o.id] : [];
+  });
+  for (const id of since.current?.keys() ?? []) if (!rows.some((o) => o.id === id)) since.current!.delete(id);
+  const key = waited.join();
+  useEffect(() => {
+    if (!key || !layouts) return;
+    const t = window.setTimeout(again, READ_MS + 10);
+    return () => window.clearTimeout(t);
+  }, [key, layouts]);
+  return useMemo(() => new Set(waited), [key]);
+}
+
 function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceId }: CanvasViewProps) {
   const addFiles = useAddFiles();
   const { inside } = useHere();
@@ -112,6 +140,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   const layouts = useLayoutsHere(view, rows);
   const relations = useAllRelations();
   const relationTypes = useRelationTypes();
+  const unplaced = useUnplaced(rows, layouts);
   const graph = useMemo(() => buildGraph(rows, relations), [rows, relations]);
   const positions = useMemo(() => autoPlace(rows, layouts ?? new Map()), [rows, layouts]);
   const select = useUi((s) => s.select);
@@ -229,12 +258,23 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
     void fitView({ nodes: [{ id: goOn! }], padding: 0.4, maxZoom: 1.5, duration: 400 });
   }, [there, ready, goOn, fitView]);
 
+  /** Let go a moment ago, and where each was before: it stays under the hand until its new place is read, or it would jump back and forth. */
+  const letGo = useRef(new Map<Id, { x: number; y: number }>());
   // Database → nodes. A node being dragged keeps its live position.
   useEffect(() => {
     setNodes((previous) => {
       const before = new Map(previous.map((n) => [n.id, n]));
+      // Drawn a moment ago, it is there already.
+      const stays = (id: Id, at: { x: number; y: number }) => {
+        const [old, from] = [before.get(id), letGo.current.get(id)];
+        if (old?.dragging) return old.position;
+        if (old && from && from.x === at.x && from.y === at.y) return old.position;
+        letGo.current.delete(id);
+        return null;
+      };
+      const waits = (id: Id) => unplaced.has(id) && !before.has(id);
       const flat = rows.flatMap((o): CanvasNode[] => {
-        if (types.of(o)?.key === 'drawing') return [];
+        if (types.of(o)?.key === 'drawing' || waits(o.id)) return [];
         const old = before.get(o.id);
         const type = types.of(o);
         const spaceName = showSpace ? (spaces.get(o.spaceId)?.name ?? null) : null;
@@ -243,7 +283,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
           return [{
             id: o.id,
             type: 'note',
-            position: old?.dragging ? old.position : { x: at.x, y: at.y },
+            position: stays(o.id, at) ?? { x: at.x, y: at.y },
             width: at.w ?? NOTE_WIDTH,
             height: at.h ?? NOTE_HEIGHT,
             selected: old?.selected ?? false,
@@ -251,17 +291,18 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
             data: { object: o, type, spaceName, onResized: (id, box) => void place([{ id, ...box }]) },
           } satisfies NoteNode];
         }
+        const spot = positions.get(o.id) ?? { x: 0, y: 0 };
         return [{
           id: o.id,
           type: 'card',
-          position: old?.dragging ? old.position : (positions.get(o.id) ?? { x: 0, y: 0 }),
+          position: stays(o.id, spot) ?? { x: spot.x, y: spot.y },
           selected: old?.selected ?? false,
           deletable: false, // objects are trashed from the context panel, never by a stray key
           data: { object: o, type, spaceName },
         } satisfies CardNode];
       });
       const drawn = laid.flatMap(({ id, at, box, shown }): DrawingNode[] => {
-        if (!box) return [];
+        if (!box || waits(id)) return [];
         const old = before.get(id);
         const object = drawings.find((o) => o.id === id) ?? { id, spaceId: spaceId ?? '', typeId: 'type.drawing', title: 'Dessin', properties: {}, content: null, createdAt: '', updatedAt: '', deletedAt: null };
         const { x, y, width, height } = roomOf(box, at);
@@ -270,7 +311,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
           {
             id,
             type: 'drawing',
-            position: old?.dragging ? old.position : { x, y },
+            position: stays(id, at) ?? { x, y },
             width,
             height,
             zIndex: OVER,
@@ -292,7 +333,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       });
       return [...flat, ...drawn];
     });
-  }, [rows, positions, types, spaces, showSpace, setNodes, place, drawings, spaceId, laid]);
+  }, [rows, positions, types, spaces, showSpace, setNodes, place, drawings, spaceId, laid, unplaced]);
 
   /** What is drawn on a card goes with it. */
   const followersOf = (id: Id, but: ReadonlySet<Id>) => laid.filter((l) => l.at.on === id && l.box && !but.has(l.id));
@@ -315,20 +356,23 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
   const onDropped = (dragged: readonly CanvasNode[]) => {
     const all = new Set(dragged.map((n) => n.id));
     const under = cards();
-    void place(
-      dragged.flatMap((n) => {
-        const { x, y } = n.position;
-        if (n.type !== 'drawing') {
-          const from = saved.current.get(n.id) ?? n.position;
-          return [{ id: n.id, x, y }, ...followersOf(n.id, all).map((l) => ({ id: l.id, x: l.at.x + x - from.x, y: l.at.y + y - from.y }))];
-        }
-        const drawn = laid.find((l) => l.id === n.id);
-        if (!drawn?.box) return [];
-        // Carried with its card, it stays on it; alone, it is on what it is now over.
-        const on = drawn.at.on && all.has(drawn.at.on) ? drawn.at.on : cardUnder({ left: x / ON_CANVAS, top: y / ON_CANVAS, right: (x + (n.width ?? 0)) / ON_CANVAS, bottom: (y + (n.height ?? 0)) / ON_CANVAS }, under);
-        return [{ id: n.id, ...originOf(drawn.box, { x, y }, drawn.at.k), on }];
-      }),
-    );
+    const moves: Parameters<typeof place>[0] = dragged.flatMap((n) => {
+      const { x, y } = n.position;
+      if (n.type !== 'drawing') {
+        const from = saved.current.get(n.id) ?? n.position;
+        return [{ id: n.id, x, y }, ...followersOf(n.id, all).map((l) => ({ id: l.id, x: l.at.x + x - from.x, y: l.at.y + y - from.y }))];
+      }
+      const drawn = laid.find((l) => l.id === n.id);
+      if (!drawn?.box) return [];
+      // Carried with its card, it stays on it; alone, it is on what it is now over.
+      const on = drawn.at.on && all.has(drawn.at.on) ? drawn.at.on : cardUnder({ left: x / ON_CANVAS, top: y / ON_CANVAS, right: (x + (n.width ?? 0)) / ON_CANVAS, bottom: (y + (n.height ?? 0)) / ON_CANVAS }, under);
+      return [{ id: n.id, ...originOf(drawn.box, { x, y }, drawn.at.k), on }];
+    });
+    for (const { id } of moves) {
+      const from = laid.find((l) => l.id === id)?.at ?? saved.current.get(id);
+      if (from) letGo.current.set(id, { x: from.x, y: from.y });
+    }
+    void place(moves);
   };
 
   const edges: RelationEdge[] = useMemo(

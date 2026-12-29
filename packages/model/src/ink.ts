@@ -461,6 +461,19 @@ export interface InkChange {
   drop: InkRow[];
 }
 export const reversed = ({ put, drop }: InkChange): InkChange => ({ put: drop, drop: put });
+/**
+ * Several changes as one: what was rubbed out then put back never leaves. Written
+ * one by one, an app closed in the middle would have kept the middle.
+ */
+export function together(changes: readonly InkChange[]): InkChange {
+  const [put, drop] = [new Map<string, InkRow>(), new Map<string, InkRow>()];
+  for (const c of changes) {
+    for (const r of c.drop) if (!put.delete(r.id)) drop.set(r.id, r);
+    // A row never changes: put back, it is the one that was there.
+    for (const r of c.put) if (!drop.delete(r.id)) put.set(r.id, r);
+  }
+  return { put: [...put.values()], drop: [...drop.values()] };
+}
 export const rowsWith = (rows: readonly InkRow[], { put, drop }: InkChange): InkRow[] => {
   const gone = new Set([...drop, ...put].map((r) => r.id));
   return [...rows.filter((r) => !gone.has(r.id)), ...put];

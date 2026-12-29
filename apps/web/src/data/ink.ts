@@ -1,4 +1,4 @@
-import { drawing, drawnIn, inkRowId, readInkRow, reversed, rowsWith, strokeText, type Drawn, type InkChange, type InkRow, type Stroke } from '@alvea/model/ink';
+import { drawing, drawnIn, inkRowId, readInkRow, reversed, rowsWith, strokeText, together, type Drawn, type InkChange, type InkRow, type Stroke } from '@alvea/model/ink';
 import type { Id } from '@alvea/model';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useCallback, useEffect, useMemo, useReducer, useSyncExternalStore } from 'react';
@@ -107,15 +107,18 @@ export class Drawing {
   }
   private write(change: InkChange) {
     this.waiting.push(change);
-    this.saving = this.saving
-      .then(() => saveInk(this.db, this.id, change))
-      .then(this.again)
-      // Read again with it: only then is it no longer on its way.
-      .then(() => {
-        this.waiting = this.waiting.filter((c) => c !== change);
-        this.tell();
-      })
-      .catch((e: unknown) => console.error('A drawing could not be written', e));
+    this.saving = this.saving.then(() => this.flush()).catch((e: unknown) => console.error('A drawing could not be written', e));
+  }
+  /** All that waits is written at once: closed in the middle of it, the app would keep a line taken back but not yet put back. */
+  private async flush() {
+    const now = [...this.waiting];
+    const change = together(now);
+    if (change.put.length + change.drop.length > 0) await saveInk(this.db, this.id, change);
+    if (now.length === 0) return;
+    await this.again();
+    // Read again with it: only then is it no longer on its way.
+    this.waiting = this.waiting.filter((c) => !now.includes(c));
+    this.tell();
   }
   /** Once all of it is in the database. */
   done = (): Promise<void> => {
