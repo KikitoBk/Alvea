@@ -428,7 +428,10 @@ export function RelationPicker({
 
   // Opened at the end of a panel: it comes into view with what it offers.
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), []);
+  useEffect(() => {
+    // It answers with a promise in newer browsers, which React would take for what to do when leaving.
+    box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, []);
   return (
     <div ref={box} className="glass-strong mt-2 animate-pop scroll-mb-4 rounded-xl p-2">
       <div className="flex gap-2">

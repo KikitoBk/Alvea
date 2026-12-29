@@ -252,3 +252,23 @@ test('what one asks for as the app opens, before it has read its alvéoles, is m
   await page.getByRole('option', { name: 'Nouveau document' }).first().click();
   await expect(page.getByTestId('page-editor')).toBeVisible({ timeout: 20_000 });
 });
+
+test('a relation is begun, then left: the screen stays', async ({ page }) => {
+  await start(page);
+  const mine = await spaceId(page, 'Personnel');
+  await add(page, 'un', mine, 'task', 'Premier');
+  await add(page, 'deux', mine, 'task', 'Second');
+  await goInto(page, 'Personnel');
+  await look(page, 'Liste');
+  await page.getByText('Second', { exact: true }).first().click();
+  const begin = panel(page).getByRole('button', { name: 'Ajouter une relation' });
+  await begin.click();
+  await panel(page).getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(begin).toBeVisible();
+  // And made: the same way out.
+  await begin.click();
+  await panel(page).getByRole('textbox', { name: 'Chercher un objet' }).fill('Premier');
+  await panel(page).getByRole('button', { name: /Premier/ }).click();
+  await expect(begin).toBeVisible();
+  await expect.poll(() => sql(page, "SELECT id FROM relations WHERE from_id = 'deux' AND to_id = 'un'")).toHaveLength(1);
+});
