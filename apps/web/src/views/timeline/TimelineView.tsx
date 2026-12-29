@@ -3,79 +3,62 @@ import {
   changePulses,
   closingPulses,
   commitPulses,
-  coverOf,
-  hasPicture,
   levelOf,
   LEVELS,
-  LINES,
   momentsOf,
   opening,
-  readPeriod,
+  redate,
   reliefOf,
   sayPeriod,
   seeing,
   sliceAt,
-  stand,
   stepFor,
   thingsOf,
+  TOGETHER,
+  trackPlaces,
+  tracksOf,
+  TREE_TYPE,
+  treeTrack,
   type AlvObject,
   type Crowd,
   type Id,
   type Moment,
+  type Relief,
   type Sight,
   type Space,
+  type Thing,
+  type TrackSettings,
   type ViewDef,
+  withLives,
 } from '@alvea/model';
-import { CalendarSearch, Minus, Plus } from 'lucide-react';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Cover } from '../../components/Cover';
-import { MenuAt, MenuItem, Popover } from '../../components/Menu';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { MenuAt, MenuItem } from '../../components/Menu';
 import { useNarrow } from '../../components/narrow';
 import { TypeIcon, typeColor } from '../../components/ui';
-import { useChangesByHour, type TypeIndex } from '../../data/hooks';
+import { useChangesByHour, useDb, useLives, type TypeIndex } from '../../data/hooks';
+import { useHere } from '../../data/places';
+import { updateView } from '../../data/repo';
 import { useUi } from '../../state/ui';
 import { stagePadding } from '../stage';
 import { useViewObjects } from '../viewModel';
-import { markAt, Names, paintGround, readInks, TUBE, type Inks, type Stage } from './ground';
+import { Controls, Told } from './Controls';
+import { markAt, Names, paintGround, readInks, TUBE, type Inks, type Stage, type Stem } from './ground';
 import { Eye, useHands } from './hands';
+import { openMoment, Standing } from './Item';
+import { measure, useLettering } from './lettering';
+import { useLift } from './lift';
+import { FOOT, Shelf, SHELF, shelfOf, TracksButton, tried, useStack, useTrackNames, type Laid, type Stack, type TrackActs } from './Tracks';
 
 const HOUR = 3_600_000;
 /** From the line of time to the first line of things: the counts are on it. */
 const LIFT = 25;
 /** Kept on each side of what one sees, so that nothing comes in late. */
 const BESIDE = 0.35;
+/** The same, up and down the tracks: in pixels. */
+const ABOVE = 240;
 
 /** Where one was in each timeline, for as long as the app is open. */
-const places = new Map<Id, Sight>();
-
-// ---------------------------------------------------------------------------
-// How wide the names are
-
-const FONTS = { line: '500 13px "Instrument Sans Variable"', title: '600 14px "Instrument Sans Variable"', more: '400 12.5px "Instrument Sans Variable"' };
-const known = new Map<string, number>();
-let pen: CanvasRenderingContext2D | null = null;
-function measure(text: string, as: keyof typeof FONTS): number {
-  const key = `${as} ${text}`;
-  let w = known.get(key);
-  if (w === undefined) {
-    pen ??= document.createElement('canvas').getContext('2d')!;
-    pen.font = FONTS[as];
-    known.set(key, (w = Math.ceil(pen.measureText(text).width) + 1));
-  }
-  return w;
-}
-/** Names are measured once their typeface is there. */
-function useLettering(): boolean {
-  const [ready, setReady] = useState(() => Object.values(FONTS).every((f) => document.fonts.check(f)));
-  useEffect(() => {
-    if (ready) return;
-    void Promise.all([...Object.values(FONTS), '800 100px "Bricolage Grotesque Variable"'].map((f) => document.fonts.load(f))).finally(() => {
-      known.clear();
-      setReady(true);
-    });
-  }, [ready]);
-  return ready;
-}
+const places = new Map<Id, Sight & { rise: number }>();
 
 /** The minute it is: today moves on while the app stays open. */
 function useNow(): number {
@@ -90,7 +73,21 @@ function useNow(): number {
 /** A finger needs more room than a pointer. */
 const useCoarse = () => useState(() => window.matchMedia('(pointer: coarse)').matches)[0];
 
-// ---------------------------------------------------------------------------
+interface Latest {
+  stage: ReturnType<typeof useStageOf>;
+  room: number;
+  stack: Stack;
+  things: readonly Thing[];
+  moments: readonly Moment[];
+  trackAt: Int16Array;
+  bottomOf(i: number, step: number): number;
+  part: { step: number; from: number; to: number; up: number };
+  now: number;
+  changes: Relief;
+  done: Relief;
+  slice: ReturnType<typeof sliceAt> | null;
+  types: TypeIndex;
+}
 
 /**
  * All that has a date, on one line of time, from the century to the hour
@@ -98,6 +95,8 @@ const useCoarse = () => useState(() => window.matchMedia('(pointer: coarse)').ma
  * the only thing of its own, and it is not kept.
  */
 export function TimelineView({ view, objects, types }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean }) {
+  const db = useDb();
+  const here = useHere();
   const rows = useViewObjects(view, objects, types);
   // Commits are not things one goes through: they are told by how many there are.
   const commits = useViewObjects(
@@ -114,48 +113,111 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
 
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const pile = useRef<HTMLDivElement>(null);
   const sky = useRef<HTMLDivElement>(null);
   const beads = useRef<HTMLDivElement>(null);
+  const floors = useRef<HTMLDivElement>(null);
+  const shelves = useRef<HTMLDivElement>(null);
+  const hand = useRef<HTMLDivElement>(null);
   const said = useRef<HTMLSpanElement>(null);
   const stage = useStageOf(box);
-  const count = Math.max(3, Math.floor((stage.ground - LIFT - stage.top - stage.sky) / line));
 
-  const moments = useMemo(() => momentsOf(rows, types.of, new Date()), [rows, types, today]);
-  const things = useMemo(() => thingsOf(moments, measure, count), [moments, count, lettered]);
-  const standing = useMemo(() => stand(things, count), [things, count]);
+  const eye = useRef<Eye | null>(null);
+  eye.current ??= new Eye({ at: now, scale: HOUR }, () => paint());
+
+  const lives = useLives();
+  const moments = useMemo(() => withLives(momentsOf(rows, types.of, new Date()), lives), [rows, types, today, lives]);
+  const latest = useRef({} as Latest);
+  const { lift, lifted, held, landed, first } = useLift(box, eye.current, types, latest);
+  // What was let go is where the database says it is.
+  useMemo(() => (landed.current = null), [moments]);
+  const things = useMemo(() => thingsOf(moments, measure, first), [moments, lettered, first]);
+
+  // The tracks, as they are kept, or as one is just setting them.
+  const insideId = view.query.within ?? null;
+  const [trying, setTrying] = useState<{ settings: TrackSettings | undefined } | null>(null);
+  const settings = trying ? trying.settings : view.config.tracks;
+  const kept = JSON.stringify(view.config.tracks);
+  const writing = useRef(0);
+  // One can go faster than what is written comes back: what was asked last holds until then.
+  useEffect(() => {
+    if (trying && writing.current === 0 && JSON.stringify(trying.settings) === kept) setTrying(null);
+  }, [kept, trying]);
+  const acts: TrackActs = {
+    settings,
+    set(next) {
+      if (JSON.stringify(next) === JSON.stringify(settings)) return;
+      setTrying({ settings: next });
+      writing.current++;
+      void updateView(db, view, { config: { ...view.config, tracks: next } }).finally(() => {
+        writing.current--;
+        window.setTimeout(() => writing.current === 0 && setTrying(null), 500);
+      });
+    },
+  };
+  /** One of them, while it is taken up or down. */
+  const [moving, setMoving] = useState<{ key: string; to: number } | null>(null);
+  const trees = useMemo(() => rows.filter((o) => o.typeId === TREE_TYPE && lives.has(o.id)).map((o) => o.id), [rows, lives]);
+  const among = useMemo(() => [...trackPlaces(here.places, here.spaces.map((s) => s.id), view.spaceId, insideId), ...trees.map(treeTrack)], [here.places, here.spaces, view.spaceId, insideId, trees]);
+  const all = useMemo(() => tracksOf(moments.map((m) => m.object), among, settings), [moments, among, settings]);
+  const shown = useMemo(() => {
+    const order = moving && tried(all, moving.key, moving.to);
+    return order ? order.flatMap((key) => all.find((t) => t.key === key) ?? []) : all;
+  }, [all, moving]);
+  const several = all.length > 1;
+  const room = stage.ground - stage.top;
+  const stack = useStack(shown, things, { room: room - Math.round(stage.sky * (several ? 0.35 : 1)), line, lift: LIFT, width: stage.free });
+  const named = useTrackNames(view.spaceId, insideId);
+  /** Of each thing: its track, and its rank on it. */
+  const [trackAt, rankAt] = useMemo(() => {
+    const at = new Int16Array(things.length).fill(-1);
+    const rank = new Int32Array(things.length);
+    stack.tracks.forEach((t, k) => t.own.forEach((i, j) => ((at[i] = k), (rank[i] = j))));
+    return [at, rank];
+  }, [stack, things]);
+
   const changes = useMemo(() => reliefOf(changePulses(rows, history)), [rows, history]);
   const closed = useMemo(() => closingPulses(rows), [rows]);
   const done = useMemo(() => reliefOf([...commitPulses(commits), ...closed].sort((a, b) => a.at - b.at)), [commits, closed]);
   const closings = useMemo(() => reliefOf(closed), [closed]);
 
-  /** What is drawn: which step of the scale, and between which moments. */
-  const [part, setPart] = useState({ step: 0, from: 0, to: 0 });
+  /** What is drawn: which step of the scale, between which moments, and how far up the tracks. */
+  const [part, setPart] = useState({ step: 0, from: 0, to: 0, up: 0 });
   const [level, setLevel] = useState<string>('');
   /** What was done around where one points, under the line of time. */
   const [slice, setSlice] = useState<ReturnType<typeof sliceAt> | null>(null);
-  const [crowd, setCrowd] = useState<{ of: Crowd; x: number; y: number } | null>(null);
+  const [crowd, setCrowd] = useState<{ of: Crowd; own: readonly number[]; x: number; y: number } | null>(null);
 
   const theme = useUi((s) => s.theme);
   const inks = useRef<Inks | null>(null);
   const names = useRef(new Names());
   // The last of everything, for what is painted between two renders.
-  // In the order of time, for the keyboard and what reads the screen.
-  const seen = useMemo(() => standing.seen(part.step, part.from, part.to).sort((a, b) => things[a]!.start - things[b]!.start || a - b), [standing, things, part]);
-  const groups = useMemo(() => standing.groups(part.step).filter((g) => g.to >= part.from && g.from <= part.to), [standing, part]);
-  const latest = useRef({ stage, things, moments, standing, seen, groups, part, now, changes, done, slice, types, line });
-  latest.current = { stage, things, moments, standing, seen, groups, part, now, changes, done, slice, types, line };
+  // Track by track, in the order of time: for the keyboard, and what reads the screen.
+  const near = useMemo(() => stack.tracks.filter((t) => t.base + t.high > part.up - ABOVE && t.base < part.up + room + ABOVE), [stack, part.up, room]);
+  const seen = useMemo(() => near.flatMap((t) => t.standing.seen(part.step, part.from, part.to).map((j) => t.own[j]!).sort((a, b) => things[a]!.start - things[b]!.start || a - b)), [near, things, part.step, part.from, part.to]);
+  const groups = useMemo(() => near.flatMap((track) => track.standing.groups(part.step).flatMap((of) => (of.to >= part.from && of.from <= part.to ? [{ track, of }] : []))), [near, part.step, part.from, part.to]);
+  const rowOf = (i: number, step: number) => stack.tracks[trackAt[i]!]?.standing.row(rankAt[i]!, step) ?? -1;
+  const rowsOf = (i: number, step: number) => (stack.tracks[trackAt[i]!]?.standing.isLarge(rankAt[i]!, step) ? things[i]!.large!.rows : 0);
+  /** From the line of time to under a thing. */
+  const bottomOf = (i: number, step: number) => (stack.tracks[trackAt[i]!]?.base ?? 0) + (stack.bare ? LIFT : FOOT) + rowOf(i, step) * line;
+  latest.current = { stage, room, stack, things, moments, trackAt, bottomOf, part, now, changes, done, slice, types };
 
   const paint = useCallback(() => {
     const at = eye.current!;
-    const { stage, part, now, changes, done, slice } = latest.current;
+    const { stage, room, stack, part, now, changes, done, slice } = latest.current;
     const ctx = canvas.current?.getContext('2d');
     if (!ctx || !stage.width) return;
     // Out of what is drawn, or nearer: the rest is asked for, and what is there goes on meanwhile.
     const step = stepFor(at.sight.scale);
     const [from, to] = [at.when(0), at.when(stage.width)];
     const more = (to - from) * BESIDE;
-    if (step !== part.step || from < part.from || to > part.to) setPart({ step, from: from - more, to: to + more });
-    const stems = place(at);
+    at.most = Math.max(0, Math.round(stack.tall - room));
+    at.rise = Math.min(at.rise, at.most);
+    /** How much of the tracks is under the line of time: the first ones are seen first. */
+    const under = at.most - at.rise;
+    if (step !== part.step || from < part.from || to > part.to || Math.abs(under - part.up) > ABOVE / 2) setPart({ step, from: from - more, to: to + more, up: under });
+    if (pile.current) write(pile.current, 'transform', `translateY(${Math.round(under)}px)`);
+    const stems = place(at, under);
     inks.current ??= readInks(box.current!);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const naming = names.current.step(at.sight.scale, performance.now());
@@ -167,9 +229,6 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
     setLevel(levelOf(at.sight, stage.free));
     if (naming) at.ask();
   }, []);
-
-  const eye = useRef<Eye | null>(null);
-  eye.current ??= new Eye({ at: now, scale: HOUR }, () => paint());
 
   /** From where the things on the screen are counted: they go along all together, and one by one only when one goes nearer. */
   const origin = useRef({ at: now, scale: 0 });
@@ -183,48 +242,101 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
     if (what.startsWith('--')) el.style.setProperty(what, value);
     else el.style[what as 'width'] = value;
   };
-  /** Puts each thing over its moment, and says where they hold to the line of time. */
-  const place = (at: Eye) => {
-    const { stage, things, moments, standing, part, types, line } = latest.current;
-    const stems: Array<{ x: number; up: number; color: string }> = [];
+  /** Puts each thing over its moment, and says where they hold to the line of time. `under`: of the tracks, what is below it. */
+  const place = (at: Eye, under: number): Stem[] => {
+    const { stage, stack, things, moments, trackAt, bottomOf, part, types } = latest.current;
+    const stems: Stem[] = [];
     const { scale } = at.sight;
     const inksNow = (inks.current ??= readInks(box.current!));
     if (origin.current.scale !== scale || Math.abs(at.sight.at - origin.current.at) > 40_000 * scale) origin.current = { at: at.sight.at, scale };
     const shift = at.x(origin.current.at);
+    // The name of a track one is in the middle of stays at the top.
+    const top = under + stage.ground - stage.top;
+    const down = stack.tracks.map((t) => (stack.bare || at.most <= 0 ? 0 : Math.round(Math.max(0, Math.min(t.high - SHELF, shelfOf(t) + SHELF - top)))));
+    for (const list of [floors.current, shelves.current]) stack.tracks.forEach((_, k) => list?.children[k] && write(list.children[k] as HTMLElement, 'transform', `translateY(${down[k]}px)`));
     const along = `translateX(${Math.round(shift * 2) / 2}px)`;
     if (sky.current) write(sky.current, 'transform', along);
     if (beads.current) write(beads.current, 'transform', along);
-    for (const el of (sky.current?.children ?? []) as Iterable<HTMLElement>) {
-      const i = Number(el.dataset.i);
-      const t = things[i];
-      const m = moments[i];
-      if (!t || !m) continue;
-      const large = Number(el.dataset.rows) > 0 && t.large;
-      const name = large ? large.width : t.width;
-      const lasts = (t.end - t.start) / scale;
-      const x = at.x(t.start);
+    /** `x`: of its start, on the screen; `off`: what the element is already moved by. `y`: only for what one holds. */
+    const lay = (el: HTMLElement, i: number, x: number, lasts: number, off: number, y?: number) => {
+      const t = things[i]!;
+      const name = Number(el.dataset.rows) > 0 && t.large ? t.large.width : t.width;
       const isLong = lasts >= name;
       if (isLong !== el.hasAttribute('data-long')) el.toggleAttribute('data-long', isLong);
       // A life can be a million pixels long: only what is near the screen is there.
       const [left, right] = lasts < 2000 ? [x, x + Math.max(name, lasts)] : [Math.max(x, -300), Math.min(x + lasts, stage.width + 300)];
-      write(el, 'transform', `translateX(${Math.round(left === x ? (t.start - origin.current.at) / scale : left - shift)}px)`);
+      write(el, 'transform', y === undefined ? `translateX(${Math.round(left - off)}px)` : `translate(${Math.round(left)}px, ${Math.round(y)}px)`);
       write(el, 'width', `${Math.round(Math.max(0, right - left)) - (isLong ? 2 : 0)}px`);
       const [colour, text] = el.children as unknown as [HTMLElement, HTMLElement];
       if (!isLong) write(colour, 'width', `${Math.round(Math.max(0, lasts))}px`);
-      if (m.every) {
-        const apart = m.every / scale;
+      const { every } = moments[i]!;
+      if (every) {
+        const apart = every / scale;
         write(colour, '--every', `${apart < 7 ? 4 : apart}px`);
         write(colour, '--first', `${apart < 7 ? 0 : (x - left) % apart}px`);
       }
+      const { fades } = moments[i]!;
+      if (fades) {
+        const [into, out] = [fades[0] / scale, fades[1] / scale];
+        const until = isLong ? right : x + lasts;
+        const shows = (px: number) => Math.max(0, Math.min(1, into ? (px - x) / into : 1, out ? (x + lasts - px) / out : 1)).toFixed(2);
+        write(colour, '--from', shows(left));
+        write(colour, '--in', `${Math.round(Math.max(0, x + into - left))}px`);
+        write(colour, '--until', shows(until));
+        write(colour, '--out', `${Math.round(Math.max(0, until - (x + lasts - out)))}px`);
+      }
       // Its name stays in sight while any of it is.
       write(text, 'transform', `translateX(${Math.round(Math.max(0, Math.min(stage.left - 12 - left, right - left - name)))}px)`);
-      if (el.dataset.leaving === undefined && m.said !== 'made' && !m.every && lasts < name * 1.4 && x > -4 && x < stage.width) stems.push({ x: Math.round(x * 2) / 2, up: LIFT + standing.row(i, part.step) * line + 4, color: inksNow.of(typeColor(m.type)) });
+      return name;
+    };
+    const h = held.current;
+    for (const el of (sky.current?.children ?? []) as Iterable<HTMLElement>) {
+      const i = Number(el.dataset.i);
+      const m = moments[i];
+      if (!things[i] || !m) continue;
+      const { start, end } = landed.current?.id === m.id ? landed.current : things[i]!;
+      const lasts = (end - start) / scale;
+      const x = at.x(start);
+      const name = lay(el, i, x, lasts, shift);
+      const away = h?.id === m.id && (!h.why || h.out);
+      if (away !== el.hasAttribute('data-away')) el.toggleAttribute('data-away', away);
+      if (el.dataset.leaving === undefined && m.said !== 'made' && m.said !== 'life' && !m.every && !away && lasts < name * 1.4 && x > -4 && x < stage.width) {
+        const track = stack.tracks[trackAt[i]!];
+        const low = stage.ground - (track?.base ?? 0) + under;
+        const high = stage.ground - bottomOf(i, part.step) - 4 + under;
+        if (high < stage.ground && low > stage.top - 60) stems.push({ x: Math.round(x * 2) / 2, from: high, to: Math.min(low, stage.ground), color: inksNow.of(typeColor(m.type)) });
+      }
     }
+    // Out of the way of the name of its track.
     for (const el of (beads.current?.children ?? []) as Iterable<HTMLElement>) {
       const half = 23;
+      const clear = Number(el.dataset.clear);
       const [a, b] = [at.x(Number(el.dataset.from)) + half, at.x(Number(el.dataset.to)) - half];
-      const x = a > b ? (a + b) / 2 : Math.max(a, Math.min(b, at.x(Number(el.dataset.middle))));
-      write(el, 'transform', `translate(-50%, -50%) translateX(${Math.round(x - shift)}px)`);
+      let x = a > b ? (a + b) / 2 : Math.max(a, Math.min(b, at.x(Number(el.dataset.middle))));
+      const behind = x < clear && x > stage.left - 12 - half;
+      if (behind && Math.max(b, x + half * 2) >= clear) x = clear;
+      write(el, 'visibility', behind && x !== clear ? 'hidden' : 'visible');
+      write(el, 'transform', `translate(-50%, -50%) translate(${Math.round(x - shift)}px, ${down[Number(el.dataset.on)] ?? 0}px)`);
+    }
+    // What one holds goes with the hand, from one date to the next.
+    const [el, bubble] = (hand.current?.children ?? []) as unknown as [HTMLElement?, HTMLElement?];
+    if (h && el && bubble) {
+      const i = moments[Number(el.dataset.i)]?.id === h.id ? Number(el.dataset.i) : moments.findIndex((m) => m.id === h.id);
+      if (i >= 0) {
+        const m = moments[i]!;
+        const by = at.when(h.at.x) - h.into - m.start;
+        h.to = h.why || h.out || Math.abs(by) / scale < 5 ? null : redate(m, by, scale);
+        const free = h.why || h.out;
+        const { start, end } = h.to ?? m;
+        const x = free ? at.x(m.start) + h.at.x - h.from.x : at.x(start);
+        const y = h.top + h.at.y - h.from.y;
+        lay(el, i, x, (end - start) / scale, 0, y);
+        const text = h.why ?? h.to?.when ?? m.when;
+        if (bubble.textContent !== text) bubble.textContent = text;
+        write(bubble, 'transform', `translate(${Math.round(Math.max(90, Math.min(stage.width - 90, h.at.x)))}px, ${Math.round(y)}px) translate(-50%, calc(-100% - 10px))`);
+        write(bubble, 'opacity', h.out && !h.why ? '0' : '1');
+        if (h.to && x > 0 && x < stage.width) stems.push({ x: Math.round(x * 2) / 2, from: Math.min(y + el.offsetHeight, stage.ground), to: stage.ground + TUBE, color: inksNow.now });
+      }
     }
     return stems;
   };
@@ -243,14 +355,16 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
     e.middle = stage.middle;
     if (ready && !opened.current) {
       opened.current = true;
-      e.see(places.get(view.id) ?? opening(moments, now, stage.width));
+      const was = places.get(view.id);
+      e.rise = was?.rise ?? 0;
+      e.see(was ?? opening(moments, now, stage.width));
     }
     paint();
   }, [stage, ready]);
   useEffect(() => {
     const e = eye.current!;
     return () => {
-      if (opened.current) places.set(view.id, e.sight);
+      if (opened.current) places.set(view.id, { ...e.sight, rise: e.rise });
       e.end();
     };
   }, [view.id]);
@@ -266,23 +380,39 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
     return () => cancelAnimationFrame(t);
   }, [theme, lettered]);
 
+  // One tree is higher than the screen: where those of the years one looks at are out of sight, up or down, one goes to them.
+  useEffect(() => {
+    const at = eye.current!;
+    at.onRest = () => {
+      const { stage, room, stack, part, bottomOf } = latest.current;
+      const [track, other] = stack.tracks;
+      if (!track?.tree || other || at.most <= 0 || box.current?.classList.contains('is-held')) return;
+      const up = track.standing.seen(part.step, at.when(stage.left), at.when(stage.width)).map((j) => bottomOf(track.own[j]!, part.step));
+      const under = at.most - at.rise;
+      if (up.length === 0 || up.some((y) => y > under - line / 2 && y < under + room - line)) return;
+      at.climbTo(at.most - ((Math.min(...up) + Math.max(...up) + line - room) / 2));
+    };
+    return () => void (at.onRest = null);
+  }, [line]);
+
   const fly = useCallback((to: Sight) => eye.current!.fly(to), []);
   const toToday = useCallback(() => {
     const e = eye.current!;
     e.fly({ at: Date.now(), scale: Math.min(e.sight.scale, LEVELS[1].span / e.width) });
   }, []);
-  useHands(box, eye.current, toToday);
+  useHands(box, eye.current, toToday, lift);
 
   const show = (from: number, to: number) => {
     const e = eye.current!;
     e.fly(seeing(from, to, stage.free * 0.9));
   };
-  const openCrowd = (of: Crowd, at: { clientX: number; clientY: number }) => {
+  /** `own`: the things of its track. */
+  const openCrowd = (of: Crowd, own: readonly number[], at: { clientX: number; clientY: number }) => {
     const [first] = of.things;
-    if (of.things.length === 1) return useUi.getState().select(moments[first!]!.object.id);
+    if (of.things.length === 1) return openMoment(moments[own[first!]!]!);
     // Those of one moment never part, however near one goes.
     if (of.last - of.first > 90 * 15_000) return show(of.first, of.last);
-    setCrowd({ of, x: at.clientX, y: at.clientY });
+    setCrowd({ of, own, x: at.clientX, y: at.clientY });
   };
   /** A pointer passes over it; a finger touches it. */
   const point = (e: React.PointerEvent) => {
@@ -299,13 +429,17 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
 
   /** The keyboard goes from one to the next, also to those beside the screen. */
   const follow = (e: React.FocusEvent) => {
-    const t = things[Number((e.target as HTMLElement).closest<HTMLElement>('.timeline-item')?.dataset.i ?? -1)];
+    const i = Number((e.target as HTMLElement).closest<HTMLElement>('.timeline-item')?.dataset.i ?? -1);
+    const t = things[i];
     const at = eye.current!;
-    if (t && (at.x(t.start) > stage.width - 80 || at.x(t.end) < stage.left)) at.fly({ ...at.sight, at: t.start });
+    if (!t) return;
+    if (at.x(t.start) > stage.width - 80 || at.x(t.end) < stage.left) at.fly({ ...at.sight, at: t.start });
+    const y = bottomOf(i, part.step) - (at.most - at.rise);
+    if (at.most > 0 && (y < 0 || y > room - line)) at.climb(y < 0 ? -y + line : room - 2 * line - y);
   };
   /** Twice on the sky goes nearer; once on a date of the line of time shows it whole. */
   const tap = (e: React.MouseEvent, twice: boolean) => {
-    if ((e.target as Element).closest('button')) return;
+    if ((e.target as Element).closest('button, [data-apart]')) return;
     const r = box.current!.getBoundingClientRect();
     const [x, y] = [e.clientX - r.left, e.clientY - r.top];
     const onLine = y >= stage.ground && y <= stage.ground + TUBE;
@@ -315,56 +449,88 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
   };
 
   // What has just left because one went farther fades, where it was.
-  const before = useRef({ standing, step: part.step, seen });
+  const before = useRef({ stack, step: part.step, seen });
   const leaving = useMemo(() => {
     const was = before.current;
-    if (was.standing !== standing || was.step === part.step) return [];
+    if (was.stack !== stack || was.step === part.step) return [];
     const still = new Set(seen);
     return was.seen.filter((i) => !still.has(i)).map((i) => ({ i, step: was.step }));
-  }, [standing, seen, part.step]);
+  }, [stack, seen, part.step]);
   const [gone, setGone] = useState<typeof leaving | null>(null);
   useEffect(() => {
-    before.current = { standing, step: part.step, seen };
+    before.current = { stack, step: part.step, seen };
     if (leaving.length === 0) return;
     const t = window.setTimeout(() => setGone(leaving), 200);
     return () => window.clearTimeout(t);
-  }, [standing, part.step, seen, leaving]);
+  }, [stack, part.step, seen, leaving]);
+
+  /** How far the name of each track goes: a count stands clear of it. */
+  const [clear, setClear] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    setClear(Object.fromEntries([...box.current!.querySelectorAll<HTMLElement>('.timeline-track')].map((el) => [el.dataset.track!, el.offsetLeft + el.offsetWidth + 26])));
+  }, [shown, stack.bare, stage.left, lettered, named]);
+  const over = (track: Laid) => (stack.bare ? 11 : shelfOf(track) + SHELF / 2);
 
   return (
     <div ref={box} tabIndex={0} role="region" aria-label="Frise" data-testid="timeline-view" data-level={level} onPointerMove={point} onPointerDown={point} onPointerLeave={(e) => e.pointerType === 'mouse' && setSlice(null)} onFocus={follow} onClick={(e) => tap(e, false)} onDoubleClick={(e) => tap(e, true)} className="timeline absolute inset-0 touch-none overflow-hidden outline-none select-none">
       <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full" />
-      <div className="absolute inset-x-0 top-0" style={{ height: stage.ground - LIFT }}>
-        <div ref={sky} className="absolute inset-x-0 bottom-0">
-          {seen.map((i) => {
-            const m = moments[i]!;
-            const large = standing.isLarge(i, part.step);
-            return <Standing key={m.id} i={i} moment={m} row={standing.row(i, part.step)} rows={large ? things[i]!.large!.rows : 0} line={line} />;
-          })}
-          {leaving !== gone && leaving.map(({ i, step }) => moments[i] && <Standing key={`${moments[i]!.id} leaving`} i={i} moment={moments[i]!} row={standing.row(i, step)} rows={standing.isLarge(i, step) ? things[i]!.large!.rows : 0} line={line} leaving />)}
+      <div className="timeline-pile absolute inset-x-0" style={{ top: stage.top, height: stage.ground - stage.top }}>
+        <div ref={pile} className="absolute inset-x-0 bottom-0">
+          <div ref={floors} aria-hidden className="contents">
+            {!stack.bare && stack.tracks.map((t) => <span key={t.key} className="timeline-floor" data-folded={t.folded ? '' : undefined} style={{ bottom: shelfOf(t), height: SHELF }} />)}
+          </div>
+          <div ref={sky} className="absolute inset-x-0 bottom-0">
+            {seen.map((i) => (
+              <Standing key={moments[i]!.id} i={i} moment={moments[i]!} bottom={bottomOf(i, part.step)} rows={rowsOf(i, part.step)} line={line} />
+            ))}
+            {leaving !== gone && leaving.map(({ i, step }) => moments[i] && <Standing key={`${moments[i]!.id} leaving`} i={i} moment={moments[i]!} bottom={bottomOf(i, step)} rows={rowsOf(i, step)} line={line} as="leaving" />)}
+          </div>
+          <div ref={beads} className="absolute bottom-0 left-0 h-0 w-0">
+            {groups.map(({ track, of: g }) => (
+              <button
+                key={`${track.key} ${g.from}`}
+                type="button"
+                data-testid="timeline-count"
+                data-from={g.from}
+                data-to={g.to}
+                data-middle={g.middle}
+                data-on={stack.tracks.indexOf(track)}
+                data-clear={clear[track.key] ?? 0}
+                aria-label={`${g.things.length} de plus, ${sliceAt(g.first, (g.to - g.from) / 18).name}`}
+                onClick={(e) => openCrowd(g, track.own, e)}
+                className="timeline-count absolute left-0"
+                style={{ top: -over(track) }}
+              >
+                +{g.things.length}
+              </button>
+            ))}
+          </div>
+          <div ref={shelves} className="contents">
+            {stack.tracks.map((t) => (
+              <Shelf key={t.key} track={t} tracks={stack.tracks} all={all} named={named} left={stage.left - 12} bare={stack.bare} acts={acts} onMoving={(to) => setMoving(to === null ? null : { key: t.key, to })} />
+            ))}
+          </div>
         </div>
       </div>
-      <div ref={beads} className="absolute left-0 h-0 w-0" style={{ top: stage.ground - 11 }}>
-        {groups.map((g) => (
-          <button
-            key={g.from}
-            type="button"
-            data-testid="timeline-count"
-            data-from={g.from}
-            data-to={g.to}
-            data-middle={g.middle}
-            aria-label={`${g.things.length} de plus, ${sliceAt(g.first, (g.to - g.from) / 18).name}`}
-            onClick={(e) => openCrowd(g, e)}
-            className="timeline-count absolute top-0 left-0"
-          >
-            +{g.things.length}
-          </button>
-        ))}
-      </div>
+      {lifted && (
+        <div ref={hand} className="timeline-hand in-hand">
+          <Standing i={moments.findIndex((m) => m.id === lifted.moment.id)} moment={lifted.moment} bottom={0} rows={lifted.rows} line={line} as="held" />
+          <p role="status" data-testid="timeline-date" className="timeline-date btn-amber" />
+        </div>
+      )}
       {slice && <Told slice={slice} changes={changes.count(slice.from, slice.to)} done={done.count(slice.from, slice.to)} closed={closings.count(slice.from, slice.to)} x={eye.current.x((slice.from + slice.to) / 2)} stage={stage} />}
       {moments.length === 0 && (
         <div className="timeline-empty absolute inset-x-6 top-[36%] text-center">
           <p className="font-display text-[26px] font-bold">Rien ici pour l’instant</p>
           <p className="mt-1 text-ink-muted">Ce qu’on ajoute se pose sur la ligne, à sa date.</p>
+        </div>
+      )}
+      {moments.length > 0 && stack.tracks.length === 0 && (
+        <div data-apart className="absolute inset-x-6 top-[36%] text-center">
+          <p className="font-display text-[26px] font-bold">Tout est masqué</p>
+          <button type="button" onClick={() => acts.set({ ...settings, hidden: undefined })} className="btn-amber mt-3 h-11 rounded-xl px-4 font-semibold">
+            Montrer les pistes
+          </button>
         </div>
       )}
 
@@ -376,12 +542,13 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
         onToday={toToday}
         onShow={show}
         onAll={moments.length > 0 ? () => show(Math.min(...moments.map((m) => m.start)), Math.max(...moments.map((m) => m.end), now)) : undefined}
+        tracks={several || (all[0]?.key === TOGETHER && among.length > 1) ? <TracksButton all={all} named={named} acts={acts} /> : undefined}
       />
       {crowd && (
         <div data-apart onClick={(e) => e.stopPropagation()}>
           <MenuAt label="Au même moment" x={crowd.x} y={crowd.y} width={300} onClose={() => setCrowd(null)}>
-            {crowd.of.things.slice(0, 200).map((i) => {
-              const m = moments[i];
+            {crowd.of.things.slice(0, 200).map((j) => {
+              const m = moments[crowd.own[j]!];
               return (
                 m && (
                   <MenuItem
@@ -389,7 +556,7 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
                     icon={<TypeIcon name={m.type?.icon ?? 'box'} size={16} />}
                     onClick={() => {
                       setCrowd(null);
-                      useUi.getState().select(m.object.id);
+                      openMoment(m);
                     }}
                   >
                     {m.title ?? (m.object.title || 'Sans titre')}
@@ -429,146 +596,4 @@ function useStageOf(box: React.RefObject<HTMLDivElement | null>): Stage & { midd
     return () => sized.disconnect();
   }, [box, narrow]);
   return stage;
-}
-
-/** A thing on its line: its name over how long it lasts, or all of it where there is room. */
-const Standing = memo(function Standing({ i, moment: m, row, rows, line, leaving }: { i: number; moment: Moment; row: number; rows: number; line: number; leaving?: boolean }) {
-  const selected = useUi((s) => s.selectedId === m.object.id);
-  const title = m.title ?? (m.object.title || 'Sans titre');
-  const cover = rows === LINES.picture && coverOf(m.object) !== null;
-  const photo = hasPicture(m.object) && coverOf(m.object) === null;
-  return (
-    <button
-      type="button"
-      tabIndex={leaving ? -1 : undefined}
-      aria-hidden={leaving}
-      data-i={i}
-      data-rows={rows}
-      data-object={m.object.id}
-      data-testid={leaving ? undefined : 'timeline-item'}
-      data-said={m.said}
-      data-large={rows > LINES.band ? '' : undefined}
-      data-every={m.every ? '' : undefined}
-      data-soft={m.soft ? (m.every ? 'end' : '') : undefined}
-      data-leaving={leaving ? '' : undefined}
-      aria-label={`${title}, ${m.when}`}
-      title={rows > 0 && !photo ? undefined : `${title}, ${m.when}`}
-      onClick={() => useUi.getState().select(m.object.id)}
-      onDoubleClick={() => useUi.getState().openPage(m.object.id)}
-      className={`timeline-item ${selected ? 'is-selected' : ''} ${m.done ? 'is-done' : ''} ${photo ? 'is-photo' : cover ? 'has-cover' : ''}`}
-      style={{ '--chip': typeColor(m.type), bottom: row * line, height: (rows || 1) * line - 4 } as React.CSSProperties}
-    >
-      <span aria-hidden className="timeline-lasts" />
-      {photo ? (
-        <span className="absolute inset-0 rounded-[inherit]">
-          <Cover object={m.object} type={m.type} named className="size-full rounded-[inherit]" />
-        </span>
-      ) : (
-        <span className="timeline-name">
-          {cover && <Cover object={m.object} type={m.type} named className="h-full shrink-0 rounded-[8px]" />}
-          {rows > LINES.band ? (
-            <span className="flex min-w-0 flex-col justify-center gap-0.5 text-left">
-              <span className={`text-[14px] leading-[1.2] font-semibold ${cover ? 'line-clamp-3 whitespace-normal' : 'truncate'}`}>{title}</span>
-              <span className="truncate text-[12.5px] font-normal text-ink-muted">{m.when}</span>
-            </span>
-          ) : (
-            <>
-              <span className="truncate">{title}</span>
-              {rows === LINES.band && <span className="ml-2.5 text-[12.5px] font-normal text-ink-muted">{m.when}</span>}
-            </>
-          )}
-        </span>
-      )}
-    </button>
-  );
-});
-
-/** What was done in a part of the calendar, in words. */
-function Told({ slice, changes, done, closed, x, stage }: { slice: ReturnType<typeof sliceAt>; changes: number; done: number; closed: number; x: number; stage: Stage }) {
-  const many = (n: number, word: string) => (n === 0 ? null : `${n.toLocaleString('fr-FR')} ${word}${n > 1 ? 's' : ''}`);
-  return (
-    <p role="status" className="menu-solid pointer-events-none absolute z-10 w-max max-w-64 -translate-x-1/2 rounded-xl px-3 py-1.5 text-[13px]" style={{ left: Math.max(130, Math.min(stage.width - 130, x)), bottom: stage.height - stage.ground + 14 }}>
-      <span className="block font-semibold first-letter:uppercase">{slice.name}</span>
-      <span className="text-ink-muted">{[many(changes, 'modification'), many(done - closed, 'commit'), closed === 0 ? null : `${closed.toLocaleString('fr-FR')} ${closed > 1 ? 'issues fermées' : 'issue fermée'}`].filter(Boolean).join(', ')}</span>
-    </p>
-  );
-}
-
-const ROUND = 'grid size-11 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink';
-
-/** Where one is, and how to go elsewhere: under the line of time, where a thumb is. */
-function Controls({ level, said, onLevel, onNearer, onToday, onShow, onAll }: { level: string; said: React.RefObject<HTMLSpanElement | null>; onLevel(key: (typeof LEVELS)[number]['key']): void; onNearer(by: number): void; onToday(): void; onShow(from: number, to: number): void; onAll?(): void }) {
-  return (
-    <div data-apart onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} className="timeline-controls">
-      <div className="liquid liquid-dense flex items-center rounded-full p-1">
-        <Popover
-          label="Aller à une date"
-          buttonTitle="Aller à une date"
-          width={300}
-          buttonClass="flex h-11 min-w-0 items-center gap-2 rounded-full pr-4 pl-3.5 text-left transition-colors hover:bg-ink/[0.07]"
-          button={
-            <>
-              <CalendarSearch size={17} className="shrink-0 text-ink-muted" />
-              <span ref={said} data-testid="timeline-period" className="font-display w-[13.6em] truncate text-[16px] font-bold first-letter:uppercase max-md:w-[13.4em] max-md:text-[15px]" />
-            </>
-          }
-        >
-          {(close) => <GoTo onShow={onShow} onAll={onAll} close={close} />}
-        </Popover>
-        <button type="button" onClick={onToday} className="h-11 shrink-0 rounded-full px-3.5 font-medium text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink">
-          Aujourd’hui
-        </button>
-      </div>
-      <div className="liquid liquid-dense flex items-center rounded-full p-1">
-        <button type="button" onClick={() => onNearer(1 / 2)} aria-label="Plus loin" title="Plus loin" className={ROUND}>
-          <Minus size={17} />
-        </button>
-        <div role="radiogroup" aria-label="Échelle" className="flex">
-          {LEVELS.map((l) => (
-            <button key={l.key} type="button" role="radio" aria-checked={level === l.key} onClick={() => onLevel(l.key)} className={`h-11 rounded-full px-3 font-medium transition-colors ${level === l.key ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
-              {l.label}
-            </button>
-          ))}
-        </div>
-        <button type="button" onClick={() => onNearer(2)} aria-label="Plus près" title="Plus près" className={ROUND}>
-          <Plus size={17} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** A date as one says it: a year, a month, a day, a century. */
-function GoTo({ onShow, onAll, close }: { onShow(from: number, to: number): void; onAll?(): void; close(): void }) {
-  const [text, setText] = useState('');
-  const period = readPeriod(text);
-  const go = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!period) return;
-    close();
-    onShow(period.from, period.to);
-  };
-  return (
-    <form onSubmit={go} className="flex flex-col gap-2.5 p-3.5">
-      <input autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-label="Date" placeholder="1998, mars 2024, 14 juillet…" enterKeyHint="go" className="h-11 rounded-xl bg-field px-3 text-[16px] ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber" />
-      {text.trim() !== '' && !period && <p className="px-1 text-[13px] text-ink-muted">Une année, un mois, un jour, ou « XIXe siècle ».</p>}
-      <div className="flex gap-2">
-        {onAll && (
-          <button
-            type="button"
-            onClick={() => {
-              close();
-              onAll();
-            }}
-            className="h-10 flex-1 rounded-xl px-3 font-medium text-ink-muted ring-1 ring-line ring-inset hover:bg-ink/[0.06] hover:text-ink"
-          >
-            Tout voir
-          </button>
-        )}
-        <button type="submit" disabled={!period} className="btn-amber h-10 flex-1 rounded-xl px-3 font-semibold disabled:opacity-50">
-          Y aller
-        </button>
-      </div>
-    </form>
-  );
 }

@@ -54,7 +54,7 @@ function follow(e: Event) {
 
 export function take(carried: Carried, by: Event | null) {
   const at = pointOf(by);
-  Object.assign(last, at, { from: at ?? { x: 0, y: 0 }, touch: by !== null && !(by instanceof MouseEvent) && at !== null, still: true });
+  Object.assign(last, at, { from: at ?? { x: 0, y: 0 }, touch: at !== null && (by instanceof PointerEvent ? by.pointerType !== 'mouse' : !(by instanceof MouseEvent)), still: true });
   if (last.touch) navigator.vibrate?.(12);
   window.addEventListener('mousemove', follow, true);
   window.addEventListener('touchmove', follow, { capture: true, passive: true });

@@ -55,7 +55,7 @@ describe('when a thing is', () => {
     expect(daily[0]).toMatchObject({ soft: true });
     expect(daily.length).toBe(401);
     // Seen from where they would touch, the whole; nearer, each of them.
-    const things = thingsOf(moments, () => 60, 10);
+    const things = thingsOf(moments, () => 60);
     expect(things[0]!.from).toBe(things[1]!.to! + 1);
     expect((7 * DAY) / scaleAt(things[1]!.to!)).toBeGreaterThanOrEqual(72);
     const s = stand(things, 10);
@@ -78,7 +78,7 @@ describe('where things stand', () => {
     return Array.from({ length: n }, () => {
       const start = Math.round(day(2024, 1, 1) + r() ** 2 * 900 * DAY * (r() < 0.1 ? 40 : 1));
       const long = r() < 0.15 ? r() * 60 * DAY : r() < 0.4 ? r() * DAY : 0;
-      return { start, end: start + Math.round(long), rank: Math.floor(r() * 4), width: 30 + Math.round(r() * 180), ...(r() < 0.5 ? { large: { width: 100 + Math.round(r() * 130), rows: r() < 0.5 ? 2 : 3 } } : {}), ...(r() < 0.2 ? { below: 3 } : {}) };
+      return { start, end: start + Math.round(long), rank: Math.floor(r() * 4), width: 30 + Math.round(r() * 180), ...(r() < 0.5 ? { large: { width: 100 + Math.round(r() * 130), rows: r() < 0.5 ? 2 : 3 } } : {}), ...(r() < 0.2 ? { low: true } : {}) };
     });
   };
   const all = (s: ReturnType<typeof stand>, step: number) => s.seen(step, -Infinity, Infinity);
@@ -94,7 +94,7 @@ describe('where things stand', () => {
           const t = things[i]!;
           const large = s.isLarge(i, step) ? t.large! : null;
           const row = s.row(i, step);
-          expect(row).toBeLessThan(t.below ?? 9);
+          expect(row).toBeLessThan(t.low ? 5 : 9);
           for (let k = 0; k < (large?.rows ?? 1); k++) lines[row + k]!.push([t.start, Math.max(t.end, t.start + ((large?.width ?? t.width) + GAP) * scale)]);
         }
         for (const line of lines) {
@@ -147,7 +147,7 @@ describe('where things stand', () => {
   });
 
   it('calls by its name only what says something of so long a time', () => {
-    const [dentist, trip, film, page] = thingsOf(momentsOf([obj('event', { date: '2026-12-22T13:00Z' }), obj('event', { date: '2026-06-08/2026-06-20' }), obj('media_item', { year: 1968 }), obj('document')], typeOf, now), (text) => text.length * 7, 12);
+    const [dentist, trip, film, page] = thingsOf(momentsOf([obj('event', { date: '2026-12-22T13:00Z' }), obj('event', { date: '2026-06-08/2026-06-20' }), obj('media_item', { year: 1968 }), obj('document')], typeOf, now), (text) => text.length * 7);
     // On a tablet, eleven hundred pixels free.
     const [century, year, month, day] = LEVELS.map((l) => stepFor(l.span / 1100));
     const named = (t: Thing | undefined, step: number | undefined) => step! <= t!.named!;
@@ -161,7 +161,7 @@ describe('where things stand', () => {
 
   it('shows a photograph, small or large, never as the name of a file', () => {
     const file = obj('file', { hash: 'x', mime: 'image/jpeg' }, { title: 'IMG_20261215_102233.jpg' });
-    const [thing] = thingsOf(momentsOf([file], typeOf, now), (text) => text.length * 7, 12);
+    const [thing] = thingsOf(momentsOf([file], typeOf, now), (text) => text.length * 7);
     expect(thing).toMatchObject({ width: PICTURE.small, large: { width: PICTURE.photo, rows: LINES.picture } });
   });
 

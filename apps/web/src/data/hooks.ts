@@ -1,7 +1,7 @@
 import { usePowerSync, useQuery } from '@powersync/react';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
-import { isFromGoogle, typeFromGoogle, typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, personIn, viewsHere } from '@alvea/model';
+import { isFromGoogle, typeFromGoogle, typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, lifeIn, personIn, viewsHere, type Life } from '@alvea/model';
 import { currentUserId } from './user';
 import { toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
@@ -145,6 +145,19 @@ export function useTreePeople(): ReadonlyMap<Id, readonly string[]> {
     for (const r of data) {
       const name = personIn(r.layout);
       if (name) out.set(r.view_id, [...(out.get(r.view_id) ?? []), name]);
+    }
+    return out;
+  }, [data]);
+}
+
+/** The people of the family trees, with their dates, by tree. */
+export function useLives(): ReadonlyMap<Id, readonly Life[]> {
+  const { data } = useQuery<{ id: string; view_id: string; layout: string | null }>("SELECT id, view_id, layout FROM view_items WHERE view_id = object_id AND layout LIKE '%person%'");
+  return useMemo(() => {
+    const out = new Map<Id, Life[]>();
+    for (const r of data) {
+      const life = lifeIn(r.view_id, r.id.slice(r.view_id.length + 1), r.layout);
+      if (life) out.set(r.view_id, [...(out.get(r.view_id) ?? []), life]);
     }
     return out;
   }, [data]);

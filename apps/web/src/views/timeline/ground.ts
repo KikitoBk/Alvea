@@ -15,6 +15,14 @@ export interface Stage {
   depth: number;
 }
 
+/** What holds a thing to its moment: from under it to the ground of its track. */
+export interface Stem {
+  x: number;
+  from: number;
+  to: number;
+  color: string;
+}
+
 /** How thick the line of time is: its dates are in it. */
 export const TUBE = 28;
 
@@ -172,7 +180,7 @@ export class Names {
  * of the period stands behind, and turns into those of its parts as one goes
  * nearer.
  */
-export function paintGround(ctx: CanvasRenderingContext2D, eye: Eye, stage: Stage, inks: Inks, names: Names, dpr: number, now: number, changes: Relief, done: Relief, stems: ReadonlyArray<{ x: number; up: number; color: string }>, lit: { from: number; to: number } | null) {
+export function paintGround(ctx: CanvasRenderingContext2D, eye: Eye, stage: Stage, inks: Inks, names: Names, dpr: number, now: number, changes: Relief, done: Relief, stems: readonly Stem[], lit: { from: number; to: number } | null) {
   const { width, height, left, top, ground, depth } = stage;
   const { scale } = eye.sight;
   const [from, to] = [eye.when(-20), eye.when(width + 20)];
@@ -311,10 +319,10 @@ export function paintGround(ctx: CanvasRenderingContext2D, eye: Eye, stage: Stag
   });
 
   // What stands above holds to its moment.
-  for (const { x, up, color } of stems) {
+  for (const { x, from: high, to: low, color } of stems) {
     ctx.globalAlpha = 0.34;
     ctx.fillStyle = color;
-    ctx.fillRect(x, ground - up, 1.5, up);
+    ctx.fillRect(x, high, 1.5, low - high);
   }
 
   if (nowX > -40 && nowX < width + 40) {

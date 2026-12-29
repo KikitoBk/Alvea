@@ -9,7 +9,6 @@ import {
   dayOf,
   daysBetween,
   daysFrom,
-  fitReminders,
   formatTime,
   formatWhen,
   isFromGoogle,
@@ -21,9 +20,9 @@ import {
   moveToDay,
   moveToMoment,
   parseWhen,
+  redated,
   remindersOf,
   weekStart,
-  withReminders,
   type AlvObject,
   type CalendarItem,
   type ObjectType,
@@ -142,12 +141,7 @@ export function CalendarView({ view, objects, types, onCreate }: { view: ViewDef
   const create: Add = (value, e) => (typed && !startsByName(view, types) ? write(value) : setNaming({ value, x: e.clientX, y: e.clientY }));
 
   const move = (object: AlvObject, key: string, value: string) => {
-    const before = parseWhen(object.properties[key]);
-    const after = parseWhen(value);
-    const properties: PropertyValues = { [key]: value };
-    const own = remindersOf(object.properties).filter((r) => r.field === key);
-    if (own.length > 0 && before && after && before.allDay !== after.allDay) properties.reminders = withReminders(object.properties, key, fitReminders(own.map((r) => r.minutes), after.allDay));
-    void patchObject(db, object.id, { properties }, types.of(object));
+    void patchObject(db, object.id, { properties: redated(object.properties, key, value) }, types.of(object));
   };
   const letGo = useLetGo();
   const onDragEnd = ({ active, over }: DragEndEvent) => {

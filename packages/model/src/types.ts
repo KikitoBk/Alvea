@@ -214,6 +214,17 @@ export interface ViewConfig {
   auto?: boolean;
   /** What the alvéole is for, when one said so (decision 0052, forms.ts). Kept with the way that shows everything. */
   form?: string;
+  /** Frise: its tracks, when they are not all shown one under the other as they come (decision 0056). */
+  tracks?: TrackSettings;
+}
+/** By alvéole: its id, or `HERE` for what is in the alvéole itself (tracks.ts). */
+export interface TrackSettings {
+  /** From the top. Those that are not in it come after. */
+  order?: string[];
+  folded?: string[];
+  hidden?: string[];
+  /** All on one track. */
+  together?: boolean;
 }
 
 export interface ViewDef {

@@ -21,8 +21,8 @@ const YEAR = 365.2425 * DAY;
 // ---------------------------------------------------------------------------
 // When things are
 
-/** Where its date comes from: written here, said by a catalogue, or only the day it was made. */
-export type Said = 'own' | 'out' | 'made';
+/** Where its date comes from: written here, said by a catalogue, only the day it was made, or someone's life, said by a family tree (`lives.ts`). */
+export type Said = 'own' | 'out' | 'made' | 'life';
 
 export interface Moment {
   /** Its object, and which time of what happens again. */
@@ -32,6 +32,8 @@ export interface Moment {
   /** The name of that one time, when it is not the object's. */
   title?: string;
   said: Said;
+  /** The property that says it, when one gave it. */
+  key?: string;
   start: number;
   /** The same as `start` when it lasts nothing. */
   end: number;
@@ -39,6 +41,8 @@ export interface Moment {
   when: string;
   /** Somewhere in there, or without an end: nothing says exactly. */
   soft?: boolean;
+  /** Over how long each end of it comes and goes, when it is not sure: in milliseconds. */
+  fades?: readonly [number, number];
   /** It has a time of the day. */
   timed?: boolean;
   done?: boolean;
@@ -57,11 +61,11 @@ const AHEAD = 2 * YEAR;
 const isPast = (o: AlvObject, type: ObjectType | undefined): boolean => (type?.key === 'issue' || type?.key === 'pull_request') && o.properties.state !== 'open' && o.properties.state !== 'draft';
 
 /** The date one gave it: the one that counts for its type, else any other. */
-function ownDate(o: AlvObject, type: ObjectType | undefined): string | null {
+function ownDate(o: AlvObject, type: ObjectType | undefined): { key: string; value: string } | null {
   const main = mainDateKey(type);
   for (const key of new Set([main, ...dateFields(type).filter((d) => !d.source || d.source === 'google').map((d) => d.key), 'date'])) {
     const value = o.properties[key];
-    if (typeof value === 'string' && parseWhen(value)) return value;
+    if (typeof value === 'string' && parseWhen(value)) return { key, value };
   }
   return null;
 }
@@ -79,8 +83,8 @@ export function momentsOf(objects: readonly AlvObject[], typeOf: (o: AlvObject) 
       return { ...base, said, start: start.getTime(), end: end.getTime(), when: formatWhen(value, now), ...(when.allDay ? {} : { timed: true }), ...(isDone(object, type) ? { done: true } : {}), ...more };
     };
     const own = ownDate(object, type);
-    if (own && own === object.properties.date && repeats(object.properties)) out.push(...timesOf(object, say, now));
-    else if (own) out.push(say(own, 'own'));
+    if (own?.key === 'date' && repeats(object.properties)) out.push(...timesOf(object, say, now));
+    else if (own) out.push(say(own.value, 'own', { key: own.key }));
     else if (isPast(object, type) || isPlace(object)) continue;
     else {
       const { release, released, year } = object.properties;
@@ -207,7 +211,12 @@ export function flight(from: Sight, to: Sight, width: number): { length: number;
 /** Where it opens: around today, wide enough for the dates one gave nearby, never so wide that they are a heap. */
 export function opening(moments: readonly Moment[], now: number, width: number): Sight {
   const own = moments.filter((m) => m.said === 'own' && !m.every);
-  const some = own.length >= 3 ? own : moments.filter((m) => !m.every);
+  const some = own.length >= 3 ? own : moments.filter((m) => !m.every && m.said !== 'life');
+  // Nothing but people: all of them.
+  if (some.length === 0 && moments.length > 0 && moments.every((m) => m.said === 'life')) {
+    const [from, to] = [Math.min(...moments.map((m) => m.start)), Math.max(...moments.map((m) => m.end))];
+    return seeing(from - (to - from) * 0.12, to + (to - from) * 0.08, width);
+  }
   const gaps = some.map((m) => (m.start <= now && m.end >= now ? 0 : Math.min(Math.abs(m.start - now), Math.abs(m.end - now)))).sort((a, b) => a - b);
   const half = Math.max(12 * DAY, Math.min(200 * DAY, (gaps[Math.min(gaps.length, 16) - 1] ?? 0) * 1.12));
   // What is coming counts a little more than what is over.
@@ -226,8 +235,8 @@ export interface Thing {
   width: number;
   /** When there is room around it: wider, on so many lines. */
   large?: { width: number; rows: number };
-  /** Only on the first lines. */
-  below?: number;
+  /** Never above the first half of the lines. */
+  low?: boolean;
   /** The steps it is there for, both included; all of them without. */
   from?: number;
   to?: number;
@@ -250,7 +259,7 @@ export const LINES = { band: 1, card: 2, picture: 3 };
 export const PICTURE = { cover: 62, photo: 128, small: 44 };
 
 /** Dates one gave first, those that last before the others; then what came out, and what goes on again and again; then what was only added. */
-const rankOf = (m: Moment): number => (m.said === 'own' ? (m.every ? 3 : m.end - m.start > DAY * 1.1 ? 0 : 1) : m.said === 'out' ? 2 : 4);
+const rankOf = (m: Moment): number => (m.said === 'life' ? 0 : m.said === 'own' ? (m.every ? 3 : m.end - m.start > DAY * 1.1 ? 0 : 1) : m.said === 'out' ? 2 : 4);
 /** The largest scale at which it goes by its name: what lasts, from where one sees it last; what has an hour, when a day has some width. */
 function namedFrom(m: Moment): number {
   const lasts = m.end - m.start;
@@ -260,8 +269,8 @@ function namedFrom(m: Moment): number {
 }
 const stepIn = (scale: number) => Math.max(0, Math.min(STEPS, Math.floor(Math.log(scale / NEAREST) / Math.log(STEP) + 1e-6)));
 
-/** What to place, from moments. `measure`: how wide a text is, small or as the title of a card; `count`: how many lines there are. */
-export function thingsOf(moments: readonly Moment[], measure: (text: string, as: 'line' | 'title' | 'more') => number, count: number): Thing[] {
+/** What to place, from moments. `measure`: how wide a text is, small or as the title of a card; `first`: the one just moved, which has its place before any other. */
+export function thingsOf(moments: readonly Moment[], measure: (text: string, as: 'line' | 'title' | 'more') => number, first?: string): Thing[] {
   return moments.map((m) => {
     const title = m.title ?? (m.object.title || 'Sans titre');
     const apart = m.every ?? m.one;
@@ -287,12 +296,12 @@ export function thingsOf(moments: readonly Moment[], measure: (text: string, as:
     return {
       start: m.start,
       end: m.end,
-      rank: rankOf(m),
+      rank: m.id === first ? -1 : rankOf(m),
       width,
-      named: stepIn(namedFrom(m)),
+      ...(m.id === first ? {} : { named: stepIn(namedFrom(m)) }),
       ...(large ? { large } : {}),
       // What was only added never fills the sky.
-      ...(m.said === 'made' ? { below: Math.max(4, Math.round(count / 2)) } : {}),
+      ...(m.said === 'made' ? { low: true } : {}),
       ...(m.every ? { from: step } : m.one ? { to: step - 1 } : {}),
     };
   });
@@ -321,6 +330,22 @@ export interface Standing {
   groups(step: number): readonly Crowd[];
 }
 
+/** The lines it takes for all of these to have their place, seen from there. */
+export function linesFor(things: readonly Thing[], scale: number): number {
+  const free: number[] = [];
+  for (const t of [...things].sort((a, b) => a.start - b.start)) {
+    const line = free.findIndex((until) => until <= t.start);
+    free[line < 0 ? free.length : line] = Math.max(t.end, t.start + (t.width + GAP) * scale);
+  }
+  return free.length;
+}
+/** The lines all of these could fill, no more than `most`. */
+export function linesWanted(things: readonly Thing[], most: number): number {
+  let lines = 0;
+  for (const t of things) if ((lines += t.large?.rows ?? 1) >= most) return most;
+  return lines;
+}
+
 /**
  * Gives each thing its line, for every scale at once. From afar to near: what
  * has a place keeps it, and others come where there is room for them. So
@@ -329,6 +354,7 @@ export interface Standing {
  */
 export function stand(things: readonly Thing[], count: number): Standing {
   const n = things.length;
+  const half = Math.min(count, Math.max(4, Math.round(count / 2)));
   const rows: number[][] = Array.from({ length: count }, () => []);
   const line = new Int16Array(n).fill(-1);
   const since = new Int16Array(n).fill(-1);
@@ -389,7 +415,7 @@ export function stand(things: readonly Thing[], count: number): Standing {
         still.push(i);
         continue;
       }
-      const most = Math.min(count, things[i]!.below ?? count);
+      const most = things[i]!.low ? half : count;
       let best = 0;
       let on = -1;
       for (let r = 0; r < most && on < 0; r++) {

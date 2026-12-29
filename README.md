@@ -17,7 +17,7 @@ En ligne sur **https://kikitobk.github.io/Alvea/**. Sans compte, tout tourne dan
 - **types et propriétés personnels** : chaque alvéole crée ses types (Personnage, Quête…) et ajoute des propriétés à ceux qui existent ; toutes les vues savent s'en servir ;
 - **diagrammes PlantUML** : objet Diagramme, bloc dans une page, fichiers `.puml` et Markdown de GitHub, dessinés sur l'appareil, sans serveur et sans réseau ;
 - **dates et calendrier** : tout élément peut avoir une date, une heure, une durée ; vue Calendrier (mois, semaine, liste) où l'on déplace à la main ; export `.ics` ;
-- **la Frise** : tout ce qui a une date sur une ligne de temps qu'on parcourt au doigt et qu'on zoome, du siècle à l'heure, à l'accueil comme dans une alvéole (décision 0056) ;
+- **la Frise** : tout ce qui a une date sur une ligne de temps qu'on parcourt au doigt et qu'on zoome, du siècle à l'heure, une piste par alvéole et une bande par personne des arbres généalogiques (décision 0056) ;
 - **rappels et notifications** : avant une réunion ou une échéance, et à la sortie d'un épisode, d'un chapitre, d'un film ou d'un jeu qu'on suit (app fermée aussi, avec un compte et le serveur à jour, voir la décision 0032) ;
 - **une seule sorte d'alvéole**, dans d'autres autant qu'on veut, avec un type au choix (carnet, tâches, jeux et films, documents…) qui dit comment elle s'ouvre sans rien interdire ; toutes peuvent avoir les mêmes vues : liste, galerie, tableau, Kanban, calendrier, canvas, graphe, documents, pages de carnet, frise, bilan (décisions 0045, 0049, 0052) ;
 - **un accueil qui mène partout** : toutes ses alvéoles, ce qui est prévu aujourd'hui, ce qu'on faisait en dernier ; tout se glisse vers une alvéole, et le clic droit dit ce qu'on peut faire (décision 0052) ;

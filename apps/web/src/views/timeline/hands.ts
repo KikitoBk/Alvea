@@ -13,6 +13,13 @@ export class Eye {
   private going: ((now: number) => boolean) | null = null;
   private goal: { scale: number; x: number } | null = null;
   private toward: number | null = null;
+  private drifting = 0;
+  /** How far down the tracks one has gone, and how far one can. */
+  rise = 0;
+  most = 0;
+  private resting = 0;
+  /** Once nothing moves any more. */
+  onRest: (() => void) | null = null;
 
   constructor(
     public sight: Sight,
@@ -36,7 +43,9 @@ export class Eye {
     const more = this.going?.(now) ?? false;
     if (!more) this.going = null;
     this.paint();
+    window.clearTimeout(this.resting);
     if (more) this.ask();
+    else this.resting = window.setTimeout(() => this.onRest?.(), 140);
   };
   see(sight: Sight) {
     this.sight = within(sight);
@@ -49,9 +58,11 @@ export class Eye {
     this.going = null;
     this.goal = null;
     this.toward = null;
+    this.drifting = 0;
   }
   end() {
     this.stop();
+    window.clearTimeout(this.resting);
     cancelAnimationFrame(this.frame);
     // React may take it up again where it left it.
     this.frame = 0;
@@ -72,14 +83,50 @@ export class Eye {
     };
     this.ask();
   }
-  /** Goes on a little after the hand lets go. `speed`: pixels in a millisecond. */
-  slide(speed: number) {
+  /** Down the tracks, or up. */
+  climb(by: number) {
+    this.rise = Math.max(0, Math.min(this.most, this.rise + by));
+    this.ask();
+  }
+  /** The same, to a place, smoothly. */
+  climbTo(rise: number) {
+    const [from, to] = [this.rise, Math.max(0, Math.min(this.most, rise))];
+    if (calm()) return this.climb(to - from);
+    this.stop();
+    let since = 0;
+    this.going = (now) => {
+      since ||= now;
+      const t = Math.min(1, (now - since) / 320);
+      this.rise = from + (to - from) * eased(t);
+      return t < 1;
+    };
+    this.ask();
+  }
+  /** Goes along by itself, for as long as something is held at the edge. `speed`: pixels in a millisecond. */
+  drift(speed: number) {
+    const already = this.drifting !== 0;
+    if (speed === 0) return void (already && this.stop());
+    if (!already) this.stop();
+    this.drifting = speed;
+    if (already) return;
+    let last = 0;
+    this.going = (now) => {
+      const dt = last ? Math.min(50, now - last) : 16;
+      last = now;
+      this.sight = within({ ...this.sight, at: this.sight.at + this.drifting * dt * this.sight.scale });
+      return true;
+    };
+    this.ask();
+  }
+  /** Goes on a little after the hand lets go. `speed`: pixels in a millisecond; `up`: down the tracks. */
+  slide(speed: number, up = false) {
     if (Math.abs(speed) < 0.05 || calm()) return;
     let last = 0;
     this.going = (now) => {
       const dt = last ? Math.min(50, now - last) : 16;
       last = now;
-      this.sight = within({ ...this.sight, at: this.sight.at - speed * dt * this.sight.scale });
+      if (up) this.climb(-speed * dt);
+      else this.sight = within({ ...this.sight, at: this.sight.at - speed * dt * this.sight.scale });
       speed *= Math.exp(-dt / 320);
       return Math.abs(speed) > 0.02;
     };
@@ -122,17 +169,48 @@ export class Eye {
   }
 }
 
+/** What a hand does with a thing it holds: how it is held, taken along, and let go. */
+export interface Lift {
+  start(el: HTMLElement, e: PointerEvent): void;
+  move(e: PointerEvent): void;
+  /** `null`: given up. */
+  end(e: PointerEvent | null): void;
+  /** One step before or after, with the keyboard. */
+  step(el: HTMLElement, by: 1 | -1): void;
+}
+/** How long one waits on a thing to take it, as in the other views. */
+const HOLD = 260;
+
 /**
  * One finger goes along, two go nearer, the wheel too; the arrows and + and -
- * do the same. A finger that goes along opens nothing.
+ * do the same. A finger that goes along opens nothing; one that waits on a
+ * thing takes it.
  */
-export function useHands(box: RefObject<HTMLElement | null>, eye: Eye, onToday: () => void) {
+export function useHands(box: RefObject<HTMLElement | null>, eye: Eye, onToday: () => void, lift: Lift) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const down = new Map<number, number>();
+    const down = new Map<number, { x: number; y: number }>();
     const at = new Map<number, number>();
     let moved = false;
+    /** Which way the finger went first: along, or down the tracks when they do not all fit. */
+    let up: { y: number } | null = null;
+    /** The pointer that holds a thing. */
+    let holding: number | null = null;
+    let waiting = 0;
+    const wait = (item: HTMLElement, e: PointerEvent) => {
+      waiting = window.setTimeout(() => {
+        waiting = 0;
+        holding = e.pointerId;
+        el.classList.remove('is-held');
+        el.setPointerCapture(e.pointerId);
+        lift.start(item, e);
+      }, HOLD);
+    };
+    const noWait = () => {
+      window.clearTimeout(waiting);
+      waiting = 0;
+    };
     let speed = 0;
     let last = 0;
     let edge = 0;
@@ -144,28 +222,56 @@ export function useHands(box: RefObject<HTMLElement | null>, eye: Eye, onToday: 
     /** The buttons and the menus over it have their own. */
     const apart = (e: Event) => (e.target as Element).closest('[data-apart]') !== null;
     const onDown = (e: PointerEvent) => {
-      if (apart(e)) return;
+      if (apart(e) || holding !== null) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (at.size === 0) moved = false;
+      if (at.size === 0) {
+        moved = false;
+        up = null;
+      }
+      noWait();
       left();
       if (at.size >= 2) return;
+      const item = (e.target as Element).closest<HTMLElement>('.timeline-item:not([data-said="life"])');
+      if (at.size === 0 && item && !eye.moving) wait(item, e);
       // It stops under the finger, and that is all this touch does.
       if (eye.moving) moved = true;
       eye.stop();
-      down.set(e.pointerId, e.clientX);
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY });
       at.set(e.pointerId, e.clientX);
       speed = 0;
       last = e.timeStamp;
       el.classList.add('is-held');
     };
     const onMove = (e: PointerEvent) => {
+      if (holding === e.pointerId) {
+        const from = down.get(e.pointerId)!;
+        if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) moved = true;
+        return lift.move(e);
+      }
       const was = at.get(e.pointerId);
-      if (was === undefined) return;
+      if (was === undefined || holding !== null) return;
       if (!moved) {
-        if (Math.abs(e.clientX - down.get(e.pointerId)!) < (e.pointerType === 'mouse' ? 4 : 9)) return;
+        const from = down.get(e.pointerId)!;
+        const [dx, dy] = [Math.abs(e.clientX - from.x), Math.abs(e.clientY - from.y)];
+        const enough = e.pointerType === 'mouse' ? 4 : 9;
+        if (dx < enough && dy < enough) return;
+        noWait();
+        if (dx < enough && eye.most === 0) return;
         moved = true;
+        if (dy > dx && eye.most > 0 && at.size === 1) up = { y: from.y };
       }
       if (!el.hasPointerCapture(e.pointerId)) for (const id of at.keys()) el.setPointerCapture(id);
+      if (up && at.size === 1) {
+        const step = e.clientY - up.y;
+        up.y = e.clientY;
+        at.set(e.pointerId, e.clientX);
+        eye.climb(-step);
+        const dt = Math.max(1, e.timeStamp - last);
+        last = e.timeStamp;
+        speed = speed * 0.7 + (step / dt) * 0.3;
+        return;
+      }
+      up = null;
       const before = spread();
       at.set(e.pointerId, e.clientX);
       const after = spread();
@@ -180,12 +286,30 @@ export function useHands(box: RefObject<HTMLElement | null>, eye: Eye, onToday: 
     const onUp = (e: PointerEvent) => {
       if (!at.delete(e.pointerId)) return;
       down.delete(e.pointerId);
+      noWait();
+      if (holding === e.pointerId) {
+        holding = null;
+        // A finger that waited has asked for something else than to open it.
+        if (e.pointerType !== 'mouse') moved = true;
+        return lift.end(e.type === 'pointerup' ? e : null);
+      }
       // The finger that stays goes on from where it is.
-      for (const [id, x] of at) down.set(id, x);
+      for (const [id, x] of at) down.set(id, { x, y: down.get(id)?.y ?? 0 });
       if (at.size > 0) return;
       el.classList.remove('is-held');
       // Held still before it left: it stays there.
-      if (moved && e.type === 'pointerup' && e.timeStamp - last < 60) eye.slide(speed);
+      if (moved && e.type === 'pointerup' && e.timeStamp - last < 60) eye.slide(speed, up !== null);
+      if (!eye.moving) eye.ask();
+    };
+    /** Escape puts back what one holds. */
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || holding === null) return;
+      e.stopPropagation();
+      e.preventDefault();
+      at.delete(holding);
+      holding = null;
+      moved = true;
+      lift.end(null);
     };
     const onClick = (e: MouseEvent) => {
       if (!moved || e.detail === 0 || apart(e)) return;
@@ -193,10 +317,15 @@ export function useHands(box: RefObject<HTMLElement | null>, eye: Eye, onToday: 
       e.preventDefault();
     };
     const onWheel = (e: WheelEvent) => {
-      if (apart(e)) return;
-      e.preventDefault();
       const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1;
       const [dx, dy] = [e.deltaX * unit, e.deltaY * unit];
+      // On the name of a track, it goes down to the others.
+      if (eye.most > 0 && !e.ctrlKey && (e.target as Element).closest('.timeline-shelf')) {
+        e.preventDefault();
+        return eye.climb(dy);
+      }
+      if (apart(e)) return;
+      e.preventDefault();
       if (!e.ctrlKey && (e.shiftKey || Math.abs(dx) > Math.abs(dy))) {
         eye.stop();
         return eye.see({ ...eye.sight, at: eye.sight.at + (Math.abs(dx) > Math.abs(dy) ? dx : dy) * eye.sight.scale });
@@ -205,9 +334,16 @@ export function useHands(box: RefObject<HTMLElement | null>, eye: Eye, onToday: 
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input, [role=dialog], [role=menu], [role=radiogroup]')) return;
+      const item = (e.target as HTMLElement).closest<HTMLElement>('.timeline-item');
+      if (e.shiftKey && item && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        return lift.step(item, e.key === 'ArrowLeft' ? -1 : 1);
+      }
+      const down = { ArrowUp: -90, ArrowDown: 90 }[e.key];
       const along = { ArrowLeft: -0.22, ArrowRight: 0.22, PageUp: -0.85, PageDown: 0.85 }[e.key];
       const nearer = { '+': 1.7, '=': 1.7, '-': 1 / 1.7, _: 1 / 1.7 }[e.key];
-      if (along) eye.along(along * eye.width);
+      if (down && eye.most > 0) eye.climb(down);
+      else if (along) eye.along(along * eye.width);
       else if (nearer) eye.wheel(nearer, eye.middle);
       else if (e.key === 'Home') onToday();
       else return;
@@ -223,7 +359,10 @@ export function useHands(box: RefObject<HTMLElement | null>, eye: Eye, onToday: 
     el.addEventListener('click', onClick, true);
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onEscape, true);
     return () => {
+      noWait();
+      window.removeEventListener('keydown', onEscape, true);
       el.removeEventListener('scroll', still);
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
@@ -233,5 +372,5 @@ export function useHands(box: RefObject<HTMLElement | null>, eye: Eye, onToday: 
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('keydown', onKey);
     };
-  }, [box, eye, onToday]);
+  }, [box, eye, onToday, lift]);
 }
