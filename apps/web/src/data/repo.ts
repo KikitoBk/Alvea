@@ -82,7 +82,8 @@ import {
   inOrder,
   type RestorePlan,
   type RowChange,
-  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace, FORM_WAY, formOf, viewsHere, type FormKey, type ViewPlace, RECIPE_LINK } from '@alvea/model';
+  type StoredRow, treeMedia, treeRowId, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace, FORM_WAY, formOf, viewsHere, type FormKey, type ViewPlace, RECIPE_LINK } from '@alvea/model';
+import type { InkChange } from '@alvea/model/ink';
 import type { ShopWrite } from '@alvea/model/kitchen';
 import { mergeContents, settleContent } from '../pages/merge';
 import type { Doc } from 'yjs';
@@ -264,8 +265,8 @@ export async function moveObjects(db: PowerSyncDatabase, ids: readonly Id[], to:
         continue;
       }
       await tx.execute('UPDATE objects SET space_id = ?, type_id = ?, updated_at = ? WHERE id = ?', [to, typeIds.get(o.typeId) ?? o.typeId, at, o.id]);
-      // What a tree is made of goes along (decision 0037); places in the views left behind do not.
-      if (o.typeId === TREE_TYPE) for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM view_items WHERE view_id = ?', [o.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to, id]);
+      // What a tree is made of goes along (decision 0037), and what is drawn on it (decision 0058); places in the views left behind do not.
+      for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM view_items WHERE view_id = ?', [o.id])) await tx.execute('UPDATE view_items SET space_id = ? WHERE id = ?', [to, id]);
       await tx.execute('DELETE FROM view_items WHERE object_id = ? AND space_id = ?', [o.id, o.spaceId]);
       // A link is of the alvéole of what it starts from.
       for (const { id } of await tx.getAll<{ id: string }>('SELECT id FROM relations WHERE from_id = ?', [o.id])) await tx.execute('UPDATE relations SET space_id = ? WHERE id = ?', [to, id]);
@@ -1003,6 +1004,29 @@ export async function saveTree(db: PowerSyncDatabase, id: Id, changes: ReadonlyA
       }
     });
   return { files };
+}
+
+/**
+ * What was just drawn by hand on an object, or rubbed out (decision 0058): rows
+ * that stand for themselves, like those of a tree. Each is written once and
+ * never changed, so that two people who draw at once lose nothing. `name`: an
+ * action of its own in the app; on a page, one goes back with the page's arrows.
+ */
+export async function saveInk(db: PowerSyncDatabase, id: Id, { put, drop }: InkChange, name?: string): Promise<void> {
+  const at = nowIso();
+  const write = async (tx: Transaction) => {
+    const object = await tx.getOptional<{ space_id: string | null }>('SELECT space_id FROM objects WHERE id = ?', [id]);
+    if (!object) return;
+    for (const r of drop) await tx.execute('DELETE FROM view_items WHERE id = ?', [r.id]);
+    for (const r of put) if (!(await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [r.id]))) await tx.execute('INSERT INTO view_items (id, view_id, space_id, owner_id, object_id, layout) VALUES (?, ?, ?, NULL, ?, ?)', [r.id, id, object.space_id, id, JSON.stringify(r.layout)]);
+    await tx.execute('UPDATE objects SET updated_at = ? WHERE id = ?', [at, id]);
+    await logContentEdit(tx, id, at);
+  };
+  if (!name) return db.writeTransaction(write);
+  await act(db, async (tx, say) => {
+    say(name);
+    await write(tx);
+  });
 }
 
 // ---------------------------------------------------------------------------

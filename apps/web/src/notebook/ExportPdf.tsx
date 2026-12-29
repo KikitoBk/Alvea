@@ -2,11 +2,14 @@ import { fileNameOf, type AlvObject } from '@alvea/model';
 import { FileDown, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { saveFile } from '../components/saveFile';
+import { useDb } from '../data/hooks';
+import { inkOf } from '../data/ink';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 
 /** The pages one sees, as a PDF to print or to give (decision 0051). */
 export function ExportPdf({ pages, name }: { pages: readonly AlvObject[]; name: string }) {
+  const db = useDb();
   const [done, setDone] = useState<number | null>(null);
   const [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null);
   const make = async () => {
@@ -14,7 +17,7 @@ export function ExportPdf({ pages, name }: { pages: readonly AlvObject[]; name: 
     setSaid(null);
     try {
       const { makePdf } = await import('./pdf');
-      const { blob, missing } = await makePdf(pages, { title: name, onPage: setDone });
+      const { blob, missing } = await makePdf(pages, { title: name, inkOf: (id) => inkOf(db, id), onPage: setDone });
       saveFile(blob, `${fileNameOf(name, 'Carnet')}.pdf`);
       if (missing > 0) setSaid({ text: `Le PDF est prêt, mais ${plural(missing, 'image manque ou y est floue : elle n’est', 'images manquent ou y sont floues : elles ne sont')} pas sur cet appareil.`, bad: false });
     } catch (e) {

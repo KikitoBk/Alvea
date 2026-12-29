@@ -139,7 +139,7 @@ export function useAllRelations(): Relation[] {
 
 /** Who is in each family tree, by name. */
 export function useTreePeople(): ReadonlyMap<Id, readonly string[]> {
-  const { data } = useQuery<{ view_id: string; layout: string | null }>('SELECT view_id, layout FROM view_items WHERE view_id = object_id');
+  const { data } = useQuery<{ view_id: string; layout: string | null }>("SELECT view_id, layout FROM view_items WHERE view_id = object_id AND id NOT LIKE '%.ink.%'");
   return useMemo(() => {
     const out = new Map<Id, string[]>();
     for (const r of data) {
@@ -152,7 +152,7 @@ export function useTreePeople(): ReadonlyMap<Id, readonly string[]> {
 
 /** The people of the family trees, with their dates, by tree. */
 export function useLives(): ReadonlyMap<Id, readonly Life[]> {
-  const { data } = useQuery<{ id: string; view_id: string; layout: string | null }>("SELECT id, view_id, layout FROM view_items WHERE view_id = object_id AND layout LIKE '%person%'");
+  const { data } = useQuery<{ id: string; view_id: string; layout: string | null }>("SELECT id, view_id, layout FROM view_items WHERE view_id = object_id AND id NOT LIKE '%.ink.%' AND layout LIKE '%person%'");
   return useMemo(() => {
     const out = new Map<Id, Life[]>();
     for (const r of data) {

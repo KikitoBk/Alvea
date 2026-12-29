@@ -21,6 +21,7 @@ import {
   ListOrdered,
   Minus,
   PaintBucket,
+  PenLine,
   Plus,
   Scaling,
   ScanLine,
@@ -39,6 +40,7 @@ import { FileThumb } from '../components/Files';
 import { useDb, useObjects } from '../data/hooks';
 import { readPicture } from '../data/readings';
 import { addPicture } from '../data/sheets';
+import { COLOR_NAMES } from './colors';
 import { FONTS } from './fonts';
 
 const Scanner = lazy(() => import('../scan/Scanner'));
@@ -46,7 +48,7 @@ const Scanner = lazy(() => import('../scan/Scanner'));
 /** What opens over the bar, for one thing to choose. */
 export type Panel = 'font' | 'color' | 'fill' | 'stroke' | 'shape' | 'place' | 'picture' | 'scan' | 'crop' | 'paper';
 
-const COLOR_NAMES: Record<SheetColor, string> = { ink: 'Encre', stone: 'Pierre', sand: 'Sable', white: 'Blanc', honey: 'Miel', copper: 'Cuivre', coral: 'Corail', rose: 'Rose', violet: 'Violet', blue: 'Bleu', lagoon: 'Lagon', sage: 'Sauge' };
+
 const NOTE_NAMES: Record<keyof typeof NOTE_COLORS, string> = { honey: 'Miel', rose: 'Rose', sage: 'Sauge', sky: 'Ciel', wax: 'Cire' };
 const PAPER_NAMES: Record<Paper, string> = { white: 'Blanc', cream: 'Crème', kraft: 'Kraft', sage: 'Sauge', sky: 'Ciel', night: 'Nuit' };
 const SHAPES: Record<SheetShape, { name: string; icon: LucideIcon }> = { rectangle: { name: 'Rectangle', icon: Square }, round: { name: 'Arrondi', icon: Squircle }, ellipse: { name: 'Rond', icon: Circle }, hexagon: { name: 'Hexagone', icon: Hexagon }, line: { name: 'Trait', icon: Minus } };
@@ -70,7 +72,7 @@ const Tool = ({ icon: Icon, label, on, onClick, children }: { icon?: LucideIcon;
   </button>
 );
 const Add = ({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick(): void }) => (
-  <button type="button" onClick={onClick} className="flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[14px] px-3 text-[12.5px] font-medium text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink md:min-w-[76px]">
+  <button type="button" onClick={onClick} className="flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[14px] text-[12.5px] max-md:px-0.5 font-medium text-ink-muted transition-colors hover:bg-ink/[0.07] hover:text-ink md:min-w-[76px] md:px-3">
     <Icon size={20} />
     {label}
   </button>
@@ -93,6 +95,7 @@ export function SheetTools({
   panel,
   onPanel,
   onMake,
+  onDraw,
   onPut,
   onPaper,
   onDuplicate,
@@ -106,6 +109,7 @@ export function SheetTools({
   panel: Panel | null;
   onPanel(panel: Panel | null): void;
   onMake(kind: SheetKind, more?: Partial<SheetElement>): void;
+  onDraw(): void;
   onPut(patch: Partial<SheetElement>): void;
   onPaper(paper: Paper): void;
   onDuplicate(): void;
@@ -132,6 +136,7 @@ export function SheetTools({
           <Add icon={Shapes} label="Forme" onClick={() => onMake('shape')} />
           <Add icon={StickyNote} label="Note" onClick={() => onMake('note')} />
           <Add icon={ListChecks} label="Liste" onClick={() => onMake('checklist')} />
+          <Add icon={PenLine} label="Dessin" onClick={onDraw} />
           <Gap />
           <Add icon={PaintBucket} label="Papier" onClick={toggle('paper')} />
         </div>

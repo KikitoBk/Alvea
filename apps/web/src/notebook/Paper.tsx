@@ -3,6 +3,7 @@ import { Check, ImageOff, ImagePlus } from 'lucide-react';
 import { memo, useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useBlob, useBlobUrl } from '../data/files';
 import { FONTS } from './fonts';
+import { PageInk } from './PageInk';
 import './sheet.css';
 
 /** A millimetre in the browser's own pixels: the page is always laid out at this size, then brought to that of the screen. */
@@ -25,14 +26,17 @@ export interface PaperHands {
  * A page as it is: small in a notebook, large to be read or changed. `width` in
  * pixels. `bare`: without the marks of what is still to be filled in.
  */
-export const Paper = memo(function Paper({ sheet, title, spaceId, kept, width, small = false, bare = false, hands = {} }: { sheet: Sheet; title: string; spaceId: Id; /** Which of its pictures are in a repository (`keptPlaces`). */ kept?: unknown; width: number; small?: boolean; bare?: boolean; hands?: PaperHands }) {
+export const Paper = memo(function Paper({ sheet, title, spaceId, kept, width, small = false, bare = false, page, hands = {} }: { sheet: Sheet; title: string; spaceId: Id; /** Which of its pictures are in a repository (`keptPlaces`). */ kept?: unknown; width: number; small?: boolean; bare?: boolean; /** Whose page it is, for what is drawn on it by hand (decision 0058). */ page?: Id; hands?: PaperHands }) {
   const ground = PAPERS[sheet.paper];
+  // What is drawn on a picture goes with it while one carries it.
+  const held = hands.held?.size ? sheet.elements.map((e) => (hands.held!.has(e.id) ? { ...e, ...hands.held!.get(e.id) } : e)) : sheet.elements;
   return (
     <div className="sheet" style={{ width, height: (width * SHEET.height) / SHEET.width, background: ground }}>
       <div className="sheet-body" style={{ width: SHEET.width * MM, height: SHEET.height * MM, transform: `scale(${width / (SHEET.width * MM)})`, color: inkOn(ground) }}>
-        {sheet.elements.map((e) => (
-          <Element key={e.id} e={hands.held?.has(e.id) ? { ...e, ...hands.held.get(e.id) } : e} ground={ground} title={title} spaceId={spaceId} kept={kept} small={small} bare={bare} hands={hands} />
+        {held.map((e) => (
+          <Element key={e.id} e={e} ground={ground} title={title} spaceId={spaceId} kept={kept} small={small} bare={bare} hands={hands} />
         ))}
+        {page && <PageInk page={page} elements={held} ground={ground} small={small} />}
       </div>
     </div>
   );

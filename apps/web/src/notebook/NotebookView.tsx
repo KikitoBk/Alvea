@@ -108,7 +108,7 @@ function Sheet({ page, width, className = '' }: { page: AlvObject; width: number
   const sheet = useMemo(() => readSheetBlocks(page.content), [page.content]);
   return (
     <div className={`sheet-lying ${className}`} inert>
-      <Paper sheet={sheet} title={page.title} spaceId={page.spaceId} kept={page.properties[KEPT_AT]} width={width} small />
+      <Paper sheet={sheet} title={page.title} spaceId={page.spaceId} kept={page.properties[KEPT_AT]} width={width} small page={page.id} />
     </div>
   );
 }

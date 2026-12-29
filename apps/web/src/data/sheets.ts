@@ -130,7 +130,7 @@ export function useSheet(object: AlvObject) {
     },
     [doc, undo],
   );
-  return { sheet, edit, undo: () => void undo.undo(), redo: () => void undo.redo(), canUndo: undo.undoStack.length > 0, canRedo: undo.redoStack.length > 0 };
+  return { sheet, edit, undo: () => void undo.undo(), redo: () => void undo.redo(), canUndo: undo.undoStack.length > 0, canRedo: undo.redoStack.length > 0, history: undo };
 }
 
 /** A5 at 300 dots an inch: a photo from a phone holds four times that, for nothing one would see. */

@@ -113,7 +113,7 @@ function PageTile({ page }: { page: AlvObject }) {
   return (
     <span className="menu-page-top" inert>
       <span className="block" style={{ marginTop: -(from * TILE) / SHEET.width }}>
-        <Paper sheet={sheet} title={page.title} spaceId={page.spaceId} kept={page.properties[KEPT_AT]} width={TILE} small />
+        <Paper sheet={sheet} title={page.title} spaceId={page.spaceId} kept={page.properties[KEPT_AT]} width={TILE} small page={page.id} />
       </span>
     </span>
   );

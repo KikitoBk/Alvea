@@ -24,8 +24,11 @@ import {
 } from '@alvea/model';
 import { addElement, patchElement, removeElement, setPaper } from '@alvea/model/sheet-doc';
 import { RotateCw } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { useSheet } from '../data/sheets';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { InkDesk } from '../ink/InkDesk';
+import type { Look } from '../ink/InkSurface';
+import type { DrawnSheet } from './drawn';
+import { autoOn } from './PageInk';
 import { MM, Paper } from './Paper';
 import { SheetTools, type Panel } from './SheetTools';
 import { useStage } from './stage';
@@ -52,7 +55,7 @@ function caretAt(el: HTMLElement | undefined, { x, y }: Point) {
 type Gesture = { id: string; from: Point; frame: Frame; moved: boolean; again: boolean } & ({ what: 'move' } | { what: 'pull'; grip: Grip } | { what: 'turn' });
 
 /** A page and what one does to it: carry, pull, turn, write; the tools are below. */
-export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page: ReturnType<typeof useSheet>; onTitle(title: string): void }) {
+export function SheetEditor({ object, page, drawing, onDraw, onTitle }: { object: AlvObject; page: DrawnSheet; /** One draws by hand: the page itself no longer moves under it. */ drawing: boolean; onDraw(on: boolean): void; onTitle(title: string): void }) {
   const { sheet, edit } = page;
   const stage = useRef<HTMLDivElement>(null);
   const wide = window.innerWidth >= 768;
@@ -122,7 +125,10 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
   };
   const duplicate = (e: SheetElement) => {
     const id = newId();
-    edit((doc) => addElement(doc, { ...e, id, x: mm(e.x + 5), y: mm(e.y + 5), z: rankBetween(sheet.elements.at(-1)!.z, null), ...(e.items ? { items: e.items.map((i) => ({ ...i, id: newId() })) } : {}) }));
+    page.together(() => {
+      edit((doc) => addElement(doc, { ...e, id, x: mm(e.x + 5), y: mm(e.y + 5), z: rankBetween(sheet.elements.at(-1)!.z, null), ...(e.items ? { items: e.items.map((i) => ({ ...i, id: newId() })) } : {}) }));
+      if (e.kind === 'picture') page.ink.follow(e.id, id);
+    });
     pick(id);
   };
   const remove = (id: string) => {
@@ -136,7 +142,7 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
   // -------------------------------------------------------------------------
   // The hand
 
-  const here = (e: ReactPointerEvent | PointerEvent): Point => {
+  const here = (e: { clientX: number; clientY: number }): Point => {
     const box = stage.current!.getBoundingClientRect();
     return { x: e.clientX - box.left, y: e.clientY - box.top };
   };
@@ -249,6 +255,8 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
         e.stopPropagation();
         return key === 'y' || e.shiftKey ? page.redo() : page.undo();
       }
+      // The rest is for the pen's own tools.
+      if (drawing) return;
       const target = e.target as HTMLElement;
       if (e.key === 'Escape') {
         if (writing) setWriting(null);
@@ -270,6 +278,14 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
     return () => window.removeEventListener('keydown', onKey, true);
   });
 
+  const onWheel = (e: ReactWheelEvent) => (e.ctrlKey ? look.zoomAt(here(e), look.k * Math.exp(-e.deltaY / 220)) : look.pan({ x: -e.deltaX, y: -e.deltaY }));
+  const lookFrom = useRef(1);
+  /** Fingers that move the page while one draws. */
+  const onLook = ({ at, by, ratio, began }: Look) => {
+    if (began) lookFrom.current = look.k;
+    look.zoomAt(at, lookFrom.current * ratio, by);
+  };
+
   const f = element && frameOf(element);
   // A finger needs room between two handles: on something small, the corners are enough.
   const roomy = f ? { w: f.w * look.scale > 88, h: f.h * look.scale > 88 } : { w: false, h: false };
@@ -287,7 +303,7 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
         // Beside the words of what one writes in, the paper of a note, the box of a line: one goes on writing.
         const target = e.target as HTMLElement;
         if (writing && !target.isContentEditable && target.closest<HTMLElement>('[data-element]')?.dataset.element === writing) e.preventDefault();
-      }} onWheel={(e) => (e.ctrlKey ? look.zoomAt(here(e as unknown as ReactPointerEvent), look.k * Math.exp(-e.deltaY / 220)) : look.pan({ x: -e.deltaX, y: -e.deltaY }))} data-testid="sheet-stage">
+      }} onWheel={onWheel} data-testid="sheet-stage">
         <div className="absolute top-0 left-0" style={{ transform: `translate(${look.left}px, ${look.up}px)` }}>
           <div className="sheet-lying sheet-editing" data-writing={writing !== null || undefined}>
             <Paper
@@ -296,6 +312,7 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
               spaceId={object.spaceId}
               kept={object.properties[KEPT_AT]}
               width={width}
+              page={object.id}
               hands={{
                 writing,
                 held,
@@ -326,7 +343,23 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
           )}
         </div>
       </div>
-      <div className="pointer-events-none absolute inset-x-3 bottom-4 flex justify-center max-md:bottom-3 [&>*]:pointer-events-auto">
+      {drawing && (
+        <InkDesk
+          view={{ scale: look.scale, left: look.left, up: look.up }}
+          strokes={page.ink.strokes}
+          autoAt={page.ink.autoAt}
+          auto={autoOn(PAPERS[sheet.paper], null)}
+          onStroke={page.ink.add}
+          onRub={page.ink.rub}
+          onHide={page.ink.hide}
+          onChange={page.ink.change}
+          onCopy={page.ink.copy}
+          onLook={onLook}
+          onWheel={onWheel}
+          onDone={() => onDraw(false)}
+        />
+      )}
+      <div className={`pointer-events-none absolute inset-x-3 bottom-4 flex justify-center max-md:bottom-3 [&>*]:pointer-events-auto ${drawing ? 'hidden' : ''}`}>
         <SheetTools
           object={object}
           sheet={sheet}
@@ -334,6 +367,10 @@ export function SheetEditor({ object, page, onTitle }: { object: AlvObject; page
           panel={panel}
           onPanel={setPanel}
           onMake={make}
+          onDraw={() => {
+            pick(null);
+            onDraw(true);
+          }}
           onPut={(patch) => element && put(element.id, patch)}
           onPaper={(paper: keyof typeof PAPERS) => edit((doc) => setPaper(doc, paper))}
           onDuplicate={() => element && duplicate(element)}

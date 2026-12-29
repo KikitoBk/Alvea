@@ -42,7 +42,7 @@ const Leaf = memo(function Leaf({ object, width, here, foot }: { object: AlvObje
   const untick = () => edit((doc) => sheet.elements.forEach((e) => e.items?.forEach((i) => i.done && patchItem(doc, e.id, i.id, { done: false }))));
   return (
     <>
-      <Paper sheet={sheet} title={object.title} spaceId={object.spaceId} kept={object.properties[KEPT_AT]} width={width} bare hands={hands} />
+      <Paper sheet={sheet} title={object.title} spaceId={object.spaceId} kept={object.properties[KEPT_AT]} width={width} bare page={object.id} hands={hands} />
       {ticked &&
         foot &&
         createPortal(

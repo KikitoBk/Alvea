@@ -6,8 +6,9 @@ import { TagPopover } from '../components/Tags';
 import { useDb, useObject, type TypeIndex } from '../data/hooks';
 import { patchObject } from '../data/repo';
 import { readPicture } from '../data/readings';
-import { shelf, useNotebookHere, useSheet } from '../data/sheets';
+import { shelf, useNotebookHere } from '../data/sheets';
 import { useUi } from '../state/ui';
+import { useDrawnSheet, type DrawnSheet } from './drawn';
 import { justMade } from './NewSheet';
 import { useFound } from '../pages/found';
 import { SheetEditor } from './SheetEditor';
@@ -74,21 +75,22 @@ export default function SheetScreen({ first, types }: { first: Id; types: TypeIn
 
 function Editing({ object, types, before, after, onShow, onRead }: { object: AlvObject; types: TypeIndex; before?: Id; after?: Id; onShow(id: Id): void; onRead(): void }) {
   const db = useDb();
-  const page = useSheet(object);
+  const page = useDrawnSheet(object);
+  const [drawing, setDrawing] = useState(false);
   return (
-    <>
+    <div className="contents" data-drawing={drawing || undefined}>
       <Light />
-      <SheetEditor object={object} page={page} onTitle={(title) => void patchObject(db, object.id, { title }, types.of(object))} />
+      <SheetEditor object={object} page={page} drawing={drawing} onDraw={setDrawing} onTitle={(title) => void patchObject(db, object.id, { title }, types.of(object))} />
       <Header object={object} types={types} page={page} onMode={onRead} />
-      {/* The next ones are at its sides, when there is room for it. */}
-      {before && <Side side="left" onClick={() => onShow(before)} />}
-      {after && <Side side="right" onClick={() => onShow(after)} />}
-    </>
+      {/* The next ones are at its sides, when there is room for it, and no palm to rest there. */}
+      {before && !drawing && <Side side="left" onClick={() => onShow(before)} />}
+      {after && !drawing && <Side side="right" onClick={() => onShow(after)} />}
+    </div>
   );
 }
 
 /** `page`: while one changes it. */
-function Header({ object, types, page, onMode }: { object: AlvObject; types: TypeIndex; page?: ReturnType<typeof useSheet>; onMode(): void }) {
+function Header({ object, types, page, onMode }: { object: AlvObject; types: TypeIndex; page?: DrawnSheet; onMode(): void }) {
   const leave = useUi((s) => s.leavePage);
   const db = useDb();
   const tags = tagsOf(object);

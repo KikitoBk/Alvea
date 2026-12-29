@@ -23,7 +23,7 @@ export default function Ingredients({ page, types, onClose }: { page: AlvObject;
     <Dialog title={page.title || 'Sans titre'} onClose={onClose}>
       <div className="flex gap-5">
         <div className="sheet-lying shrink-0 self-start max-sm:hidden" inert>
-          <Paper sheet={sheet} title={page.title} spaceId={page.spaceId} kept={page.properties[KEPT_AT]} width={218} />
+          <Paper sheet={sheet} title={page.title} spaceId={page.spaceId} kept={page.properties[KEPT_AT]} width={218} page={page.id} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <label className="mb-1.5 text-ink-muted" htmlFor="ingredients">

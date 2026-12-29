@@ -78,7 +78,7 @@ export function PwaToasts() {
 
   if (!offlineReady && !needRefresh) return null;
   return (
-    <div role="status" className="glass-strong animate-pop fixed right-4 bottom-4 z-50 flex max-w-[min(420px,calc(100vw-32px))] items-center gap-3 rounded-2xl py-3 pr-3 pl-4 max-md:bottom-[96px] max-md:left-4">
+    <div role="status" className="pwa-toast glass-strong animate-pop fixed right-4 bottom-4 z-50 flex max-w-[min(420px,calc(100vw-32px))] items-center gap-3 rounded-2xl py-3 pr-3 pl-4 max-md:bottom-[96px] max-md:left-4">
       {needRefresh ? (
         <>
           <span className="flex-1">Une nouvelle version d’Alvéa est prête.</span>

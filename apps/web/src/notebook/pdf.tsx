@@ -1,5 +1,5 @@
 import { PDFDocument, PDFName, type PDFFont, type PDFImage, type PDFPage } from '@cantoo/pdf-lib';
-import { HEXAGON, KEPT_AT, PAPERS, SHEET, SHEET_COLORS, keptPlace, noteColor, pictureIn, readSheetBlocks, shapeColor, thumbKey, thumbPath, type AlvObject, type Id, type SheetElement, type SheetFont } from '@alvea/model';
+import { HEXAGON, KEPT_AT, PAPERS, SHEET, SHEET_COLORS, keptPlace, noteColor, pictureIn, readSheetBlocks, shapeColor, thumbKey, thumbPath, type AlvObject, type Id, type Sheet, type SheetElement, type SheetFont } from '@alvea/model';
 import bricolage400 from '@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-400-normal.woff?url';
 import bricolage700 from '@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-700-normal.woff?url';
 import caveat400 from '@fontsource/caveat/files/caveat-latin-400-normal.woff?url';
@@ -10,12 +10,14 @@ import instrument700 from '@fontsource/instrument-sans/files/instrument-sans-lat
 import newsreader400i from '@fontsource/newsreader/files/newsreader-latin-400-italic.woff?url';
 import newsreader400 from '@fontsource/newsreader/files/newsreader-latin-400-normal.woff?url';
 import newsreader700 from '@fontsource/newsreader/files/newsreader-latin-700-normal.woff?url';
+import { MARKER_OPACITY, inkColor, onPicture, outlinePath, seenOnPicture, type Drawn as Line, type Place } from '@alvea/model/ink';
 import { create, registerFormat, type Font } from 'fontkit/core';
 import { WOFFFont } from 'fontkit/formats/WOFFFont';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { loadBlob } from '../data/files';
 import { FONTS } from './fonts';
+import { autoOn } from './PageInk';
 import { MM, Paper } from './Paper';
 
 /**
@@ -45,7 +47,7 @@ export interface MadePdf {
   missing: number;
 }
 
-export async function makePdf(pages: readonly AlvObject[], { title, onPage }: { title: string; onPage?(done: number): void }): Promise<MadePdf> {
+export async function makePdf(pages: readonly AlvObject[], { title, inkOf, onPage }: { title: string; /** What is drawn by hand on a page. */ inkOf(page: Id): Promise<readonly Line[]>; onPage?(done: number): void }): Promise<MadePdf> {
   const doc = await PDFDocument.create();
   doc.setTitle(title, { showInWindowTitleBar: true });
   doc.setLanguage('fr-FR');
@@ -66,6 +68,7 @@ export async function makePdf(pages: readonly AlvObject[], { title, onPage }: { 
       flushSync(() => root.render(<Paper sheet={upright} title={page.title} spaceId={page.spaceId} width={SHEET.width * MM} bare />));
       const out = press.page(PAPERS[sheet.paper]);
       for (const e of sheet.elements) await out.element(e, host.querySelector<HTMLElement>(`[data-element="${CSS.escape(e.id)}"]`), page);
+      out.lines(await inkOf(page.id), sheet);
       out.done();
       onPage?.(i + 1);
       // The page one looks at goes on answering.
@@ -220,6 +223,32 @@ class Drawn {
       await this.words(e.font ?? 'plain', el);
     }
     this.add('Q');
+  }
+
+  /** What is drawn by hand, as shapes: sharp at any size. The same order as on the screen, highlighters under the writing. */
+  lines(all: readonly Line[], sheet: Sheet) {
+    const by = (on: string | null, at: Place, lines: readonly Line[]) => {
+      if (lines.length === 0) return;
+      const turn = (at.turn * Math.PI) / 180;
+      const k = at.k * MM;
+      this.add('q', `${[k * Math.cos(turn), k * Math.sin(turn), -k * Math.sin(turn), k * Math.cos(turn)].map((v) => v.toFixed(6)).join(' ')} ${n(at.x * MM)} ${n(at.y * MM)} cm`);
+      const auto = autoOn(PAPERS[sheet.paper], on);
+      for (const marker of [true, false]) {
+        const some = lines.filter((l) => (l.tool === 'marker') === marker);
+        if (some.length === 0) continue;
+        this.add('q');
+        if (marker) {
+          const key = PDFName.of('Marker');
+          this.sheet.node.setExtGState(key, this.doc.context.obj({ Type: 'ExtGState', ca: MARKER_OPACITY, BM: 'Multiply' }));
+          this.add('/Marker gs');
+        }
+        for (const l of some) this.add(`${hex(inkColor(l.color, auto)).map(n).join(' ')} rg ${outlinePath(l).replace(/[ML](\S+) ([^LMz\s]+)/g, (step, x: string, y: string) => `${x} ${y} ${step[0] === 'M' ? 'm' : 'l'} `).replaceAll('z', 'h ')}f`);
+        this.add('Q');
+      }
+      this.add('Q');
+    };
+    by(null, { x: 0, y: 0, k: 1, turn: 0 }, all.filter((l) => l.on === null));
+    for (const e of sheet.elements) if (e.kind === 'picture') by(e.id, onPicture(e), all.filter((l) => l.on === e.id && seenOnPicture(l, e)));
   }
 
   // -- What is behind the words

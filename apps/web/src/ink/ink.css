@@ -1,0 +1,71 @@
+/*
+ * Drawing by hand (decision 0058). What is over the page while one draws, and
+ * nothing that would make the screen paint more than the line: no blur, no
+ * shadow that moves.
+ */
+.ink-surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ink-surface > canvas,
+.ink-over {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ink-surface > .ink-mark {
+  opacity: 0.42;
+}
+.ink-marks {
+  mix-blend-mode: multiply;
+}
+.sheet-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ink-loop {
+  fill: color-mix(in srgb, var(--sheet-mark) 10%, transparent);
+  stroke: var(--sheet-mark);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  stroke-linejoin: round;
+}
+.ink-frame {
+  position: absolute;
+  border: 1.5px solid var(--sheet-mark);
+  border-radius: 6px;
+  cursor: move;
+  pointer-events: none;
+}
+.ink-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1.5px solid rgb(43 26 15 / 0.55);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.35);
+  opacity: 0;
+  pointer-events: none;
+}
+/* Around the page while one draws: what blurs what is behind it would be worked out again at each line. */
+[data-drawing] .liquid {
+  backdrop-filter: none !important;
+  background: var(--menu-bg) !important;
+}
+/* What the app has to say goes to the top: the bottom is for the pens. */
+html:has([data-drawing]) .pwa-toast {
+  top: 76px;
+  bottom: auto;
+}

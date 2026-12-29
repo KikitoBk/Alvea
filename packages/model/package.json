@@ -10,7 +10,8 @@
     "./scan": "./src/scan.ts",
     "./glare": "./src/glare.ts",
     "./reading": "./src/reading.ts",
-    "./kitchen": "./src/kitchen.ts"
+    "./kitchen": "./src/kitchen.ts",
+    "./ink": "./src/ink.ts"
   },
   "scripts": {
     "test": "vitest run",
