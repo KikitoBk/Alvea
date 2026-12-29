@@ -82,14 +82,15 @@ import {
   inOrder,
   type RestorePlan,
   type RowChange,
-  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace, FORM_WAY, formOf, viewsHere, type FormKey, type ViewPlace } from '@alvea/model';
+  type StoredRow, treeMedia, treeRowId, TREE_TYPE, withMedia, LIST_TYPE, PLACE_TYPE, plainWay, type ViewDef, KEPT_AT, withPlace, type GitHubPlace, FORM_WAY, formOf, viewsHere, type FormKey, type ViewPlace, RECIPE_LINK } from '@alvea/model';
+import type { ShopWrite } from '@alvea/model/kitchen';
 import { mergeContents, settleContent } from '../pages/merge';
 import type { Doc } from 'yjs';
 import type { PowerSyncDatabase, Transaction } from '@powersync/web';
 import { act, asOne, noteFinal, rowsOf, say, settleActs } from './acts';
 import { currentUserId } from './user';
 import { createSpace as insertSpace } from './seed';
-import { extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation, toView, type OutboxEntry } from './rows';
+import { dish, extendsRenderer, toObject, toObjectType, toOutboxEntry, toRelation, toView, type OutboxEntry } from './rows';
 import type { ObjectRow, ObjectTypeRow, OutboxRow, RelationRow, ViewRow } from './schema';
 
 /**
@@ -104,7 +105,7 @@ const quoted = (title: string | null | undefined) => {
   const t = title?.trim();
   return t ? `«\u00a0${t.length > 40 ? `${t.slice(0, 39)}…` : t}\u00a0»` : 'un élément sans titre';
 };
-const titleIn = async (tx: Transaction, id: Id) => quoted((await tx.getOptional<{ title: string | null }>('SELECT title FROM objects WHERE id = ?', [id]))?.title);
+const titleIn = async (tx: Transaction, id: Id) => quoted((await tx.getOptional<{ title: string | null }>(`SELECT coalesce(${dish()}, title) AS title FROM objects WHERE id = ?`, [id]))?.title);
 
 async function logActivity(
   tx: Transaction,
@@ -525,6 +526,83 @@ export async function createRelation(db: PowerSyncDatabase, from: Id, to: Id, ty
       [newId(), from?.space_id ?? null, fromId, toId, typeId, at],
     );
     await logActivity(tx, fromId, 'relate', { [`relation.${typeId}`]: [null, toId] }, at);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Meals (decision 0057)
+// ---------------------------------------------------------------------------
+
+type RecipePage = Pick<AlvObject, 'id' | 'title'>;
+export interface NewMeal {
+  /** One's own words; empty with a recipe, which gives it its name. */
+  title: string;
+  properties: PropertyValues;
+  recipe?: RecipePage;
+}
+
+async function linkRecipe(tx: Transaction, mealId: Id, spaceId: Id, recipe: RecipePage, at: string) {
+  await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), spaceId, mealId, recipe.id, RECIPE_LINK, at]);
+  await logActivity(tx, mealId, 'relate', { [`relation.${RECIPE_LINK}`]: [null, recipe.id] }, at);
+}
+
+/** Meals put on the menu, all at once: one, or a week. `what`: how one takes it back, when it is not about a single one. */
+export async function addMeals(db: PowerSyncDatabase, { spaceId, placeId, type }: { spaceId: Id; placeId: Id | null; type: ObjectType }, meals: readonly NewMeal[], what?: string): Promise<Id[]> {
+  const ids = meals.map(() => newId());
+  await act(db, async (tx, name) => {
+    name(what ?? `ajout de ${quoted(meals[0]?.title || meals[0]?.recipe?.title)} au menu`);
+    for (const [i, { title, properties, recipe }] of meals.entries()) {
+      // One after the other, as they are to be read.
+      const at = new Date(Date.now() + i).toISOString();
+      const id = ids[i]!;
+      await tx.execute('INSERT INTO objects (id, space_id, type_id, title, properties, content, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL)', [id, spaceId, type.id, title.trim(), JSON.stringify(recipe ? { ...properties, dish: recipe.title } : properties), at, at]);
+      await logActivity(tx, id, 'create', { title: [null, title.trim() || (recipe?.title ?? '')] }, at);
+      if (placeId) {
+        await tx.execute('INSERT INTO relations (id, space_id, from_id, to_id, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?)', [newId(), spaceId, id, placeId, 'relation.belongs_to', at]);
+        await logActivity(tx, id, 'relate', { 'relation.relation.belongs_to': [null, placeId] }, at);
+      }
+      if (recipe) await linkRecipe(tx, id, spaceId, recipe, at);
+    }
+  });
+  return ids;
+}
+
+/** Another recipe for a meal, or only a name: when, and for how many, stay as they are. */
+export async function setMealRecipe(db: PowerSyncDatabase, id: Id, to: { recipe: RecipePage } | { title: string }): Promise<void> {
+  const at = nowIso();
+  await act(db, async (tx, name) => {
+    const row = await tx.getOptional<ObjectRow & { id: string }>('SELECT * FROM objects WHERE id = ?', [id]);
+    if (!row) return;
+    const before = await titleIn(tx, id);
+    const recipe = 'recipe' in to ? to.recipe : null;
+    const title = 'title' in to ? to.title.trim() : '';
+    name(`remplacement de ${before} par ${quoted(recipe?.title ?? title)}`);
+    for (const l of await tx.getAll<{ id: string; to_id: string }>('SELECT id, to_id FROM relations WHERE from_id = ? AND type_id = ?', [id, RECIPE_LINK])) {
+      await tx.execute('DELETE FROM relations WHERE id = ?', [l.id]);
+      await logActivity(tx, id, 'unrelate', { [`relation.${RECIPE_LINK}`]: [l.to_id, null] }, at);
+    }
+    const { dish: _, ...properties } = toObject(row).properties;
+    await tx.execute('UPDATE objects SET title = ?, properties = ?, updated_at = ? WHERE id = ?', [title, JSON.stringify(recipe ? { ...properties, dish: recipe.title } : properties), at, id]);
+    if (recipe) await linkRecipe(tx, id, row.space_id ?? '', recipe, at);
+    if ((row.title ?? '') !== title) await logActivity(tx, id, 'update', { title: [row.title ?? '', title] }, at);
+  });
+}
+
+/** What one does to a shopping list: rows of the menu's own view, so nothing of it is in the history of an object. */
+export async function writeShop(db: PowerSyncDatabase, view: ViewDef, writes: readonly ShopWrite[], label: string): Promise<void> {
+  if (writes.length === 0) return;
+  await act(db, async (tx, name) => {
+    name(label);
+    await keepWay(tx, view);
+    const row = await tx.getOptional<{ space_id: string | null; owner_id: string | null }>('SELECT space_id, owner_id FROM views WHERE id = ?', [view.id]);
+    for (const { id: about, value } of writes) {
+      const id = `${view.id}.${about}`;
+      const exists = await tx.getOptional('SELECT id FROM view_items WHERE id = ?', [id]);
+      if (value === null) {
+        if (exists) await tx.execute('DELETE FROM view_items WHERE id = ?', [id]);
+      } else if (exists) await tx.execute('UPDATE view_items SET layout = ? WHERE id = ?', [JSON.stringify(value), id]);
+      else await tx.execute('INSERT INTO view_items (id, view_id, space_id, owner_id, object_id, layout) VALUES (?, ?, ?, ?, ?, ?)', [id, view.id, row?.space_id ?? null, row?.owner_id ?? null, about, JSON.stringify(value)]);
+    }
   });
 }
 

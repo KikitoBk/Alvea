@@ -374,7 +374,7 @@ function Tool({ label, title, onClick, children }: { label: string; title: strin
 }
 
 /** Everything else one can put on a canvas, types of one's own first. */
-const MORE = [...MAKE.write, ...MAKE.work].filter((k) => !['task', 'note', 'design'].includes(k)); // those have their button
+const MORE = [...MAKE.write, ...MAKE.work].filter((k) => !['task', 'note', 'design', 'meal'].includes(k)); // those have their button, a meal has its menu
 function MoreTypes({ types, onPick }: { types: TypeIndex; onPick(typeKey: string): void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);

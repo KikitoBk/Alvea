@@ -1,10 +1,11 @@
 import type { Id, ViewDef, ViewRenderer } from '@alvea/model';
-import { Archive, CalendarSync, CircleDot, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenTool, Plus, RotateCcw, ScanLine, Settings2, Shapes, Trash, TreeDeciduous, Workflow } from 'lucide-react';
+import { Archive, CalendarSync, CircleDot, Clapperboard, Cloud, Download, FileText, FolderInput, Gamepad2, GitBranch, Hexagon as HexIcon, House, LayoutTemplate, LogIn, Paperclip, PenTool, Plus, RotateCcw, ScanLine, Settings2, Shapes, ShoppingBasket, Trash, TreeDeciduous, Utensils, Workflow } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAccount } from '../data/account';
 import type { TypeIndex } from '../data/hooks';
 import { useResetDevice } from '../data/reset';
 import { usePwa } from '../pwa';
+import { useMenu } from '../state/menu';
 import { useUi } from '../state/ui';
 import { RENDERER_ICONS } from '../views/rendererIcons';
 import { TypeIcon, typeColor } from './ui';
@@ -28,7 +29,7 @@ export interface PaletteCalls {
 }
 
 /** What else one would look for a view by. */
-const VIEW_WORDS: Partial<Record<ViewRenderer, string>> = { calendar: 'agenda dates planning', timeline: 'chronologie ligne de temps dates histoire', pages: 'sous-pages arbre documents arborescence', graph: 'relations liens global', gallery: 'jeux films livres couvertures images', dashboard: 'tableau de bord avancement chiffres' };
+const VIEW_WORDS: Partial<Record<ViewRenderer, string>> = { calendar: 'agenda dates planning', timeline: 'chronologie ligne de temps dates histoire', pages: 'sous-pages arbre documents arborescence', menu: 'repas recettes semaine courses cuisine dîner déjeuner manger', graph: 'relations liens global', gallery: 'jeux films livres couvertures images', dashboard: 'tableau de bord avancement chiffres' };
 
 /** The built-in types that have no line of their own below. */
 const OTHERS: string[] = ['event', 'feature', 'bug', 'milestone', 'decision', 'note', 'asset'];
@@ -52,6 +53,8 @@ export function usePaletteActions(types: TypeIndex, { onCreate, onAddFiles, onCr
     { words: 'action créer un modèle de gdd template game design document', Icon: LayoutTemplate, label: 'Créer un modèle de GDD', run: onCreateGddTemplate },
     { words: 'action nouveau design créer dessiner maquette interface penpot', Icon: PenTool, label: 'Nouveau design', run: () => onCreate('design') },
     { words: 'action nouveau diagramme créer plantuml uml schéma classes séquence états carte mentale planning gantt', Icon: Workflow, label: 'Nouveau diagramme', run: () => onCreate('diagram') },
+    { words: 'action nouveau repas créer menu semaine recette dîner déjeuner manger cuisine', Icon: Utensils, label: 'Nouveau repas', run: () => onCreate('meal') },
+    ...views.filter((v) => v.renderer === 'menu').slice(0, 1).map((v) => ({ words: 'courses liste acheter magasin supermarché ingrédients rayons menu', Icon: ShoppingBasket, label: 'Liste de courses', run: () => (useMenu.getState().setFace(v.id, 'courses'), onView(v.id)) })),
     { words: 'action nouvel arbre généalogique créer hestia généalogie famille ancêtres gedcom', Icon: TreeDeciduous, label: 'Nouvel arbre généalogique', run: () => onCreate('family_tree') },
     { words: 'action scanner numériser photo papier recette livre page carnet nouvelle créer', Icon: ScanLine, label: 'Scanner une page', run: () => onCreate('scan') },
     { words: 'action ajouter fichiers importer image pdf modèle 3d stl glb', Icon: Paperclip, label: 'Ajouter des fichiers', run: onAddFiles },

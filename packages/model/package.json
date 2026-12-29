@@ -9,7 +9,8 @@
     "./sheet-doc": "./src/sheet-doc.ts",
     "./scan": "./src/scan.ts",
     "./glare": "./src/glare.ts",
-    "./reading": "./src/reading.ts"
+    "./reading": "./src/reading.ts",
+    "./kitchen": "./src/kitchen.ts"
   },
   "scripts": {
     "test": "vitest run",

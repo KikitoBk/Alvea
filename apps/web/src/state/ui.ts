@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Chosen, Destination, Id, MediaKind, PropertyValues, SpaceKind } from '@alvea/model';
+import type { Chosen, Destination, Id, MediaKind, PropertyValues, Slot, SpaceKind } from '@alvea/model';
 
 /**
  * Navigation state only: which space, which view, which object is open.
@@ -48,6 +48,7 @@ interface UiState {
   issuesDialog: IssuesRequest | null;
   /** Choosing what a page of a notebook starts from (decision 0048). */
   sheetDialog: SheetRequest | null;
+  mealDialog: MealRequest | null;
   /** Steam, MyAnimeList and TMDB. */
   accountsOpen: boolean;
   /** Making a document from a template. */
@@ -88,6 +89,7 @@ interface UiState {
   setAddDialog(request: AddRequest | null): void;
   setIssuesDialog(request: IssuesRequest | null): void;
   setSheetDialog(request: SheetRequest | null): void;
+  setMealDialog(request: MealRequest | null): void;
   /** An object goes by another id from now on: one stays on it. */
   follow(from: Id, to: Id): void;
   setAccountsOpen(open: boolean): void;
@@ -141,6 +143,15 @@ export interface IssuesRequest {
   properties?: PropertyValues;
 }
 
+/** What one eats, chosen (decision 0057). */
+export interface MealRequest {
+  spaceId: Id;
+  placeId?: Id | null;
+  /** When it is for; without it, one says. */
+  slot?: Slot;
+  /** Something else in place of this one. */
+  change?: Id;
+}
 export interface SheetRequest {
   spaceId: Id;
   /** The alvéole in the alvéole it goes in. */
@@ -320,6 +331,7 @@ export const useUi = create<UiState>((set, get) => ({
   addDialog: null,
   issuesDialog: null,
   sheetDialog: null,
+  mealDialog: null,
   accountsOpen: false,
   templateDialog: null,
   typeDialog: null,
@@ -362,6 +374,7 @@ export const useUi = create<UiState>((set, get) => ({
   },
   setIssuesDialog: (issuesDialog) => set({ issuesDialog }),
   setSheetDialog: (sheetDialog) => set({ sheetDialog }),
+  setMealDialog: (mealDialog) => set({ mealDialog }),
   follow: (from, to) => {
     const { selectedId, pageId } = get();
     if (selectedId === from) set({ selectedId: to });

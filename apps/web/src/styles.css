@@ -127,6 +127,7 @@
   --color-type-diagram: #b9e08c;
   --color-type-family_tree: #ffab5e;
   --color-type-sheet: #f3c4a0;
+  --color-type-meal: #ffb49a;
   --type-miel: #ffc65c;
   --type-corail: #ff8a70;
   --type-rose: #ff9ccc;
@@ -1331,6 +1332,7 @@ html[data-theme="miel"] {
   --color-type-diagram: #3d5f12;
   --color-type-family_tree: #7a3503;
   --color-type-sheet: #8a4320;
+  --color-type-meal: #94320f;
   --type-miel: #7d4300;
   --type-corail: #a32c14;
   --type-rose: #9b2360;
@@ -1672,6 +1674,7 @@ html[data-theme="miel"] .on-ink {
   --color-type-diagram: #b9e08c;
   --color-type-family_tree: #ffab5e;
   --color-type-sheet: #f3c4a0;
+  --color-type-meal: #ffb49a;
   --type-miel: #ffc65c;
   --type-corail: #ff8a70;
   --type-rose: #ff9ccc;

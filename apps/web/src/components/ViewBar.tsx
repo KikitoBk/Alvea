@@ -11,6 +11,7 @@ const iconOf = (v: ViewDef) => RENDERER_ICONS[v.renderer] ?? LayoutGrid;
 const FOR: Record<ViewRenderer, string> = {
   notebook: 'pages composées',
   pages: 'pages écrites',
+  menu: 'les repas et les courses',
   gallery: 'les images d’abord',
   kanban: 'par étapes',
   list: 'tout, ligne par ligne',

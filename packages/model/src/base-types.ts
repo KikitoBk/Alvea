@@ -210,7 +210,36 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     pluralName: 'Pages de carnet',
     icon: 'notebook',
     renderer: 'sheet',
-    properties: [keptAt, tags],
+    properties: [
+      keptAt,
+      tags,
+      // Of a recipe (decision 0057): for how many, when the page does not say or says it wrong, and what it asks for when the page is a photo.
+      { key: 'serves', label: 'Pour combien de personnes', kind: 'number', hidden: true },
+      { key: 'ingredients', label: 'Ingrédients', kind: 'text', multiline: true, hidden: true },
+    ],
+  }),
+  // What one eats and when (decision 0057). Its recipe is a page it is linked to; without a title of its own, it has the name of that page.
+  define({
+    key: 'meal',
+    name: 'Repas',
+    pluralName: 'Repas',
+    icon: 'utensils',
+    properties: [
+      { key: 'date', label: 'Date', kind: 'date' },
+      {
+        key: 'moment',
+        label: 'Moment',
+        kind: 'select',
+        options: [
+          { value: 'noon', label: 'Midi', tone: 'accent' },
+          { value: 'evening', label: 'Soir', tone: 'info' },
+        ],
+      },
+      { key: 'people', label: 'Personnes', kind: 'number', min: 1 },
+      // The name the page had, for those who cannot read it and once it is gone.
+      { key: 'dish', label: 'Recette', kind: 'text', hidden: true },
+      tags,
+    ],
   }),
   // Hestia (decision 0037): the people and their links are rows of its own, the pictures are files.
   define({
@@ -487,6 +516,8 @@ export const BASE_RELATION_TYPES: readonly RelationType[] = [
   { key: 'tracked_in', label: 'suivi dans', inverseLabel: 'suit' },
   // A page that follows a template: goes with the link kept in its content, not made by hand.
   { key: 'follows', label: 'suit le modèle', inverseLabel: 'modèle de' },
+  // A meal and the page of its recipe (decision 0057).
+  { key: 'cooks', label: 'suit la recette', inverseLabel: 'au menu de' },
   // Kept in step with the @mentions of a page: written by the editor, not by hand.
   { key: 'mentions', label: 'mentionne', inverseLabel: 'mentionné dans' },
 ].map((r) => ({ id: baseRelationTypeId(r.key), ...r }));

@@ -9,6 +9,7 @@ import { dateFields } from './calendar';
 import { fileKind } from './files';
 import { coverOf } from './media';
 import { isPlace } from './places';
+import type { PageBlock } from './templates';
 import { TREE_TYPE } from './trees';
 import type { AlvObject, Id, ObjectType, ViewDef, ViewRenderer } from './types';
 import { isPlainWay, type Kind } from './ways';
@@ -27,6 +28,18 @@ export interface Holds {
   pictures: number;
   /** Of these, files: one keeps photos as covers, and papers as lines. */
   photos: number;
+  /** A page of a notebook reads like a recipe: one can plan meals with it (decision 0057). */
+  recipes?: boolean;
+}
+
+/** At a glance, a page that asks for things to cook: reading them well is for the menu (recipes.ts). */
+const COOKED = /\d\s*(?:g|gr|kg|cl|dl|ml|l|personnes?|parts?)(?![\p{L}\p{N}])|\bc(?:\.|uill\S*) ?à ?(?:s|c)|\bpincée/iu;
+const glanced = new WeakMap<object, boolean>();
+function looksCooked({ content }: AlvObject): boolean {
+  if (!Array.isArray(content)) return false;
+  let seen = glanced.get(content);
+  if (seen === undefined) glanced.set(content, (seen = content.some((b: PageBlock) => (b.type === 'sheet:checklist' || b.type === 'sheet:shape' || b.type === 'sheet:text') && COOKED.test(JSON.stringify([b.content, b.children ?? []])))));
+  return seen;
 }
 
 const DRAWN = new Set(['media_item', 'video', 'design', 'model3d']);
@@ -35,6 +48,7 @@ export function holdsIn(objects: readonly AlvObject[], kinds: readonly Kind[], t
   let dated = false;
   let pictures = 0;
   let photos = 0;
+  let recipes = false;
   for (const o of objects) {
     const type = typeOf(o);
     if (!type) continue;
@@ -44,11 +58,12 @@ export function holdsIn(objects: readonly AlvObject[], kinds: readonly Kind[], t
       return typeof value === 'string' && value !== '' && (d.source !== 'catalog' || (lastDay(value) ?? '') >= today);
     });
     const photo = type.key === 'file' && fileKind(o.title, typeof o.properties.mime === 'string' ? o.properties.mime : '') === 'image';
+    if (type.key === 'sheet') recipes ||= looksCooked(o);
     if (photo) photos++;
     if (photo || DRAWN.has(type.key) || coverOf(o)) pictures++;
   }
   const trees = objects.some((o) => o.typeId === TREE_TYPE);
-  return { kinds, cells: home || trees || objects.some(isPlace), through: home || trees || objects.some((o) => isPlace(o) && o.typeId === PLACE_TYPE), dated, pictures, photos };
+  return { kinds, cells: home || trees || objects.some(isPlace), through: home || trees || objects.some((o) => isPlace(o) && o.typeId === PLACE_TYPE), dated, pictures, photos, ...(recipes ? { recipes } : {}) };
 }
 
 /** How one looks at things of a kind, when there is nothing else. */
@@ -63,6 +78,7 @@ const OF_KIND: Record<string, ViewRenderer> = {
   model3d: 'gallery',
   note: 'canvas',
   event: 'calendar',
+  meal: 'menu',
   // Its issues.
   repository: 'kanban',
 };
@@ -94,6 +110,8 @@ export const staysIn = (renderer: ViewRenderer, holds: Holds): boolean => SHOWS_
 
 /** A page holds more than a line does. */
 const HEAVY = new Set<ViewRenderer>(['notebook', 'pages']);
+/** There are fourteen more meals each week: they do not make a notebook a menu. */
+const weightOf = (way: ViewRenderer) => (HEAVY.has(way) ? 3 : way === 'menu' ? 0.1 : 1);
 
 /** From the one that is most about what is there. */
 export function byWeight(holds: Holds): ViewRenderer[] {
@@ -103,7 +121,7 @@ export function byWeight(holds: Holds): ViewRenderer[] {
   for (const k of holds.kinds) {
     const way = wayOf(k, holds);
     const n = mine ? (k.quiet ? 0 : (k.own ?? k.count)) : k.count;
-    weights.set(way, (weights.get(way) ?? 0) + n * (HEAVY.has(way) ? 3 : 1));
+    weights.set(way, (weights.get(way) ?? 0) + n * weightOf(way));
   }
   return [...weights].sort((a, b) => b[1] - a[1]).map(([way]) => way);
 }
@@ -134,7 +152,10 @@ const isKept = (v: ViewDef, holds: Holds, placed?: ReadonlySet<Id>, main?: Main)
 const NOT_DATED = new Set(['sheet', 'file', 'model3d', 'commit', 'person']);
 /** Whether to offer a way that has no tab: it would show what is there. One made for something else would only be empty (decision 0052). */
 const offers = (v: ViewDef, holds: Holds): boolean =>
-  staysIn(v.renderer, holds) || (v.renderer === 'calendar' && holds.kinds.some((k) => !NOT_DATED.has(k.type.key))) || (v.renderer === 'kanban' && holds.kinds.some((k) => chooses(k.type)));
+  staysIn(v.renderer, holds) ||
+  (v.renderer === 'menu' && Boolean(holds.recipes)) ||
+  (v.renderer === 'calendar' && holds.kinds.some((k) => !NOT_DATED.has(k.type.key))) ||
+  (v.renderer === 'kanban' && holds.kinds.some((k) => chooses(k.type)));
 
 /**
  * `placed`: the canvases where there are things. `openId`: the view that is open

@@ -9,7 +9,7 @@ import { CELLS, byWeight, type Holds } from './tabs';
 import type { Id, ObjectType, ViewDef, ViewRenderer } from './types';
 import type { Kind } from './ways';
 
-export type FormKey = 'free' | 'notebook' | 'tasks' | 'library' | 'documents' | 'agenda' | 'board' | 'files';
+export type FormKey = 'free' | 'notebook' | 'menu' | 'tasks' | 'library' | 'documents' | 'agenda' | 'board' | 'files';
 
 export interface Form {
   key: FormKey;
@@ -27,6 +27,7 @@ export interface Form {
 export const FORMS: readonly Form[] = [
   { key: 'free', name: 'Un peu de tout', more: 'D’autres alvéoles, ou des choses mélangées' },
   { key: 'notebook', name: 'Carnet', more: 'Recettes, voyage, artbook : des pages à composer', icon: 'notebook', way: 'notebook', makes: 'sheet' },
+  { key: 'menu', name: 'Menu de la semaine', more: 'Les repas et la liste de courses, à partir de tes recettes', icon: 'utensils', way: 'menu', makes: 'meal' },
   { key: 'tasks', name: 'Tâches', more: 'À faire, en cours, fait', icon: 'square-check', way: 'kanban', makes: 'task' },
   { key: 'library', name: 'Jeux, films, livres', more: 'Leurs couvertures, et où tu en es', icon: 'clapperboard', way: 'gallery', makes: 'media_item' },
   { key: 'documents', name: 'Documents', more: 'Du texte, des documents dans des documents', icon: 'file-text', way: 'pages', makes: 'document' },

@@ -71,11 +71,19 @@ export const toObjectType = (r: WithId<ObjectTypeRow>): ObjectType => {
   };
 };
 
-export const toObject = (r: WithId<ObjectRow>): AlvObject => ({
+/**
+ * The name of a meal that has none of its own is that of its recipe (decision
+ * 0057), read where it is written; of one that cannot be read, the name it had.
+ */
+export const dish = (o = 'objects') => `CASE WHEN ${o}.type_id = 'type.meal' AND coalesce(${o}.title, '') = '' THEN coalesce(
+  (SELECT r.title FROM relations l JOIN objects r ON r.id = l.to_id WHERE l.from_id = ${o}.id AND l.type_id = 'relation.cooks' AND coalesce(r.title, '') <> '' ORDER BY l.created_at LIMIT 1),
+  json_extract(${o}.properties, '$.dish')) END`;
+
+export const toObject = (r: WithId<ObjectRow> & { dish?: string | null }): AlvObject => ({
   id: r.id,
   spaceId: r.space_id ?? '',
   typeId: readTypeId(r.type_id ?? ''),
-  title: r.title ?? '',
+  title: r.dish || (r.title ?? ''),
   properties: parseJson(r.properties, {}),
   content: parseJson(r.content, null),
   createdAt: r.created_at ?? '',

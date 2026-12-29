@@ -1,4 +1,4 @@
-import { contentOf, formatWhen, isAgendaOnly, isPlace, tickOf, todayItems, type AlvObject, type SpaceKind, type TodayItem } from '@alvea/model';
+import { contentOf, formatWhen, isAside, isPlace, tickOf, todayItems, type AlvObject, type SpaceKind, type TodayItem } from '@alvea/model';
 import { ArrowRight, Plus } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useMyRecent, useViews, type TypeIndex } from '../data/hooks';
@@ -92,7 +92,7 @@ function Recent({ here, types }: { here: Here; types: TypeIndex }) {
   const { objects, parents } = here.places;
   const shown = useMemo(() => {
     const quiet = quietIn(types);
-    return recent.map((id) => objects.get(id)).filter((o): o is AlvObject => o !== undefined && !o.deletedAt && !quiet(o) && !isAgendaOnly(o) && !isPlace(o)).slice(0, RECENT);
+    return recent.map((id) => objects.get(id)).filter((o): o is AlvObject => o !== undefined && !o.deletedAt && !quiet(o) && !isAside(o) && !isPlace(o)).slice(0, RECENT);
   }, [recent, objects, types]);
   if (shown.length === 0) return null;
   const where = (o: AlvObject) => objects.get(parents.get(o.id) ?? '')?.title || here.spaces.find((s) => s.id === o.spaceId)?.name;

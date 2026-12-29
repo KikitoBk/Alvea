@@ -1,4 +1,4 @@
-import { isAgendaOnly } from './agenda';
+import { isAside } from './agenda';
 import { QUIET_TYPE_KEYS } from './base-types';
 import { asList, coercePropertyValue, isEmptyValue } from './properties';
 import { occurrences, repeats, shownValue } from './repeat';
@@ -114,7 +114,7 @@ export function runQuery(
     if (o.deletedAt || (query.within && !members.has(o.id))) return false;
     const type = typesById.get(o.typeId);
     if (typeKeys ? !type || !typeKeys.has(type.key) : type && QUIET_TYPE_KEYS.has(type.key)) return false;
-    if (!agendas && (!typeKeys || query.mixed) && isAgendaOnly(o)) return false;
+    if (!agendas && (!typeKeys || query.mixed) && isAside(o)) return false;
     return filters.every((f) => matchesFilter(o, f, type));
   });
 

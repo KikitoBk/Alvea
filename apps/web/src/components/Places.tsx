@@ -1,4 +1,4 @@
-import { FORMS, SHEET_TYPE, TREE_TYPE, addDays, calendarItems, contentOf, coverOf, dayOf, formatWhen, insideOf, isAgendaOnly, isPage, isPlace, isWritten, kindsIn, seeThrough, type AlvObject, type Form, type FormKey, type Id, type PropertyValues, type Space, type SpaceKind, type ViewRenderer } from '@alvea/model';
+import { FORMS, SHEET_TYPE, TREE_TYPE, addDays, calendarItems, contentOf, coverOf, dayOf, formatWhen, insideOf, isAgendaOnly, isAside, isPage, isPlace, isWritten, kindsIn, seeThrough, type AlvObject, type Form, type FormKey, type Id, type PropertyValues, type Space, type SpaceKind, type ViewRenderer } from '@alvea/model';
 import { ArrowRight, CalendarDays, ChevronRight, FileText, Hexagon as HexIcon, Plus, SlidersHorizontal } from 'lucide-react';
 import { Suspense, useCallback, useMemo, type ReactNode } from 'react';
 import { DOOR_NAMES, useHere, type Here, type Step } from '../data/places';
@@ -86,6 +86,7 @@ function Beginning({ here, space, onCreate, onMake, onFiles }: { here: Here; spa
   const first: Record<FormKey, () => void> = {
     free: () => setSpaceDialog({ mode: 'create' }),
     notebook: () => setSheetDialog({ spaceId: space.id, placeId }),
+    menu: () => undefined,
     tasks: () => undefined,
     library: () => setAddDialog({ spaceId: space.id, placeId }),
     documents: () => onMake('document'),
@@ -150,7 +151,7 @@ function Inside({ here, space, types, onCreate, onMake }: { here: Here; space: S
   // Films, games, books: their covers. The rest: a few lines. The hundreds an agenda brings: what comes next.
   const media = content.others.filter((o) => MEDIA.has(o.typeId));
   const sheets = content.others.filter((o) => o.typeId === SHEET_TYPE);
-  const rest = content.others.filter((o) => !MEDIA.has(o.typeId) && o.typeId !== SHEET_TYPE && !isTree(o) && !isAgendaOnly(o));
+  const rest = content.others.filter((o) => !MEDIA.has(o.typeId) && o.typeId !== SHEET_TYPE && !isTree(o) && !isAside(o));
   const hasAgenda = content.others.some(isAgendaOnly);
   const coming = useMemo(() => {
     if (!hasAgenda) return [];

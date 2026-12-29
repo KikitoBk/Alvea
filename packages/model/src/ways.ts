@@ -4,13 +4,13 @@
  * so which are in its bar (tabs.ts). They are not stored until one is set, or
  * things are placed in it. Pure.
  */
-import { isAgendaOnly } from './agenda';
+import { isAside } from './agenda';
 import { QUIET_TYPE_KEYS } from './base-types';
 import { MEDIA_KINDS } from './media';
 import type { AlvObject, Id, ObjectType, PropertyValues, ViewConfig, ViewDef, ViewQuery, ViewRenderer } from './types';
 import { RENDERER_LABELS } from './views';
 
-export const WAYS: readonly ViewRenderer[] = ['notebook', 'pages', 'gallery', 'kanban', 'list', 'calendar', 'timeline', 'table', 'canvas', 'graph', 'dashboard'];
+export const WAYS: readonly ViewRenderer[] = ['notebook', 'pages', 'menu', 'gallery', 'kanban', 'list', 'calendar', 'timeline', 'table', 'canvas', 'graph', 'dashboard'];
 
 const wayConfig = (renderer: ViewRenderer, placeId: Id | null): ViewConfig => ({ way: true, ...(placeId ? { place: placeId } : {}), ...(renderer === 'dashboard' ? { groupBy: 'status' } : {}) });
 
@@ -76,7 +76,8 @@ export interface ViewPlace {
 export function viewsHere(stored: readonly ViewDef[], { spaceId, placeId }: ViewPlace, me: Id, asked?: Id): ViewDef[] {
   const mine = stored.filter((v) => v.spaceId === spaceId && (v.config.place ?? null) === placeId);
   const taken = new Set<Id>();
-  const ways = WAYS.map((renderer): ViewDef => {
+  // What one eats is planned in an alvéole, with those who are in it (decision 0057).
+  const ways = WAYS.filter((renderer) => renderer !== 'menu' || spaceId !== null).map((renderer): ViewDef => {
     const kept = mine.find((v) => v.renderer === renderer && v.config.way) ?? mine.find((v) => v.renderer === renderer && OLD_NAMES[renderer]?.includes(v.name));
     const base = { spaceId, name: RENDERER_LABELS[renderer], renderer, position: -1 };
     if (kept) taken.add(kept.id);
@@ -137,7 +138,7 @@ export function kindsIn(objects: readonly AlvObject[], typeOf: (o: AlvObject) =>
     if (type.key === PLACE_KEY && [o.properties.status, o.properties.due, o.properties.date].some((x) => x != null)) followed = true;
     const of = type.key === 'media_item' ? MEDIA_KINDS.find((k) => k.kind === o.properties.media_kind) : undefined;
     const key = kindKey(type.key, o.properties);
-    if (!isAgendaOnly(o)) own.set(key, (own.get(key) ?? 0) + 1);
+    if (!isAside(o)) own.set(key, (own.get(key) ?? 0) + 1);
     const known = kinds.get(key);
     if (known) known.count++;
     else kinds.set(key, { key, label: of?.plural ?? (type.pluralName || type.name), one: of?.label ?? type.name, type, ...(of ? { media: of.kind } : {}), count: 1 });
@@ -196,7 +197,7 @@ export function seeThrough(view: ViewDef, there: readonly Kind[], chosen: string
   if (view.query.typeKeys?.length) return { view, kinds: [], kind: null };
   const { renderer } = view;
   // Columns are those of one kind: a game is never "to review".
-  const kinds = renderer === 'kanban' ? there.filter((k) => choiceOf(k.type, view.config.groupBy)) : renderer === 'pages' || renderer === 'notebook' ? [] : [...there];
+  const kinds = renderer === 'kanban' ? there.filter((k) => choiceOf(k.type, view.config.groupBy)) : renderer === 'pages' || renderer === 'notebook' || renderer === 'menu' ? [] : [...there];
   const kind = kinds.find((k) => k.key === chosen) ?? (renderer === 'kanban' ? (kinds[0] ?? null) : null);
   // Everything there is, but the alvéoles themselves: their own chip shows them.
   const told = kinds.filter((k) => k.type.key !== PLACE_KEY);

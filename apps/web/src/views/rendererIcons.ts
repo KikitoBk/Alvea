@@ -1,5 +1,5 @@
 import type { ViewRenderer } from '@alvea/model';
-import { CalendarDays, ChartNoAxesGantt, Columns3, Frame, GalleryVerticalEnd, LayoutDashboard, List, ListTree, Network, NotebookText, Table2 } from 'lucide-react';
+import { CalendarDays, ChartNoAxesGantt, Columns3, Frame, GalleryVerticalEnd, LayoutDashboard, List, ListTree, Network, NotebookText, Table2, Utensils } from 'lucide-react';
 
 /** One icon per way of looking at data: tabs, settings. */
 export const RENDERER_ICONS: Record<ViewRenderer, typeof Table2> = {
@@ -14,4 +14,5 @@ export const RENDERER_ICONS: Record<ViewRenderer, typeof Table2> = {
   gallery: GalleryVerticalEnd,
   pages: ListTree,
   notebook: NotebookText,
+  menu: Utensils,
 };

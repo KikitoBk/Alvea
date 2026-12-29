@@ -4,6 +4,7 @@
  * the rest of what it brought; what one adds (a page, tags, links) is one's
  * own, and stays. Pure: the calls are in apps/web/src/data/agenda.ts.
  */
+import { isMeal } from './meals';
 import { occurrenceNow, occurrences, readIcalTime, readRule, REPEAT_KEY, repeatOf, repeats } from './repeat';
 import type { AlvObject, Id, ObjectType, PropertyDef, PropertyValue, PropertyValues } from './types';
 import { addDays, dayOf, momentOf, parseWhen, spanOf, writeWhen } from './when';
@@ -105,6 +106,8 @@ export const hasOwn = (o: Pick<AlvObject, 'properties' | 'content'>): boolean =>
 
 /** What comes in numbers from an agenda, and has nothing of one's own: it does not go among the rest. */
 export const isAgendaOnly = (o: Pick<AlvObject, 'id' | 'properties' | 'content'>): boolean => isFromGoogle(o) && !hasOwn(o);
+/** Nor do the meals of each week (decision 0057): both are looked for by their date, on the menu, in a calendar. */
+export const isAside = (o: Pick<AlvObject, 'id' | 'typeId' | 'properties' | 'content'>): boolean => isAgendaOnly(o) || (isMeal(o) && !(Array.isArray(o.content) && o.content.length > 0));
 
 const variants = new WeakMap<ObjectType, ObjectType>();
 /** The type of an object that comes from Google: the same, with what Google brought to be read only. */

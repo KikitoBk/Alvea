@@ -1,4 +1,4 @@
-import { baseRelationTypeId, isAgendaOnly, isFromGoogle, isPage, isTags, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SHEET_TYPE, startsAs, SUBPAGE, tagsOf, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
+import { baseRelationTypeId, isAside, isFromGoogle, isPage, isTags, isWritten, newPageView, PAGE_RENDERERS, PAGE_VIEW, pagesIn, PLACE_TYPE, SHEET_TYPE, startsAs, SUBPAGE, tagsOf, templateLink, type Id, type TemplateLink, type ViewRenderer } from '@alvea/model';
 import { ArchiveRestore, ArrowLeft, FilePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DesignPreview } from '../components/Designs';
@@ -92,7 +92,7 @@ export function PageView({ id, types }: { id: Id; types: TypeIndex }) {
       [...index.values()]
         .filter((o) => o.id !== id && types.of(o)?.key !== 'commit')
         // The hundreds an agenda brings come after one's own things; what is here, and what one just worked on, before the rest.
-        .sort((a, b) => Number(isAgendaOnly(a)) - Number(isAgendaOnly(b)) || Number(b.spaceId === spaceId) - Number(a.spaceId === spaceId) || b.updatedAt.localeCompare(a.updatedAt))
+        .sort((a, b) => Number(isAside(a)) - Number(isAside(b)) || Number(b.spaceId === spaceId) - Number(a.spaceId === spaceId) || b.updatedAt.localeCompare(a.updatedAt))
         .map((o) => {
           const type = types.of(o);
           const typeName = type?.name ?? 'Objet';

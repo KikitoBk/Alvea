@@ -1,4 +1,4 @@
-import { insideOf, isAgendaOnly, matches, search, searchWords, isPlace, QUIET_TYPE_KEYS, saysWhole, type AlvObject, type Hit, type HitKind, type Mark, type SearchCache, type Space } from '@alvea/model';
+import { insideOf, isAside, matches, search, searchWords, isPlace, QUIET_TYPE_KEYS, saysWhole, type AlvObject, type Hit, type HitKind, type Mark, type SearchCache, type Space } from '@alvea/model';
 import { Command } from 'cmdk';
 import { Check, ChevronDown, Palette, Search } from 'lucide-react';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -97,7 +97,7 @@ function Results({ spaces, types, onFirst, ...calls }: Props & { onFirst(value: 
 
   const recent = useMemo(() => {
     if (asked) return [];
-    const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.of(o)?.key ?? '') || o.typeId === 'type.component' || o.typeId === 'type.person' || o.id.startsWith('github:') || isAgendaOnly(o);
+    const quiet = (o: AlvObject) => QUIET_TYPE_KEYS.has(types.of(o)?.key ?? '') || o.typeId === 'type.component' || o.typeId === 'type.person' || o.id.startsWith('github:') || isAside(o);
     return [...objects.values()].filter((o) => !quiet(o)).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, 5);
   }, [asked, objects, types]);
 

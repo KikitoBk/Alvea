@@ -8,7 +8,7 @@ import { TypeIcon, typeColor } from './ui';
 
 /** What one makes oneself, by what it is for. The rest comes from a file, a catalogue or GitHub. */
 export const MAKE = {
-  work: ['task', 'event', 'feature', 'bug', 'milestone', 'decision'],
+  work: ['task', 'event', 'meal', 'feature', 'bug', 'milestone', 'decision'],
   write: ['document', 'sheet', 'note', 'design', 'diagram', 'family_tree', 'asset'],
 } as const;
 /** What one makes most often, wherever one is. */
@@ -119,7 +119,7 @@ function Choices({ types, target, main, onMain, onCreate, onFiles, close }: Maki
       </div>
       {whole && (
         <div className="mt-1.5 columns-2 gap-2 border-t border-line pt-1.5">
-          <MenuGroup title="Travail">
+          <MenuGroup title="S’organiser">
             {rest(MAKE.work)}
             <MenuItem icon={<TypeIcon name="circle-dot" size={16} />} color={typeColor({ key: 'issue' })} onClick={run(() => onCreate('issue'))}>
               Issues GitHub…

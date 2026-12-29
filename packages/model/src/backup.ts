@@ -1,5 +1,6 @@
 import type { Id } from './types';
 import type { Row, TableRows } from './sync';
+import { isShopRow } from './meals';
 import { isTreeRow, treeRowId } from './trees';
 import { pageBlocks, pageContent, pagePrint, templateLink } from './templates';
 
@@ -272,7 +273,7 @@ export function planRestore(backup: Backup, here: TableRows, { spaces, back, me,
       continue;
     }
     const view = placed.get(String(i.view_id));
-    if (!view || !exists(i.object_id)) continue;
+    if (!view || !(exists(i.object_id) || isShopRow(i as { object_id?: unknown }))) continue;
     const id = `${view.id}.${String(i.object_id)}`;
     const is = items.get(id);
     if (is) {

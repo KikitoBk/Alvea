@@ -51,8 +51,8 @@ export function FilterBar({
   const saved = view.query.filters ?? [];
   // One being written in the settings says nothing yet.
   const said = (f: Filter) => (Array.isArray(f.value) ? f.value.length > 0 : f.value !== '');
-  // A notebook has its own tags above its pages, and a tree is what holds what.
-  const can = view.renderer !== 'notebook' && view.renderer !== 'pages' && (all.length > 1 || quick.length > 0);
+  // A notebook has its own tags above its pages, a tree is what holds what, and a menu is a week.
+  const can = view.renderer !== 'notebook' && view.renderer !== 'pages' && view.renderer !== 'menu' && (all.length > 1 || quick.length > 0);
   const some = quick.length > 0 || saved.some(said);
   const word = (f: Filter) => sayFilter(f, defs.get(f.field) ?? (f.field === 'title' ? { label: 'Titre', kind: 'text' } : undefined));
 

@@ -19,7 +19,7 @@ export function libraryKind(view: ViewDef | undefined, types: TypeIndex): AddKin
 
 /** Whether a name is all it takes to make one there. */
 export function startsByName(view: ViewDef, types: TypeIndex): boolean {
-  return libraryKind(view, types) === null && !['issue', 'sheet', 'pull_request', 'note', 'file', 'model3d'].includes(defaultTypeFor(view, types)?.key ?? '');
+  return libraryKind(view, types) === null && !['issue', 'sheet', 'meal', 'pull_request', 'note', 'file', 'model3d'].includes(defaultTypeFor(view, types)?.key ?? '');
 }
 
 /** Making something from a view: of its type, in what it shows. `made` says what to do with it once there. */
@@ -55,6 +55,11 @@ export function useCreate(given: { view: ViewDef | undefined; types: TypeIndex; 
     // Starts from a template, never as an object with nothing to show.
     if (type.key === 'sheet') {
       useUi.getState().setSheetDialog({ spaceId, placeId: (typeKey ? placeId : within) ?? insideId, scan });
+      return undefined;
+    }
+    // A recipe, or a few words: chosen, never an empty one to fill in.
+    if (type.key === 'meal') {
+      useUi.getState().setMealDialog({ spaceId, placeId: (typeKey ? placeId : within) ?? insideId });
       return undefined;
     }
     // Made among what one keeps to: it has what they all have, or it would vanish as it comes.

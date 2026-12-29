@@ -19,6 +19,7 @@ export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   timeline: 'Frise',
   pages: 'Documents',
   notebook: 'Pages',
+  menu: 'Menu',
 };
 
 /**

@@ -7,6 +7,7 @@ import { useDb, type TypeIndex } from '../data/hooks';
 import { useHere } from '../data/places';
 import { movePage, shelf, useNotebook, usePageLayouts } from '../data/sheets';
 import { useLetGo } from '../components/Carry';
+import { TagChips } from '../components/TagChips';
 import { release, take } from '../state/carry';
 import { useUi } from '../state/ui';
 import { ExportPdf } from './ExportPdf';
@@ -68,18 +69,7 @@ export default function NotebookView({ view, objects, types, spaceId }: { view: 
         <button type="button" onClick={() => shown[0] && openPage(shown[0].id)} className="btn-amber flex h-10 shrink-0 items-center justify-center gap-2 rounded-full px-4 font-semibold">
           <BookOpen size={17} /> Lire
         </button>
-        {tags.length > 0 && (
-          <div role="group" aria-label="Tags" className="flex min-w-0 gap-1.5 overflow-x-auto py-1 [scrollbar-width:none]">
-            <Chip on={chosen.length === 0} onClick={() => setChosen([])}>
-              Tout
-            </Chip>
-            {tags.map(({ tag, count }) => (
-              <Chip key={tag} on={chosen.includes(tag)} count={count} onClick={() => setChosen((c) => (c.includes(tag) ? c.filter((t) => t !== tag) : [...c, tag]))}>
-                {tag}
-              </Chip>
-            ))}
-          </div>
-        )}
+        <TagChips tags={tags} chosen={chosen} onChange={setChosen} />
         <ExportPdf pages={shown} name={[name, ...chosen].join(', ')} />
       </div>
       <DndContext sensors={sensors} onDragStart={pick} onDragCancel={() => (setCarried(null), void release())} onDragEnd={(e) => (setCarried(null), !letGo() && e.over && drop(String(e.active.id), String(e.over.id)))}>
@@ -96,15 +86,6 @@ export default function NotebookView({ view, objects, types, spaceId }: { view: 
         {createPortal(<DragOverlay className="in-hand" dropAnimation={{ duration: 160 }}>{held && <Sheet page={held} width={width} className="rotate-2 shadow-2xl" />}</DragOverlay>, document.body)}
       </DndContext>
     </div>
-  );
-}
-
-function Chip({ on, count, onClick, children }: { on: boolean; count?: number; onClick(): void; children: string }) {
-  return (
-    <button type="button" aria-pressed={on} aria-label={children} onClick={onClick} className={`glass-lite shrink-0 rounded-full px-3.5 py-1.5 text-[13.5px] font-medium transition-colors ${on ? 'ui-active' : 'text-ink-muted hover:text-ink'}`}>
-      {children}
-      {count !== undefined && <span className="ml-1.5 tabular-nums opacity-60">{count}</span>}
-    </button>
   );
 }
 

@@ -3,7 +3,7 @@ import type { PowerSyncDatabase } from '@powersync/web';
 import { useMemo } from 'react';
 import { isFromGoogle, typeFromGoogle, typesIn, type AlvObject, type Id, type ObjectType, type Relation, type RelationType, type Space, type ViewDef, lifeIn, personIn, viewsHere, type Life } from '@alvea/model';
 import { currentUserId } from './user';
-import { toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
+import { dish, toActivity, toCached, toGitHubName, toObject, toObjectType, toOutboxEntry, toRelation, toRelationType, toSpace, toView, toViewLayout, type OutboxEntry } from './rows';
 
 /**
  * Reactive reads. Each hook re-renders when its tables change, whoever made
@@ -76,15 +76,15 @@ export function useRelationTypes(): Map<Id, RelationType> {
 export function useObjects(spaceId: Id | null): AlvObject[] {
   const { data, isLoading } = useQuery(
     spaceId === null
-      ? 'SELECT * FROM objects WHERE deleted_at IS NULL'
-      : 'SELECT * FROM objects WHERE deleted_at IS NULL AND space_id = ?',
+      ? `SELECT *, ${dish()} AS dish FROM objects WHERE deleted_at IS NULL`
+      : `SELECT *, ${dish()} AS dish FROM objects WHERE deleted_at IS NULL AND space_id = ?`,
     spaceId === null ? [] : [spaceId],
   );
   return useMemo(() => (isLoading ? UNREAD : data.map(toObject)), [data, isLoading]);
 }
 
 export function useObject(id: Id | null): AlvObject | null {
-  const { data } = useQuery('SELECT * FROM objects WHERE id = ?', [id ?? '']);
+  const { data } = useQuery(`SELECT *, ${dish()} AS dish FROM objects WHERE id = ?`, [id ?? '']);
   return useMemo(() => (data[0] ? toObject(data[0]) : null), [data]);
 }
 
@@ -97,7 +97,7 @@ export interface TrashedObject {
 /** What is in the trash, last one first. */
 export function useTrash(spaceId: Id | null): TrashedObject[] {
   const { data } = useQuery(
-    `SELECT o.*, (SELECT a.user_id FROM activity a WHERE a.object_id = o.id AND a.action = 'delete' ORDER BY a.at DESC LIMIT 1) AS trashed_by
+    `SELECT o.*, ${dish('o')} AS dish, (SELECT a.user_id FROM activity a WHERE a.object_id = o.id AND a.action = 'delete' ORDER BY a.at DESC LIMIT 1) AS trashed_by
      FROM objects o WHERE o.deleted_at IS NOT NULL AND json_extract(o.properties, '$.erased') IS NULL AND (?1 IS NULL OR o.space_id = ?1) ORDER BY o.deleted_at DESC`,
     [spaceId],
   );

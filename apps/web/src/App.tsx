@@ -56,6 +56,7 @@ const AddMedia = lazy(() => import('./components/AddMedia'));
 const MediaAccounts = lazy(() => import('./components/MediaAccounts'));
 const TypesDialog = lazy(() => import('./components/Types'));
 const NewSheet = lazy(() => import('./notebook/NewSheet'));
+const MealDialog = lazy(() => import('./menu/MealDialog'));
 const BackupDialog = lazy(() => import('./components/BackupDialog'));
 const EpubReader = lazy(() => import('./pages/EpubReader'));
 const DesignEditor = lazy(() => import('./pages/DesignEditor'));
@@ -176,6 +177,7 @@ function Workspace() {
   const addDialog = useUi((s) => s.addDialog);
   const issuesDialog = useUi((s) => s.issuesDialog);
   const sheetDialog = useUi((s) => s.sheetDialog);
+  const mealDialog = useUi((s) => s.mealDialog);
   const typeDialog = useUi((s) => s.typeDialog);
   const accountsOpen = useUi((s) => s.accountsOpen);
   const accountsReturned = useMediaAccounts((s) => s.returned);
@@ -223,7 +225,7 @@ function Workspace() {
   const { drawn, chosen } = useMemo(() => {
     if (!seen) return { drawn: undefined, chosen: {} };
     const defs = filterDefs(viewTypes(seen.view, types));
-    const chosen = seen.view.renderer === 'notebook' || seen.view.renderer === 'pages' ? {} : fitChosen(kept, defs);
+    const chosen = seen.view.renderer === 'notebook' || seen.view.renderer === 'pages' || seen.view.renderer === 'menu' ? {} : fitChosen(kept, defs);
     const filters = asFilters(chosen, defs);
     return { drawn: filters.length > 0 ? { ...seen.view, query: { ...seen.view.query, filters: [...(seen.view.query.filters ?? []), ...filters] } } : seen.view, chosen };
   }, [seen, kept, types]);
@@ -416,6 +418,7 @@ function Workspace() {
         {typeDialog && <TypesDialog types={allTypes} defaultSpaceId={target?.id ?? null} />}
         {issuesDialog && <IssuesDialog request={issuesDialog} />}
         {sheetDialog && <NewSheet request={sheetDialog} types={allTypes} />}
+        {mealDialog && <MealDialog request={mealDialog} types={allTypes} />}
         {addDialog && <AddMedia request={addDialog} defaultSpaceId={target?.id ?? null} />}
         {(accountsOpen || accountsReturned || agendaReturned) && <MediaAccounts defaultSpaceId={target?.id ?? null} />}
         <Designs types={types} />

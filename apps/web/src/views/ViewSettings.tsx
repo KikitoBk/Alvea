@@ -33,7 +33,7 @@ import { createView, deleteView, updateView } from '../data/repo';
 import { useUi } from '../state/ui';
 import { propertyColumns, useViewObjects, viewTypes } from './viewModel';
 
-const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'timeline', 'canvas', 'gallery', 'graph', 'dashboard', 'pages', 'notebook'];
+const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'timeline', 'canvas', 'gallery', 'graph', 'dashboard', 'pages', 'notebook', 'menu'];
 
 const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
 
@@ -181,7 +181,7 @@ export function ViewSettings({
 
       {!way && <Section title="Affichage">
         <div role="radiogroup" aria-label="Affichage" className={`grid ${inPage ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-4 sm:grid-cols-6'} gap-1 rounded-2xl bg-well p-1`}>
-          {(inPage ? PAGE_RENDERERS : RENDERERS).map((r) => {
+          {(inPage ? PAGE_RENDERERS : stored.spaceId === null ? RENDERERS.filter((r) => r !== 'menu') : RENDERERS).map((r) => {
             const Icon = RENDERER_ICONS[r];
             const active = view.renderer === r;
             return (
