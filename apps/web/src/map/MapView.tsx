@@ -46,7 +46,12 @@ const room = (map: Map) => {
   const low = map.getContainer().parentElement?.querySelector('.map-controls')?.getBoundingClientRect();
   const under = low ? window.innerHeight - low.top : parseFloat(p.bottom);
   // A name goes under a point, and half of it on each side.
-  return { top: parseFloat(p.top) + 26, left: parseFloat(p.left) + 34, right: Math.max(parseFloat(p.right), panel) + 40, bottom: under + 58 };
+  const [top, bottom] = [parseFloat(p.top) + 26, under + 58];
+  const [left, right] = [parseFloat(p.left) + 34, Math.max(parseFloat(p.right), panel) + 40];
+  // On a phone laid on its side they would leave nothing: a third of it stays for the map.
+  const { clientWidth: w, clientHeight: h } = map.getContainer();
+  const [x, y] = [Math.min(1, (w * 0.66) / (left + right)), Math.min(1, (h * 0.66) / (top + bottom))];
+  return { top: top * y, left: left * x, right: right * x, bottom: bottom * y };
 };
 
 function fitTo(map: Map, points: readonly GeoPoint[], maxZoom: number, duration = 650) {

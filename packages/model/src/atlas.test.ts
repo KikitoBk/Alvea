@@ -122,6 +122,14 @@ describe('a journey', () => {
   });
 });
 
+describe('a name given to several points', () => {
+  const at = (name: string, lat: number, lon: number) => ({ deletedAt: null, properties: { place: `${name} geo:${lat},${lon}` } });
+  it('is one place in a town, wherever the points fall, and another one far from there', () => {
+    const known = knownPlaces([at('Lisbonne', 38.7139, -9.1334), at('Lisbonne', 38.6916, -9.216), at('lisbonne', 38.7512, -9.1501), at('Lisbonne', 43.6, 1.44)]);
+    expect(known.map((k) => k.count)).toEqual([3, 1]);
+  });
+});
+
 describe('the places one has', () => {
   const objects = [obj('a', { place: 'Rome geo:41.9028,12.4964' }), obj('b', { place: 'rome geo:41.9,12.5' }), obj('c', { place: 'Saint-Étienne geo:45.44,4.39' }), obj('d', { place: 'Nulle part' }), obj('e', { place: 'Oublié geo:1,1' }, 'event', { deletedAt: '2026-01-01' })];
   const known = knownPlaces(objects);

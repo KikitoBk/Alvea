@@ -261,19 +261,23 @@ export interface Known {
   /** How many things are there. */
   count: number;
 }
+/** As wide as a large town: the photographs of one bear its name, each at its own point. */
+const SAME_NAME = 15_000;
 /** The places of what one has, the most used first: looked for once, never again. */
 export function knownPlaces(objects: Iterable<Pick<AlvObject, 'properties' | 'deletedAt'>>): Known[] {
-  const by = new Map<string, Known>();
+  const by = new Map<string, Known[]>();
   for (const o of objects) {
     const where = o.deletedAt ? null : whereIs(o);
     if (!where?.at || !where.name) continue;
     // A name is one place; the same one far from there is another.
-    const key = `${fold(where.name)} ${where.at.lat.toFixed(1)} ${where.at.lon.toFixed(1)}`;
-    const known = by.get(key);
+    const at = where.at;
+    const key = fold(where.name);
+    const same = by.get(key) ?? [];
+    const known = same.find((k) => apart(k.at, at) < SAME_NAME);
     if (known) known.count++;
-    else by.set(key, { name: where.name, at: where.at, count: 1 });
+    else by.set(key, [...same, { name: where.name, at, count: 1 }]);
   }
-  return [...by.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'fr'));
+  return [...by.values()].flat().sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'fr'));
 }
 /** Those the words are in, the same name first. */
 export function findKnown(known: readonly Known[], text: string): Known[] {

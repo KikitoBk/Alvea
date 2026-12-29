@@ -31,7 +31,7 @@ const panelTitle = (page: Page) => page.getByTestId('context-panel').getByRole('
 test('a value typed in the panel of a page is kept, for that page alone, when one goes back to another', async ({ page }) => {
   await openAlvea(page);
   const panel = page.getByTestId('context-panel');
-  const place = panel.getByRole('textbox', { name: 'Lieu' });
+  const others = panel.getByRole('textbox', { name: 'Avec' });
   for (const name of ['Page une', 'Page deux']) {
     await create(page, 'Événement');
     await expect(panelTitle(page)).toHaveValue('');
@@ -41,13 +41,13 @@ test('a value typed in the panel of a page is kept, for that page alone, when on
     await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toHaveValue(name);
     // The page says its title: beside it, the rest.
     await expect(panelTitle(page)).toHaveCount(0);
-    await expect(place).toHaveValue('');
+    await expect(others).toHaveValue('');
   }
-  await place.fill('Au coin');
+  await others.fill('Léa et Tom');
   await page.goBack();
   await expect(page.getByRole('textbox', { name: 'Titre de la page' })).toHaveValue('Page une');
-  await expect(place).toHaveValue('');
-  await expect.poll(() => page.evaluate(async () => (await (window as unknown as { alveaTestDb: { getAll<T>(sql: string): Promise<T[]> } }).alveaTestDb.getAll<{ title: string }>("SELECT title FROM objects WHERE json_extract(properties, '$.place') = 'Au coin'")).map((r) => r.title))).toEqual(['Page deux']);
+  await expect(others).toHaveValue('');
+  await expect.poll(() => page.evaluate(async () => (await (window as unknown as { alveaTestDb: { getAll<T>(sql: string): Promise<T[]> } }).alveaTestDb.getAll<{ title: string }>("SELECT title FROM objects WHERE json_extract(properties, '$.people') = 'Léa et Tom'")).map((r) => r.title))).toEqual(['Page deux']);
 });
 
 test('what one is typing is written when the app is put away', async ({ page }) => {

@@ -388,4 +388,13 @@ test('on a phone, all of it is under the thumb', async ({ page, context }) => {
   await settled(page);
   await pin(page, 'Concert, Bordeaux').tap();
   await expect(place(page)).toHaveAccessibleName('Lieu : Bordeaux');
+  await panel(page).getByRole('button', { name: 'Fermer' }).tap();
+
+  // Laid on its side there is little height: all of them are still seen at once.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await map(page).getByRole('button', { name: 'Tout voir' }).tap();
+  await settled(page);
+  await expect(map(page).getByTestId('map-pin').first()).toBeInViewport();
+  const seen = await map(page).getByTestId('map-pin').evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return { n: Number((e as HTMLElement).dataset.count), in: r.top > 0 && r.bottom < 390 && r.left > 0 && r.right < 844 }; }));
+  expect(seen.filter((p) => p.in).reduce((n, p) => n + p.n, 0)).toBe(4);
 });

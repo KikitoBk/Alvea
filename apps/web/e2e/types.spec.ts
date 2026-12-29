@@ -106,13 +106,13 @@ test('adds properties to a built-in type, for one alvéole, and loses no value o
   const table = page.getByTestId('table-view');
   await table.getByRole('button', { name: 'Ajouter une propriété' }).click();
   const adding = page.getByRole('dialog', { name: 'Nouvelle propriété' });
-  await adding.getByRole('combobox', { name: 'Nom de la propriété' }).fill('Lieu');
+  await adding.getByRole('combobox', { name: 'Nom de la propriété' }).fill('Décor');
   await page.keyboard.press('Enter');
   await adding.getByRole('option', { name: 'Texte', exact: true }).click();
-  await expect(table.getByRole('columnheader', { name: 'Lieu' })).toBeVisible();
-  const lieu = (i: number) => page.getByTestId('table-row').nth(i).getByLabel('Lieu');
+  await expect(table.getByRole('columnheader', { name: 'Décor' })).toBeVisible();
+  const decor = (i: number) => page.getByTestId('table-row').nth(i).getByLabel('Décor');
   for (const [i, text] of ['Forêt', 'Grotte', 'Forêt'].entries()) {
-    await lieu(i).fill(text);
+    await decor(i).fill(text);
     await page.keyboard.press('Enter');
   }
 
@@ -120,17 +120,17 @@ test('adds properties to a built-in type, for one alvéole, and loses no value o
   await enter(page, 'Personnel');
   await palette(page, 'nouvelle tâche', 'Nouvelle tâche');
   await expect(panel(page).getByText('Échéance')).toBeVisible();
-  await expect(panel(page).getByText('Lieu', { exact: true })).toHaveCount(0);
+  await expect(panel(page).getByText('Décor', { exact: true })).toHaveCount(0);
 
   // Text turned into choices: each text found becomes one.
   await enter(page, 'Alvéa');
-  await expect(lieu(0)).toHaveValue('Forêt');
+  await expect(decor(0)).toHaveValue('Forêt');
   await page.getByTestId('table-row').first().locator('td').first().click({ position: { x: 5, y: 12 } });
-  await expect(panel(page).getByLabel('Lieu')).toHaveValue('Forêt');
+  await expect(panel(page).getByLabel('Décor')).toHaveValue('Forêt');
   await panel(page).getByRole('button', { name: 'Nouvelle propriété' }).click();
   await adding.getByRole('button', { name: 'Modifier ou retirer une propriété' }).click();
-  const property = dialog(page).getByTestId('own-property').filter({ hasText: 'Lieu' });
-  await property.getByRole('button', { name: /^Lieu/ }).click();
+  const property = dialog(page).getByTestId('own-property').filter({ hasText: 'Décor' });
+  await property.getByRole('button', { name: /^Décor/ }).click();
   await property.getByLabel('Sorte de propriété').selectOption({ label: 'Choix' });
   await expect(property.getByLabel('Choix Forêt')).toBeVisible();
   await expect(property.getByLabel('Choix Grotte')).toBeVisible();
@@ -138,10 +138,10 @@ test('adds properties to a built-in type, for one alvéole, and loses no value o
   // Taken away, then put back: the values were waiting.
   await property.getByRole('button', { name: 'Retirer', exact: true }).click();
   await expect(property).toHaveCount(0);
-  await expect(panel(page).getByText('Lieu', { exact: true })).toHaveCount(0);
-  await dialog(page).getByRole('button', { name: 'Lieu' }).click();
+  await expect(panel(page).getByText('Décor', { exact: true })).toHaveCount(0);
+  await dialog(page).getByRole('button', { name: 'Décor' }).click();
   await dialog(page).getByRole('button', { name: 'Fermer' }).click();
-  await expect(panel(page).getByRole('button', { name: 'Lieu' })).toHaveText('Forêt');
+  await expect(panel(page).getByRole('button', { name: 'Décor' })).toHaveText('Forêt');
 
   // The built-in types are written again at each start: what was added stays.
   await page.reload();
