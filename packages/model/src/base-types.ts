@@ -150,7 +150,7 @@ export const BASE_OBJECT_TYPES: readonly ObjectType[] = [
     icon: 'calendar',
     properties: [
       { key: 'date', label: 'Date', kind: 'date' },
-      { key: 'place', label: 'Lieu', kind: 'text' },
+      { key: 'place', label: 'Lieu', kind: 'place' },
       { key: 'people', label: 'Avec', kind: 'text' },
       { key: 'url', label: 'Lien', kind: 'url' },
       tags,

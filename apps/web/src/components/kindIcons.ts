@@ -1,5 +1,5 @@
 import type { PropertyKind } from '@alvea/model';
-import { CalendarDays, CircleChevronDown, Hash, Link, ListChecks, SquareCheck, Star, TextCursorInput, type LucideIcon } from 'lucide-react';
+import { CalendarDays, CircleChevronDown, Hash, Link, ListChecks, MapPin, SquareCheck, Star, TextCursorInput, type LucideIcon } from 'lucide-react';
 
 export const KIND_ICONS: Record<PropertyKind, LucideIcon> = {
   text: TextCursorInput,
@@ -10,4 +10,5 @@ export const KIND_ICONS: Record<PropertyKind, LucideIcon> = {
   date: CalendarDays,
   url: Link,
   rating: Star,
+  place: MapPin,
 };

@@ -33,7 +33,7 @@ import { createView, deleteView, updateView } from '../data/repo';
 import { useUi } from '../state/ui';
 import { propertyColumns, useViewObjects, viewTypes } from './viewModel';
 
-const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'timeline', 'canvas', 'gallery', 'graph', 'dashboard', 'pages', 'notebook', 'menu'];
+const RENDERERS: ViewRenderer[] = ['table', 'list', 'kanban', 'calendar', 'timeline', 'map', 'canvas', 'gallery', 'graph', 'dashboard', 'pages', 'notebook', 'menu'];
 
 const CONTROL = 'h-9 min-w-0 rounded-lg bg-field px-2.5 ring-1 ring-line outline-none ring-inset focus:ring-2 focus:ring-amber';
 

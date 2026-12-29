@@ -28,6 +28,7 @@ import {
   type Space,
   type Thing,
   type TrackSettings,
+  type ViewConfig,
   type ViewDef,
   withLives,
 } from '@alvea/model';
@@ -35,9 +36,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { MenuAt, MenuItem } from '../../components/Menu';
 import { useNarrow } from '../../components/narrow';
 import { TypeIcon, typeColor } from '../../components/ui';
-import { useChangesByHour, useDb, useLives, type TypeIndex } from '../../data/hooks';
+import { useChangesByHour, useLives, type TypeIndex } from '../../data/hooks';
 import { useHere } from '../../data/places';
-import { updateView } from '../../data/repo';
 import { useUi } from '../../state/ui';
 import { stagePadding } from '../stage';
 import { useViewObjects } from '../viewModel';
@@ -94,8 +94,7 @@ interface Latest {
  * (decision 0056). It is read from what there is, each time: where one looks is
  * the only thing of its own, and it is not kept.
  */
-export function TimelineView({ view, objects, types }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean }) {
-  const db = useDb();
+export function TimelineView({ view, objects, types, onConfig }: { view: ViewDef; objects: AlvObject[]; types: TypeIndex; spaces: Map<string, Space>; showSpace: boolean; onConfig?(config: Partial<ViewConfig>): Promise<void> }) {
   const here = useHere();
   const rows = useViewObjects(view, objects, types);
   // Commits are not things one goes through: they are told by how many there are.
@@ -151,7 +150,7 @@ export function TimelineView({ view, objects, types }: { view: ViewDef; objects:
       setTrying({ settings: next });
       writing.current++;
       window.clearTimeout(giving.current);
-      void updateView(db, view, { config: { ...view.config, tracks: next } }).finally(() => {
+      void Promise.resolve(onConfig?.({ tracks: next })).finally(() => {
         writing.current--;
         // Should it never come back as it was asked: someone else set them at the same time.
         if (writing.current === 0) giving.current = window.setTimeout(() => setTrying(null), 4000);

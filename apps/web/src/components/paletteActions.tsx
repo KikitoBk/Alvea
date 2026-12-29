@@ -30,7 +30,7 @@ export interface PaletteCalls {
 }
 
 /** What else one would look for a view by. */
-const VIEW_WORDS: Partial<Record<ViewRenderer, string>> = { calendar: 'agenda dates planning', timeline: 'chronologie ligne de temps dates histoire', pages: 'sous-pages arbre documents arborescence', menu: 'repas recettes semaine courses cuisine dîner déjeuner manger', graph: 'relations liens global', gallery: 'jeux films livres couvertures images', dashboard: 'tableau de bord avancement chiffres' };
+const VIEW_WORDS: Partial<Record<ViewRenderer, string>> = { calendar: 'agenda dates planning', timeline: 'chronologie ligne de temps dates histoire', map: 'lieux endroits plan géographie voyage trajet monde', pages: 'sous-pages arbre documents arborescence', menu: 'repas recettes semaine courses cuisine dîner déjeuner manger', graph: 'relations liens global', gallery: 'jeux films livres couvertures images', dashboard: 'tableau de bord avancement chiffres' };
 
 /** The built-in types that have no line of their own below. */
 const OTHERS: string[] = ['event', 'feature', 'bug', 'milestone', 'decision', 'note', 'asset'];

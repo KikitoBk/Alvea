@@ -17,6 +17,7 @@ const FOR: Record<ViewRenderer, string> = {
   list: 'tout, ligne par ligne',
   calendar: 'par date',
   timeline: 'du siècle à la journée',
+  map: 'ce qui a un lieu',
   table: 'lignes et colonnes',
   canvas: 'poser où l’on veut',
   graph: 'ce qui est relié',

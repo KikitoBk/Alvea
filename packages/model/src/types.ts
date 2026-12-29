@@ -47,7 +47,9 @@ export type PropertyKind =
   | 'select'
   | 'multiSelect'
   | 'url'
-  | 'rating';
+  | 'rating'
+  /** Where it is (decision 0060): a name and a point of the map, as one text (`where.ts`). */
+  | 'place';
 
 /** Semantic colour of a select option; the UI maps it to a theme token. */
 export type OptionTone = 'neutral' | 'accent' | 'info' | 'success' | 'warning' | 'danger';
@@ -81,7 +83,7 @@ export interface PropertyDef {
   suffix?: string;
   /** Kept for the app itself: never a column, a filter or a line in the panel. */
   hidden?: boolean;
-  /** The date every type has without asking for it (decision 0029): a column only for those who choose it. */
+  /** The date and the place every type has without asking for them (decisions 0029, 0060): a column only for those who choose them. */
   implied?: boolean;
   /** Removed from its type by someone. The objects keep their values, for when it comes back. */
   archived?: boolean;
@@ -160,7 +162,7 @@ export interface Relation {
 // Views — a projection of the data, never a copy
 // ---------------------------------------------------------------------------
 
-export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery' | 'calendar' | 'timeline' | 'pages' | 'notebook' | 'menu';
+export type ViewRenderer = 'table' | 'list' | 'kanban' | 'canvas' | 'graph' | 'dashboard' | 'gallery' | 'calendar' | 'timeline' | 'map' | 'pages' | 'notebook' | 'menu';
 
 export type FilterOperator =
   | 'eq'
@@ -214,6 +216,8 @@ export interface ViewConfig {
   auto?: boolean;
   /** What the alvéole is for, when one said so (decision 0052, forms.ts). Kept with the way that shows everything. */
   form?: string;
+  /** Map (decision 0060): the points joined in the order of time, and the places of the family trees under them. */
+  map?: { route?: boolean; trees?: boolean };
   /** Frise: its tracks, when they are not all shown one under the other as they come (decision 0056). */
   tracks?: TrackSettings;
 }

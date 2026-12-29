@@ -1,0 +1,180 @@
+/* The map (decision 0060). Its colours are the `--map-…` of styles.css, one set per theme. */
+.map-ground {
+  background: var(--map-sea);
+}
+.map-ground .maplibregl-map {
+  font: inherit;
+  color: inherit;
+  height: 100%;
+  width: 100%;
+}
+.map-ground .maplibregl-canvas {
+  outline-offset: -3px;
+}
+.is-adding .maplibregl-canvas-container {
+  cursor: crosshair;
+}
+/* While one points at a place, those that are there let the touch through. */
+.is-adding .maplibregl-marker {
+  pointer-events: none;
+  opacity: 0.45;
+}
+.map-ground .maplibregl-ctrl-bottom-right {
+  bottom: 14px;
+  right: 14px;
+}
+.map-ground .maplibregl-ctrl-attrib.maplibregl-compact {
+  margin: 0;
+  min-height: 26px;
+  border-radius: 13px;
+  background: var(--menu-bg);
+  color: var(--color-ink-muted);
+  font-size: 11.5px;
+}
+.map-ground .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+.map-ground .maplibregl-ctrl-attrib-button {
+  height: 26px;
+  width: 26px;
+  border-radius: 13px;
+  background-color: transparent;
+  filter: var(--map-info);
+  opacity: 0.6;
+}
+@media (max-width: 767px) {
+  .map-view .maplibregl-ctrl-bottom-right {
+    bottom: auto;
+    top: 116px;
+    right: 10px;
+  }
+}
+
+/* A thing where it is: its picture, or its sign on its own colour. */
+.map-pin,
+.map-old {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  outline: none;
+  -webkit-touch-callout: none;
+}
+.map-face {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--map-pin);
+  color: var(--chip);
+  box-shadow:
+    inset 0 0 0 2px color-mix(in oklab, var(--chip) 75%, transparent),
+    0 0 0 2px var(--map-rim),
+    0 6px 14px -4px var(--map-shade);
+  transition: transform 160ms cubic-bezier(0.2, 0.9, 0.25, 1.2);
+}
+.map-pin.has-picture .map-face {
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+  box-shadow:
+    0 0 0 2px var(--map-frame),
+    0 8px 18px -5px var(--map-shade);
+}
+.map-pin:hover .map-face {
+  transform: scale(1.07);
+}
+.map-pin:focus-visible .map-face,
+.map-old:focus-visible .map-old-dot {
+  outline: 2.5px solid var(--color-ink);
+  outline-offset: 3px;
+}
+.map-pin.is-selected .map-face {
+  transform: scale(1.14);
+  box-shadow:
+    0 0 0 3px var(--map-picked),
+    0 10px 22px -5px var(--map-shade);
+}
+.map-pin.is-now .map-face {
+  box-shadow:
+    0 0 0 3px var(--map-way),
+    0 0 0 8px color-mix(in oklab, var(--map-way) 28%, transparent),
+    0 8px 18px -5px var(--map-shade);
+}
+.map-number {
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.map-count {
+  position: absolute;
+  top: -8px;
+  right: -9px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 12px;
+  background: var(--map-picked);
+  color: var(--map-on-picked);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.map-name {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
+  max-width: 128px;
+  transform: translateX(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--map-label);
+  color: var(--color-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 19px;
+}
+/* Where a family was: beside the rest, and quieter. */
+.map-old-dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--map-label);
+  color: var(--color-ink-muted);
+  border: 1.5px dashed var(--color-type-family_tree);
+  font-size: 12px;
+  font-weight: 700;
+}
+/* What one puts on the map: its tip is the place. */
+.map-drop {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 7px;
+  border-radius: 50% 50% 50% 6px;
+  transform: rotate(-45deg);
+  background: var(--map-way);
+  box-shadow:
+    inset 0 0 0 9px var(--map-way),
+    inset 0 0 0 30px var(--map-label),
+    0 0 0 2px var(--map-rim);
+}
+
+.map-controls {
+  flex-direction: column;
+  align-items: center;
+}
+@media (max-width: 767px) {
+  .map-controls {
+    bottom: 92px;
+  }
+}

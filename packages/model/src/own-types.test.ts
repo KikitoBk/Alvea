@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  archiveProperty, BASE_OBJECT_TYPES, canChangeType, changeKind, COMMON_PROPERTIES, editProperty, extensionId, formatIcon, moveProperty, newProperty, parseIcon, pluralOf, TAGS, typesIn, withOption, withProperty,
+  archiveProperty, BASE_OBJECT_TYPES, canChangeType, changeKind, COMMON_PROPERTIES, editProperty, extensionId, formatIcon, moveProperty, newProperty, parseIcon, PLACE, pluralOf, TAGS, typesIn, withOption, withProperty,
   type ObjectType, type PropertyDef,
 } from './index';
 
@@ -16,14 +16,14 @@ describe('types as an alvéole sees them', () => {
   it('puts its own properties on built-in types, and nobody else’s', () => {
     const a = typesIn(rows, 'a');
     expect(a.map((t) => t.id)).toEqual(['type.task', 'type.milestone', 'perso']);
-    expect(a[0]!.properties.map((d) => d.key)).toEqual(['status', 'priority', 'assignee', 'due', 'tags', 'lieu']);
-    expect(a[0]!.properties.at(-1)!.owner).toBe(extensionId('a', 'type.task'));
+    expect(a[0]!.properties.map((d) => d.key)).toEqual(['status', 'priority', 'assignee', 'due', 'tags', 'lieu', 'place']);
+    expect(a[0]!.properties.at(-2)!.owner).toBe(extensionId('a', 'type.task'));
     expect(a[0]!.properties[0]!.owner).toBeUndefined();
     const b = typesIn(rows, 'b');
     expect(b.map((t) => t.id)).toEqual(['type.task', 'type.milestone']);
-    expect(b[0]!.properties.at(-1)!.key).toBe('budget');
-    // A built-in type nobody touched stays as it is, with the tags everything can have (decision 0053).
-    expect(a[1]).toEqual({ ...milestone, properties: [...milestone.properties, TAGS] });
+    expect(b[0]!.properties.at(-2)!.key).toBe('budget');
+    // A built-in type nobody touched stays as it is, with the tags and the place everything can have (decisions 0053, 0060).
+    expect(a[1]).toEqual({ ...milestone, properties: [...milestone.properties, TAGS, PLACE] });
     const commit = BASE_OBJECT_TYPES.find((t) => t.key === 'commit')!;
     expect(typesIn([commit], 'a')[0]).toBe(commit);
   });
@@ -33,7 +33,7 @@ describe('types as an alvéole sees them', () => {
     const home = typesIn([milestone, extension('a', milestone, [choice('x')]), extension('b', milestone, [choice('y')])], null);
     expect(home).toHaveLength(1);
     expect(home[0]!.properties.filter((d) => d.key === 'priority')).toHaveLength(1);
-    expect(home[0]!.properties.at(-1)!.options!.map((o) => o.value)).toEqual(['x', 'y']);
+    expect(home[0]!.properties.find((d) => d.key === 'priority')!.options!.map((o) => o.value)).toEqual(['x', 'y']);
   });
 
   it('lets a built-in property win over an added one, and sets removed ones apart', () => {

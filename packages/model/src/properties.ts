@@ -1,4 +1,5 @@
 import { formatWhen, parseWhen, writeWhen } from './when';
+import { parseWhere, PLACE_KEY, sayWhere, SPOT_KEY, writeWhere } from './where';
 import type { PropertyDef, PropertyValue, SelectOption } from './types';
 
 /**
@@ -34,6 +35,11 @@ export function coercePropertyValue(def: PropertyDef, raw: unknown): PropertyVal
       return when && writeWhen(when);
     }
 
+    case 'place': {
+      const where = parseWhere(String(raw));
+      return where && writeWhere(where);
+    }
+
     case 'select': {
       const s = String(raw);
       return def.options?.some((o) => o.value === s) ? s : null;
@@ -60,8 +66,9 @@ export function splitList(value: unknown): string[] {
     : [];
 }
 const LISTS = new Set(['labels', 'assignees']);
-/** Several things in one text are read one by one. */
-export const asList = (key: string, value: PropertyValue): PropertyValue => (LISTS.has(key) && typeof value === 'string' ? splitList(value) : value);
+const PLACES = new Set([PLACE_KEY, SPOT_KEY]);
+/** As one looks for it: several things in one text are read one by one, and a place by its name. */
+export const asList = (key: string, value: PropertyValue): PropertyValue => (typeof value !== 'string' ? value : LISTS.has(key) ? splitList(value) : PLACES.has(key) ? sayWhere(value) : value);
 
 export function findOption(def: PropertyDef, value: PropertyValue): SelectOption | undefined {
   if (typeof value !== 'string') return undefined;
@@ -105,6 +112,8 @@ export function formatPropertyValue(def: PropertyDef, value: PropertyValue | und
         .join(', ');
     case 'date':
       return formatWhen(value);
+    case 'place':
+      return sayWhere(value);
     case 'checkbox':
       return value ? 'Oui' : 'Non';
     case 'rating':

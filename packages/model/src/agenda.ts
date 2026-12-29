@@ -8,6 +8,7 @@ import { isMeal } from './meals';
 import { occurrenceNow, occurrences, readIcalTime, readRule, REPEAT_KEY, repeatOf, repeats } from './repeat';
 import type { AlvObject, Id, ObjectType, PropertyDef, PropertyValue, PropertyValues } from './types';
 import { addDays, dayOf, momentOf, parseWhen, spanOf, writeWhen } from './when';
+import { parseWhere, PLACE_KEY, SPOT, SPOT_KEY, writeWhere, type Where } from './where';
 
 // ---------------------------------------------------------------------------
 // What Google answers
@@ -100,9 +101,16 @@ const BROUGHT_KEYS = new Set([...SHOWN.map((d) => d.key), REPEAT_KEY, GOOGLE_LIN
 /** Google has the last word on it. One that Google let go of, and that someone kept, is theirs. */
 export const isFromGoogle = (o: Pick<AlvObject, 'id' | 'properties'>): boolean => o.id.startsWith('google:') && !o.properties[GONE_KEY];
 
-/** Whether someone added something to it: a page, tags, a reminder. Links are for the caller. */
+/** Whether someone added something to it: a page, tags, a reminder. Where its address is says nothing more than Google does. Links are for the caller. */
 export const hasOwn = (o: Pick<AlvObject, 'properties' | 'content'>): boolean =>
-  (Array.isArray(o.content) ? o.content.length > 0 : o.content != null) || Object.entries(o.properties).some(([k, v]) => !BROUGHT_KEYS.has(k) && v != null && v !== '' && !(Array.isArray(v) && v.length === 0));
+  (Array.isArray(o.content) ? o.content.length > 0 : o.content != null) || Object.entries(o.properties).some(([k, v]) => !BROUGHT_KEYS.has(k) && k !== SPOT_KEY && v != null && v !== '' && !(Array.isArray(v) && v.length === 0));
+
+/** What to write for something to be there. Nothing is changed of what comes from Google: its address stays, and one says where that is. */
+export function placedAt(object: Pick<AlvObject, 'id' | 'properties'>, where: Where | null): PropertyValues {
+  if (!isFromGoogle(object)) return { [PLACE_KEY]: where && writeWhere(where) };
+  const said = parseWhere(object.properties[PLACE_KEY]);
+  return { [SPOT_KEY]: where && writeWhere(said ? { name: said.name, at: where.at } : where) };
+}
 
 /** What comes in numbers from an agenda, and has nothing of one's own: it does not go among the rest. */
 export const isAgendaOnly = (o: Pick<AlvObject, 'id' | 'properties' | 'content'>): boolean => isFromGoogle(o) && !hasOwn(o);
@@ -113,7 +121,8 @@ const variants = new WeakMap<ObjectType, ObjectType>();
 /** The type of an object that comes from Google: the same, with what Google brought to be read only. */
 export function typeFromGoogle(type: ObjectType): ObjectType {
   let made = variants.get(type);
-  if (!made) variants.set(type, (made = { ...type, properties: [...SHOWN, ...type.properties.filter((d) => !BROUGHT_KEYS.has(d.key))] }));
+  // Where its address is on the map is said beside it (decision 0060): nothing is changed at Google.
+  if (!made) variants.set(type, (made = { ...type, properties: [...SHOWN.flatMap((d) => (d.key === 'place' ? [d, SPOT] : [d])), ...type.properties.filter((d) => !BROUGHT_KEYS.has(d.key))] }));
   return made;
 }
 

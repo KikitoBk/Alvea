@@ -6,6 +6,7 @@ import { TagCell, TagChip, TagEditor } from './Tags';
 import { Badge } from './ui';
 import { useDraft } from './useDraft';
 import { WhenField } from './WhenField';
+import { WhereField } from './WhereField';
 
 /**
  * One editor per property kind, shared by every view (table cell, context
@@ -59,6 +60,8 @@ export function PropertyEditor({
       );
     case 'date':
       return <WhenField def={def} value={value} properties={onPatch && properties} item={item} startOpen={fresh} onChange={(patch) => (onPatch ? onPatch(patch) : onChange(patch[def.key] ?? null))} />;
+    case 'place':
+      return <WhereField def={def} value={value} properties={properties} spaceId={spaceId ?? null} startOpen={fresh} onChange={onChange} />;
     case 'multiSelect':
       if (!isTags(def)) return <SelectMenu def={def} value={Array.isArray(value) ? value : []} onChange={onChange} onAddChoice={onAddChoice} startOpen={fresh} />;
       return tight ? (

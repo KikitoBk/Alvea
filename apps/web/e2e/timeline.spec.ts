@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enter, look } from './nav';
+import { enter, look, only } from './nav';
 
 test.setTimeout(90_000);
 test.use({ timezoneId: 'Europe/Paris', locale: 'fr-FR', hasTouch: true });
@@ -279,6 +279,20 @@ test('has a track for each alvéole, that one folds, hides and puts in order', a
   await list.getByRole('switch', { name: 'Tout sur une seule ligne de temps' }).click();
   await expect(tracks(page)).toHaveCount(0);
   await expect(item(page, 'Voyage au Japon')).toBeVisible();
+});
+
+test('setting its tracks while one keeps to a kind does not keep to it for good', async ({ page }) => {
+  await start(page, [...SOME, ['task', 'Faire les valises', { due: '2026-12-18' }]]);
+  await put(page, { Voyages: ['Faire les valises'] });
+  await only(page, 'Tâches');
+  await expect.poll(() => names(page)).toEqual(['Alvéa', 'Voyages']);
+  await tracks(page).getByRole('button', { name: 'Voyages', exact: true }).click();
+  await expect(item(page, 'Faire les valises')).toHaveCount(0);
+  const kept = () => page.evaluate(() => (window as unknown as TestDb).alveaTestDb.get<{ query: string }>("SELECT query FROM views WHERE renderer = 'timeline' AND config LIKE '%tracks%'").then((r) => r.query).catch(() => ''));
+  await expect.poll(kept).not.toBe('');
+  expect(await kept()).not.toContain('task');
+  await only(page, 'Tout');
+  await expect(item(page, 'Dentiste')).toBeVisible();
 });
 
 const dateOf = (page: Page, title: string) => page.evaluate((id) => (window as unknown as TestDb).alveaTestDb.get<{ properties: string }>('SELECT properties FROM objects WHERE id = ?', [id]).then((r) => JSON.parse(r.properties) as Record<string, unknown>), `t-${title}`);

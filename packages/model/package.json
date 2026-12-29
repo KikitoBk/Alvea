@@ -11,7 +11,8 @@
     "./glare": "./src/glare.ts",
     "./reading": "./src/reading.ts",
     "./kitchen": "./src/kitchen.ts",
-    "./ink": "./src/ink.ts"
+    "./ink": "./src/ink.ts",
+    "./atlas": "./src/atlas.ts"
   },
   "scripts": {
     "test": "vitest run",

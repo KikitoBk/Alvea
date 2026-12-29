@@ -1966,3 +1966,57 @@ html[data-into] .is-drop {
 @keyframes arrive-out {
   from { opacity: 0; transform: scale(1.14); }
 }
+
+/* The ground of the map (decision 0060): read by map/ground.ts, which only takes hexadecimal. */
+:root {
+  --map-sea: #0f0b08;
+  --map-land: #2a1d12;
+  --map-edge: #8a6844;
+  --map-wood: #2c2a16;
+  --map-town: #35261a;
+  --map-river: #1b140e;
+  --map-path: #40301f;
+  --map-road: #573f28;
+  --map-highway: #7d5427;
+  --map-building: #3b2b1c;
+  --map-sea-name: #8c7867;
+  --map-small-name: #cdb79f;
+  --map-name: #f7ecdf;
+  --map-halo: #1a110a;
+  --map-way: #ffb547;
+  --map-way-under: #0f0b08;
+  --map-pin: #1d140c;
+  --map-rim: rgb(13 9 6 / 0.75);
+  --map-frame: #ffe7c2;
+  --map-shade: rgb(0 0 0 / 0.8);
+  --map-label: rgb(22 15 9 / 0.86);
+  --map-picked: #ffb547;
+  --map-on-picked: #2b1605;
+  --map-info: invert(1) sepia(0.4);
+}
+html[data-theme="miel"] {
+  --map-sea: #ffc65c;
+  --map-land: #fff4de;
+  --map-edge: #b37a33;
+  --map-wood: #f3e8bb;
+  --map-town: #fae5c3;
+  --map-river: #ffc65c;
+  --map-path: #f4dcb4;
+  --map-road: #f0c98c;
+  --map-highway: #eba84a;
+  --map-building: #f3dab1;
+  --map-sea-name: #7d4a10;
+  --map-small-name: #5d3e20;
+  --map-name: #1c0f05;
+  --map-halo: #fff4de;
+  --map-way: #1c0f05;
+  --map-way-under: #fff4de;
+  --map-pin: #fffaf0;
+  --map-rim: rgb(255 255 255 / 0.85);
+  --map-frame: #ffffff;
+  --map-shade: rgb(96 44 0 / 0.55);
+  --map-label: rgb(255 250 240 / 0.92);
+  --map-picked: #1c0f05;
+  --map-on-picked: #ffc94a;
+  --map-info: none;
+}

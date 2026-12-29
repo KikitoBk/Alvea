@@ -42,7 +42,7 @@ export default defineConfig({
         // Notifications (decision 0030).
         importScripts: ['notices-sw.js'],
         // The .woff are those of the notebooks, for their PDF (decision 0051). The .bin is what the scanner knows of pages (decision 0054).
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm,webmanifest}', 'assets/*-latin-{400,700}-*.woff', 'assets/doccornernet*.bin'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2,wasm,webmanifest}', 'assets/*-latin-{400,700}-*.woff', 'assets/doccornernet*.bin'],
         // The encrypted SQLite builds are never used.
         // Penpot (88 MB) has a service worker of its own, that keeps it once opened.
         // PlantUML's emoji (2 MB) are kept the first time a diagram uses one; OpenCV (11 MB) the first time one scans in five photos,
@@ -61,6 +61,18 @@ export default defineConfig({
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/assets/'),
             handler: 'CacheFirst',
             options: { cacheName: 'alvea-extra-assets', expiration: { maxEntries: 60 } },
+          },
+          {
+            // Which drawing of the world is the last one (decision 0060): asked for when there is a network.
+            urlPattern: ({ url }) => url.origin === 'https://tiles.openfreemap.org' && url.pathname === '/planet',
+            handler: 'NetworkFirst',
+            options: { cacheName: 'alvea-map-index', networkTimeoutSeconds: 4, expiration: { maxEntries: 2 }, cacheableResponse: { statuses: [200] } },
+          },
+          {
+            // The parts one has looked at stay, for when there is none.
+            urlPattern: ({ url }) => url.origin === 'https://tiles.openfreemap.org' && url.pathname.startsWith('/planet/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'alvea-map-tiles', expiration: { maxEntries: 1500, maxAgeSeconds: 90 * 24 * 3600, purgeOnQuotaError: true }, cacheableResponse: { statuses: [200] } },
           },
         ],
       },

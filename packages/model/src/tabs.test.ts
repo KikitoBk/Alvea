@@ -42,7 +42,7 @@ describe('the tabs of an alvéole', () => {
     expect(tabs(many(4, 'sheet')).more).toEqual(['Frise', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
     expect(tabs(many(4, 'media_item')).more).toEqual(['Kanban', 'Calendrier', 'Frise', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
     // A task has no date yet: a calendar is where one gives it one.
-    expect(tabs(many(4, 'task')).more).toEqual(['Calendrier', 'Frise', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
+    expect(tabs(many(4, 'task')).more).toEqual(['Calendrier', 'Frise', 'Carte', 'Tableau', 'Canvas', 'Graphe', 'Bilan']);
   });
 
   it('have a calendar as soon as there is a date, but not for films already out', () => {
@@ -50,6 +50,14 @@ describe('the tabs of an alvéole', () => {
     expect(tabs([o('media_item', { release: '2027-03-01' })]).shown).toContain('Calendrier');
     expect(tabs([o('media_item', { release: '2020-03-01' })]).shown).not.toContain('Calendrier');
     expect(tabs([o('event', { date: '2020-03-01' })])).toMatchObject({ shown: ['Liste', 'Calendrier'], opens: 'Calendrier' });
+  });
+
+  it('have a map as soon as something is on it', () => {
+    expect(tabs([o('document', { place: 'Rome geo:41.9,12.5' })]).shown).toEqual(['Documents', 'Liste', 'Carte']);
+    // An address is not on the map yet: that is where one puts it.
+    expect(tabs([o('event', { place: 'Rome' })])).toMatchObject({ shown: ['Liste', 'Calendrier'], more: expect.arrayContaining(['Carte']) as string[] });
+    expect(tabs(many(4, 'media_item')).more).not.toContain('Carte');
+    expect(staysIn('map', holds([o('event')]))).toBe(false);
   });
 
   it('count a page for more than a line, and an agenda for nothing beside one’s own', () => {

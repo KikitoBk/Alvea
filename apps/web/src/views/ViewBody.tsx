@@ -1,4 +1,4 @@
-import type { AlvObject, Id, PropertyValues, Sort, Space, ViewDef } from '@alvea/model';
+import type { AlvObject, Id, PropertyValues, Sort, Space, ViewConfig, ViewDef } from '@alvea/model';
 import { lazy } from 'react';
 import type { TypeIndex } from '../data/hooks';
 import { GraphView } from './graph/GraphView';
@@ -11,6 +11,7 @@ const ListView = lazy(() => import('./ListView').then((m) => ({ default: m.ListV
 const DashboardView = lazy(() => import('./DashboardView').then((m) => ({ default: m.DashboardView })));
 const CalendarView = lazy(() => import('./CalendarView').then((m) => ({ default: m.CalendarView })));
 const TimelineView = lazy(() => import('./timeline/TimelineView').then((m) => ({ default: m.TimelineView })));
+const MapView = lazy(() => import('../map/MapView'));
 const GalleryView = lazy(() => import('./GalleryView').then((m) => ({ default: m.GalleryView })));
 const NotebookView = lazy(() => import('../notebook/NotebookView'));
 const MenuView = lazy(() => import('../menu/MenuView'));
@@ -23,6 +24,7 @@ export function ViewBody({
   onSort,
   onKeep,
   onKind,
+  onConfig,
   ...props
 }: {
   view: ViewDef;
@@ -37,6 +39,8 @@ export function ViewBody({
   /** Shows those behind a number of the summary. */
   onKeep?(field: string, value: string): void;
   onKind?(typeKey: string): void;
+  /** Its settings, set in the view itself. Written on the view as it is kept, never as it is drawn: what one keeps to for a moment would be written with them. */
+  onConfig?(config: Partial<ViewConfig>): Promise<void>;
   onCreate(properties?: PropertyValues, typeKey?: string, placeId?: Id, title?: string, id?: Id): Promise<Id | undefined>;
 }) {
   const { view } = props;
@@ -52,7 +56,9 @@ export function ViewBody({
     case 'calendar':
       return <CalendarView key={view.id} {...props} onCreate={(p, typeKey, title) => void onCreate(p, typeKey, view.query.within, title)} />;
     case 'timeline':
-      return <TimelineView key={view.id} {...props} />;
+      return <TimelineView key={view.id} {...props} onConfig={onConfig} />;
+    case 'map':
+      return <MapView key={view.id} {...props} spaceId={spaceId} onConfig={onConfig} onCreate={(p, typeKey) => onCreate(p, typeKey, view.query.within)} />;
     case 'gallery':
       return <GalleryView key={view.id} {...props} onCreate={() => void onCreate()} />;
     case 'dashboard':

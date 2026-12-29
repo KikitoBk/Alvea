@@ -14,6 +14,7 @@ import { TREE_TYPE } from './trees';
 import type { AlvObject, Id, ObjectType, ViewDef, ViewRenderer } from './types';
 import { isPlainWay, type Kind } from './ways';
 import { lastDay } from './when';
+import { whereIs } from './where';
 
 /** What is in an alvéole, as far as its tabs go. */
 export interface Holds {
@@ -24,6 +25,8 @@ export interface Holds {
   through: boolean;
   /** Something has a date a calendar shows. */
   dated: boolean;
+  /** Something is on the map (decision 0060). */
+  located?: boolean;
   /** How many have a picture. */
   pictures: number;
   /** Of these, files: one keeps photos as covers, and papers as lines. */
@@ -46,6 +49,7 @@ const DRAWN = new Set(['media_item', 'video', 'design', 'model3d']);
 
 export function holdsIn(objects: readonly AlvObject[], kinds: readonly Kind[], typeOf: (o: AlvObject) => ObjectType | undefined, { today, home = false }: { today: string; /** The Home and its doors: there are only alvéoles there. */ home?: boolean }): Holds {
   let dated = false;
+  let located = false;
   let pictures = 0;
   let photos = 0;
   let recipes = false;
@@ -57,13 +61,14 @@ export function holdsIn(objects: readonly AlvObject[], kinds: readonly Kind[], t
       const value = o.properties[d.key];
       return typeof value === 'string' && value !== '' && (d.source !== 'catalog' || (lastDay(value) ?? '') >= today);
     });
+    located ||= Boolean(whereIs(o)?.at);
     const photo = type.key === 'file' && fileKind(o.title, typeof o.properties.mime === 'string' ? o.properties.mime : '') === 'image';
     if (type.key === 'sheet') recipes ||= looksCooked(o);
     if (photo) photos++;
     if (photo || DRAWN.has(type.key) || coverOf(o)) pictures++;
   }
   const trees = objects.some((o) => o.typeId === TREE_TYPE);
-  return { kinds, cells: home || trees || objects.some(isPlace), through: home || trees || objects.some((o) => isPlace(o) && o.typeId === PLACE_TYPE), dated, pictures, photos, ...(recipes ? { recipes } : {}) };
+  return { kinds, cells: home || trees || objects.some(isPlace), through: home || trees || objects.some((o) => isPlace(o) && o.typeId === PLACE_TYPE), dated, pictures, photos, ...(located ? { located } : {}), ...(recipes ? { recipes } : {}) };
 }
 
 /** How one looks at things of a kind, when there is nothing else. */
@@ -99,6 +104,7 @@ function wayOf({ type }: Kind, { kinds, photos }: Holds): ViewRenderer {
 export function fits(renderer: ViewRenderer, holds: Holds): boolean {
   if (renderer === 'list') return true;
   if (renderer === 'calendar' && holds.dated) return true;
+  if (renderer === 'map' && holds.located) return true;
   if (renderer === 'gallery' && holds.pictures > 0) return true;
   if (renderer === 'kanban' && holds.kinds.some((k) => isOwn(k.type) && chooses(k.type))) return true;
   return holds.kinds.some((k) => wayOf(k, holds) === renderer);
@@ -151,11 +157,14 @@ const isKept = (v: ViewDef, holds: Holds, placed?: ReadonlySet<Id>, main?: Main)
 
 /** Any type but these has things to put on it: a calendar to drop them on, columns to choose from. */
 const NOT_DATED = new Set(['sheet', 'file', 'model3d', 'commit', 'person']);
+/** What one is likely to say the place of, and what one made: a map to put them on. */
+const SOMEWHERE = new Set(['event', 'file', 'document', 'note', 'task', 'link']);
 /** Whether to offer a way that has no tab: it would show what is there. One made for something else would only be empty (decision 0052). */
 const offers = (v: ViewDef, holds: Holds): boolean =>
   staysIn(v.renderer, holds) ||
   (v.renderer === 'menu' && Boolean(holds.recipes)) ||
   (v.renderer === 'calendar' && holds.kinds.some((k) => !NOT_DATED.has(k.type.key))) ||
+  (v.renderer === 'map' && holds.kinds.some((k) => SOMEWHERE.has(k.type.key) || isOwn(k.type))) ||
   (v.renderer === 'kanban' && holds.kinds.some((k) => chooses(k.type)));
 
 /**

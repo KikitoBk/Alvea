@@ -9,6 +9,7 @@
 import { baseTypeId, QUIET_TYPE_KEYS, LIST_TYPE } from './base-types';
 import { coercePropertyValue, isEmptyValue } from './properties';
 import { TAGS } from './tags';
+import { PLACE, PLACE_KEY, SPOT } from './where';
 import type { AlvObject, Id, ObjectType, OptionTone, PropertyDef, PropertyKind, PropertyValue, PropertyValues, SelectOption } from './types';
 
 /** The row that holds what an alvéole adds to a built-in type: the same id on every device. */
@@ -30,6 +31,9 @@ export function parseIcon(value: string | null | undefined): { icon: string; col
  * other types get this one without it being written anywhere.
  */
 const DATE: PropertyDef = { key: 'date', label: 'Date', kind: 'date', implied: true };
+/** A place too (decision 0060). Beside a « Lieu » one made oneself, in words, it says what it is for. */
+const ON_MAP: PropertyDef = { ...PLACE, label: SPOT.label };
+const placeAmong = (defs: readonly PropertyDef[]): PropertyDef => (defs.some((d) => !d.archived && d.key !== PLACE_KEY && /^lieux?$/i.test(d.label.trim())) ? ON_MAP : PLACE);
 
 /**
  * The types as an alvéole sees them: the built-in ones with what it adds, and
@@ -49,8 +53,9 @@ export function typesIn(rows: readonly ObjectType[], spaceId: Id | null): Object
       // Tags too (decision 0053), but where GitHub has its own, and where one took them away.
       const every = [t, ...added].flatMap((x) => x.properties);
       const tagged = plain && !every.some((d) => d.key === TAGS.key || d.key === 'labels');
-      const implied = dated ? [DATE] : [];
-      if (added.length === 0 && t.spaceId === null) return tagged || dated ? { ...t, properties: [...t.properties, ...(tagged ? [TAGS] : []), ...implied] } : t;
+      const placed = plain && !every.some((d) => d.key === PLACE_KEY);
+      const implied = [...(dated ? [DATE] : []), ...(placed ? [placeAmong(every)] : [])];
+      if (added.length === 0 && t.spaceId === null) return tagged || implied.length > 0 ? { ...t, properties: [...t.properties, ...(tagged ? [TAGS] : []), ...implied] } : t;
       const properties: PropertyDef[] = [];
       const archived: PropertyDef[] = [];
       for (const source of [t, ...added]) {
@@ -88,7 +93,10 @@ export const KIND_LABELS: Record<PropertyKind, string> = {
   date: 'Date',
   url: 'Lien',
   rating: 'Étoiles',
+  place: 'Lieu',
 };
+/** Those one can make a property of: everything has a place already. */
+export const MADE_KINDS = (Object.keys(KIND_LABELS) as PropertyKind[]).filter((k) => k !== 'place');
 
 /**
  * Properties the built-in types share. Taken as they are, under the same key,
@@ -196,6 +204,8 @@ function convertValue(from: PropertyDef, to: PropertyDef, value: PropertyValue):
     case 'number':
     case 'rating':
       return typeof value === 'boolean' ? Number(value) : coercePropertyValue(to, typeof value === 'number' ? value : (labels[0] ?? '').replace(/\s/g, '').replace(',', '.'));
+    case 'place':
+      return coercePropertyValue(to, labels[0] ?? '');
     case 'url':
       return /^https?:\/\//i.test(labels[0] ?? '') ? labels[0]! : null;
     case 'date': {
@@ -290,7 +300,7 @@ export function cardChoices(object: Pick<AlvObject, 'properties'>, type: ObjectT
   return shown.slice(0, limit);
 }
 
-/** What one looks for first in anything: always there, even empty. */
+/** What one looks for first in anything: always there, even empty. A place is one of them where the type has its own: an event, not a book. */
 const FIRST = new Set(['status', 'priority', 'due', 'date', 'place', 'assignee', 'tags', 'rating', 'labels', 'assignees']);
 /** Brought by something else: with nothing in it, there is nothing one could write. */
 const BROUGHT = new Set(['steam', 'catalog', 'google', 'github']);
@@ -304,7 +314,8 @@ export function foldFields(defs: readonly PropertyDef[], properties: PropertyVal
     // The date everything has says nothing beside a due date.
     return !(empty && ((d.source !== undefined && BROUGHT.has(d.source) && !FIRST.has(d.key)) || (d.implied && d.key === 'date' && dated)));
   });
-  const waits = there.filter((d) => isEmptyValue(properties[d.key]) && !FIRST.has(d.key) && !d.owner);
+  const first = (d: PropertyDef) => FIRST.has(d.key) && !(d.implied && d.key === PLACE_KEY);
+  const waits = there.filter((d) => isEmptyValue(properties[d.key]) && !first(d) && !d.owner);
   // One or two are quicker to read than to open.
   const folded = waits.length > 2 ? waits : [];
   return { shown: there.filter((d) => !folded.includes(d)), folded };

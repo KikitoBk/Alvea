@@ -1,6 +1,7 @@
 /** Calendars other apps read (iCalendar, RFC 5545), reminders included: a phone rings even when Alvéa is closed. Pure. */
 import type { CalendarItem } from './calendar';
 import { remindersOf, reminderTime } from './reminders';
+import { whereIs } from './where';
 import { addDays } from './when';
 
 const escape = (s: string) => s.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
@@ -34,7 +35,9 @@ export function toIcs(items: readonly CalendarItem[], now: Date): string {
     else lines.push(`DTSTART:${moment(i.start)}`, ...(i.end > i.start ? [`DTEND:${moment(i.end)}`] : []));
     const label = i.def.key === 'release' && typeof p.release_label === 'string' ? ` : ${p.release_label}` : '';
     lines.push(`SUMMARY:${escape(`${i.title || i.object.title || i.type?.name || 'Sans titre'}${label}`)}`);
-    if (typeof p.place === 'string') lines.push(`LOCATION:${escape(p.place)}`);
+    const where = whereIs(i.object);
+    if (where?.name) lines.push(`LOCATION:${escape(where.name)}`);
+    if (where?.at) lines.push(`GEO:${where.at.lat};${where.at.lon}`);
     for (const r of remindersOf(p).filter((x) => x.field === i.def.key)) {
       const at = reminderTime(i.value, r);
       if (at) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escape(i.title || i.object.title || 'Rappel')}`, `TRIGGER;VALUE=DATE-TIME:${moment(at)}`, 'END:VALARM');

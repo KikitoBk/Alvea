@@ -17,6 +17,7 @@ export const RENDERER_LABELS: Record<ViewRenderer, string> = {
   gallery: 'Galerie',
   calendar: 'Calendrier',
   timeline: 'Frise',
+  map: 'Carte',
   pages: 'Documents',
   notebook: 'Pages',
   menu: 'Menu',
@@ -62,6 +63,7 @@ export function viewFields(types: readonly ObjectType[]): ViewField[] {
 const OPERATORS: Record<PropertyKind, FilterOperator[]> = {
   text: ['contains', 'eq', 'isEmpty', 'isNotEmpty'],
   url: ['contains', 'isEmpty', 'isNotEmpty'],
+  place: ['contains', 'eq', 'isEmpty', 'isNotEmpty'],
   number: ['eq', 'gt', 'lt', 'isEmpty', 'isNotEmpty'],
   rating: ['eq', 'gt', 'lt', 'isEmpty', 'isNotEmpty'],
   checkbox: ['eq'],

@@ -29,6 +29,7 @@ export * from './own-types';
 export * from './diagrams';
 export * from './png';
 export * from './when';
+export * from './where';
 export * from './repeat';
 export * from './agenda';
 export * from './calendar';

@@ -22,6 +22,7 @@ import { WhereChip } from './WhereChip';
 
 const DrawingPreview = lazy(() => import('./Drawings').then((m) => ({ default: m.DrawingPreview })));
 const MediaPanel = lazy(() => import('./MediaPanel'));
+const PhotoPlace = lazy(() => import('../map/PhotoPlace'));
 const MEDIA = new Set(['media_item', 'video', 'link']);
 
 /**
@@ -173,6 +174,11 @@ export function ObjectContext({ object, types, beside = false, here = false }: {
       {isFromGoogle(object) && <FromGoogle object={object} />}
       {isPlace(object) && !beside && <EnterPlace object={object} />}
       {pageId !== object.id && <FilePreview object={object} />}
+      {type?.key === 'file' && (
+        <Suspense fallback={null}>
+          <PhotoPlace object={object} type={type} />
+        </Suspense>
+      )}
       {type?.key === 'design' && pageId !== object.id && !drawn && <DesignPreview object={object} />}
       {type?.key === 'diagram' && pageId !== object.id && <DiagramPreview object={object} />}
       {type?.key === 'family_tree' && pageId !== object.id && <TreePreview object={object} />}

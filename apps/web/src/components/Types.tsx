@@ -5,6 +5,7 @@ import {
   COMMON_PROPERTIES,
   editProperty,
   KIND_LABELS,
+  MADE_KINDS,
   moveProperty,
   newProperty,
   pluralOf,
@@ -33,7 +34,6 @@ import { useDraft } from './useDraft';
  * what one adds to the built-in ones. Changes apply as they are made.
  */
 
-const KINDS = Object.keys(KIND_LABELS) as PropertyKind[];
 
 const FIELD = 'h-10 w-full min-w-0 rounded-xl bg-field px-3 ring-1 ring-line outline-none ring-inset placeholder:text-ink-faint focus:ring-2 focus:ring-amber';
 const LABEL = 'mb-1.5 block text-[13px] font-semibold text-ink-muted';
@@ -443,7 +443,7 @@ function PropertyRow({
             <label>
               <span className={LABEL}>Sorte</span>
               <select aria-label="Sorte de propriété" className={FIELD} value={def.kind} onChange={(e) => void changeKind(e.target.value as PropertyKind)}>
-                {KINDS.map((k) => (
+                {MADE_KINDS.map((k) => (
                   <option key={k} value={k}>
                     {KIND_LABELS[k]}
                   </option>
@@ -597,7 +597,7 @@ function AddProperty({ type, onAdd, onClose }: { type: ObjectType; onAdd(def: Pr
         </button>
       </div>
       <div role="radiogroup" aria-label="Sorte" className="mb-3 grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-1.5">
-        {KINDS.map((k) => {
+        {MADE_KINDS.map((k) => {
           const Icon = KIND_ICONS[k];
           return (
             <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13.5px] whitespace-nowrap transition-colors ${kind === k ? 'ui-active' : 'text-ink-muted hover:bg-ink/[0.06] hover:text-ink'}`}>

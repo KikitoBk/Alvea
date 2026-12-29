@@ -144,7 +144,7 @@ interface Entry {
 export type SearchCache = Map<Id, Entry>;
 
 /** Properties that say something in words. A file's own (format, size) and dates are for filters. */
-const SAID = new Set(['text', 'url', 'select', 'multiSelect']);
+const SAID = new Set(['text', 'url', 'place', 'select', 'multiSelect']);
 function fieldsOf(o: AlvObject, type: ObjectType | undefined, people: readonly string[]): Entry['fields'] {
   const out = people.map((text) => ({ label: 'Dans l’arbre', text }));
   for (const def of type?.properties ?? []) {

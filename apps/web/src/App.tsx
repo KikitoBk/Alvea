@@ -47,6 +47,7 @@ import { useTreeFromHestia } from './data/trees';
 import { PageView } from './pages/PageView';
 import { InstallDialog, PwaToasts } from './pwa';
 import { useCanvasInk } from './state/ink';
+import { PUT_ON_MAP, useMapUi } from './map/state';
 import { placeKey, settleIn, useUi } from './state/ui';
 import { libraryKind, useCreate } from './views/useCreate';
 import { FilterBar } from './views/FilterBar';
@@ -267,6 +268,8 @@ function Workspace() {
       if (pageId || view?.renderer !== 'canvas') openView(currentSpaceId, way('canvas').id);
       return;
     }
+    // On a map it goes where one touches it.
+    if (view?.renderer === 'map' && !pageId && (PUT_ON_MAP.has(typeKey) || types.byKey.get(typeKey)?.spaceId)) return useMapUi.setState({ adding: typeKey });
     const id = await create({}, typeKey);
     if (!id) return;
     if (typeKey === 'document' || typeKey === 'diagram' || typeKey === 'family_tree') openPage(id);
@@ -275,6 +278,7 @@ function Workspace() {
   };
   const createFromView = async () => {
     if (!view) return adds !== null ? useUi.getState().setAddDialog({ spaceId: target?.id, placeId: inside?.id }) : makes && make(makes.key);
+    if (view.renderer === 'map' && makes) return make(makes.key);
     const id = await create();
     if (id && (makes?.key === 'document' || makes?.key === 'diagram' || makes?.key === 'family_tree')) openPage(id);
   };
@@ -301,7 +305,7 @@ function Workspace() {
   };
 
   const panelOpen = useUi((s) => s.selectedId !== null);
-  const spatial = !pageId && (view?.renderer === 'graph' || view?.renderer === 'canvas' || view?.renderer === 'timeline');
+  const spatial = !pageId && (view?.renderer === 'graph' || view?.renderer === 'canvas' || view?.renderer === 'timeline' || view?.renderer === 'map');
   const addView = async () => {
     openView(currentSpaceId, await createView(db, currentSpaceId, { name: 'Nouvelle vue', renderer: 'table', query: {}, config: inside ? { place: inside.id } : {} }));
     setSettingsOpen(true);
@@ -322,7 +326,7 @@ function Workspace() {
       <Ambient />
       <LiquidLens />
       {/* The open alvéole's name, cast huge behind the work; keyed so it re-enters on change. */}
-      {(comb || pageId || view?.renderer !== 'timeline') && ( // There, the name of the period is in its place.
+      {(comb || pageId || (view?.renderer !== 'timeline' && view?.renderer !== 'map')) && ( // There, the name of the period is in its place, or the map covers it.
         <div key={place} className="space-title" data-behind={comb ? undefined : ''} aria-hidden>
           {here.name}
         </div>
@@ -348,6 +352,7 @@ function Workspace() {
               <FilterBar view={view!} seen={seen!} drawn={drawn!} chosen={chosen} objects={objects} types={types} place={place} spatial={spatial} onSettings={() => setSettingsOpen(true)} />
               <div className="min-h-0 flex-1">
                 <ViewBody {...viewProps} spaceId={target?.id ?? null} onCreate={create} onSort={(sort) => void updateView(db, view!, { query: { ...view!.query, sort } })}
+                    onConfig={(config) => updateView(db, view!, { config: { ...view!.config, ...config } })}
                     onKeep={(field, value) => (useUi.getState().keepTo(place, field, [value]), openList())}
                     onKind={(key) => (useUi.getState().setKind(place, seen!.kinds.find((k) => k.type.key === key && !k.media)?.key ?? null), openList())}
                   />
