@@ -273,6 +273,8 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
 
   /** Let go a moment ago, and where each was before: it stays under the hand until its new place is read, or it would jump back and forth. */
   const letGo = useRef(new Map<Id, { x: number; y: number }>());
+  /** Moved, and moved back before the first was read: nothing new would come, and it would stay where it was let go. */
+  const [settled, settle] = useState(0);
   // Database → nodes. A node being dragged keeps its live position.
   useEffect(() => {
     setNodes((previous) => {
@@ -346,7 +348,7 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       });
       return [...flat, ...drawn];
     });
-  }, [rows, positions, types, spaces, showSpace, setNodes, place, drawings, spaceId, laid, unplaced]);
+  }, [rows, positions, types, spaces, showSpace, setNodes, place, drawings, spaceId, laid, unplaced, settled]);
 
   /** What is drawn on a card goes with it. */
   const followersOf = (id: Id, but: ReadonlySet<Id>) => laid.filter((l) => l.at.on === id && l.box && !but.has(l.id));
@@ -385,7 +387,14 @@ function CanvasBoard({ view, objects, types, spaces, showSpace, onCreate, spaceI
       const from = laid.find((l) => l.id === id)?.at ?? saved.current.get(id);
       if (from) letGo.current.set(id, { x: from.x, y: from.y });
     }
-    void place(moves);
+    const held = new Map(letGo.current);
+    void Promise.resolve(place(moves)).finally(() =>
+      window.setTimeout(() => {
+        const late = [...held].filter(([id, from]) => letGo.current.get(id) === from);
+        for (const [id] of late) letGo.current.delete(id);
+        if (late.length > 0) settle((n) => n + 1);
+      }, READ_MS),
+    );
   };
 
   // A voyage through it (decision 0059).
