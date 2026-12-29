@@ -1,5 +1,5 @@
 import { dayOf, formatWhen, hasPicture, PLACE_KEY, placedAt, QUIET_TYPE_KEYS, TREE_TYPE, whereIs, writeWhere, type AlvObject, type GeoPoint, type Id, type ObjectType, type PropertyValues, type Space, type ViewConfig, type ViewDef, type Where } from '@alvea/model';
-import { boundsOf, flat, gather, knownPlaces, lineOf, NEAREST_ZOOM, placesIn, sayPlaces, shortPlace, spotsOf, timeSteps, unplacedIn, visitsOf, wayOf, withNames, type Group, type Pin, type TreePlace } from '@alvea/model/atlas';
+import { boundsOf, flat, gather, knownPlaces, lineOf, NEAREST_ZOOM, placesIn, sayPlaces, shortPlace, spotsOf, timeSteps, unplacedIn, visitsOf, wayOf, withNames, type Group, type Pin, type TreePlace, type Unplaced } from '@alvea/model/atlas';
 import { Clock, Layers, Maximize, Minus, Pause, Play, Plus, X } from 'lucide-react';
 import type { Map } from 'maplibre-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -287,15 +287,18 @@ export default function MapView({
   const facts = usePhotoFacts(placeless);
   const photos = useMemo(() => spotsOf(placeless.flatMap((object): Thing[] => { const at = facts.get(object.id)?.at; return at ? [{ id: object.id, ...at, weight: 0, object, name: '' }] : []; })), [placeless, facts]);
   const [picking, setPicking] = useState<Omit<Picking, 'onClose'> | null>(null);
-  const write = (what: string, ids: readonly Id[], patch: (o: AlvObject) => PropertyValues) =>
+  /** As they are when one keeps the place: a window can stay open while something changes. */
+  const latestRows = useRef(rows);
+  latestRows.current = rows;
+  const write = (what: string, objects: readonly AlvObject[], patch: (o: AlvObject) => PropertyValues) =>
     void asOne(what, async () => {
-      for (const id of ids) {
-        const o = index.get(id);
-        if (o) await patchObject(db, id, { properties: patch(o) }, types.of(o));
+      for (const given of objects) {
+        const o = latestRows.current.find((r) => r.id === given.id) ?? given;
+        await patchObject(db, o.id, { properties: patch(o) }, types.of(o));
       }
     });
-  const placeAddress = ({ name, ids }: { name: string; ids: Id[] }) =>
-    setPicking({ title: 'Où est-ce ?', where: null, ask: name, named: name, spaceId: index.get(ids[0]!)?.spaceId ?? null, count: ids.length, onKeep: (to) => write(`lieu « ${name} »`, ids, (o) => placedAt(o, to)) });
+  const placeAddress = ({ name, objects }: Unplaced) =>
+    setPicking({ title: 'Où est-ce ?', where: null, ask: name, named: name, spaceId: objects[0]!.spaceId, count: objects.length, onKeep: (to) => write(`lieu « ${name} »`, objects, (o) => placedAt(o, to)) });
   const placePhotos = (spot: Thing[]) => {
     const at: GeoPoint = { lat: spot[0]!.lat, lon: spot[0]!.lon };
     const taken = spot.flatMap((p) => (p.object.properties.date ? [] : (facts.get(p.id)?.taken ?? []))).sort()[0];
@@ -309,7 +312,7 @@ export default function MapView({
       onKeep: (to: Where, dated) => {
         const same = to.at?.lat === at.lat && to.at.lon === at.lon;
         const own = new globalThis.Map(spot.map((p) => [p.id, { lat: p.lat, lon: p.lon }]));
-        write(spot.length > 1 ? `lieu de ${spot.length} photos` : 'lieu d’une photo', spot.map((p) => p.id), (o) => ({ ...placedAt(o, { name: to.name, at: same ? own.get(o.id)! : to.at }), ...(dated && !o.properties.date ? { date: facts.get(o.id)?.taken ?? null } : {}) }));
+        write(spot.length > 1 ? `lieu de ${spot.length} photos` : 'lieu d’une photo', spot.map((p) => p.object), (o) => ({ ...placedAt(o, { name: to.name, at: same ? own.get(o.id)! : to.at }), ...(dated && !o.properties.date ? { date: facts.get(o.id)?.taken ?? null } : {}) }));
       },
     });
   };
@@ -467,11 +470,11 @@ export default function MapView({
                           </Row>
                         ))}
                         {loose.map((l) => {
-                          const o = index.get(l.ids[0]!);
+                          const o = l.objects[0]!;
                           return (
-                            <Row key={l.name} title={l.name} hint={l.ids.length > 1 ? `${l.ids.length} éléments` : (o?.title ?? '')} onClick={() => (close(), placeAddress(l))}>
-                              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-ink/[0.06]" style={{ color: typeColor(o && types.of(o)) }}>
-                                <TypeIcon name={(o && types.of(o)?.icon) ?? 'box'} size={18} />
+                            <Row key={l.name} title={l.name} hint={l.objects.length > 1 ? `${l.objects.length} éléments` : o.title} onClick={() => (close(), placeAddress(l))}>
+                              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-ink/[0.06]" style={{ color: typeColor(types.of(o)) }}>
+                                <TypeIcon name={types.of(o)?.icon ?? 'box'} size={18} />
                               </span>
                             </Row>
                           );

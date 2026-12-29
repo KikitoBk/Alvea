@@ -152,7 +152,7 @@ describe('the places one has', () => {
   });
   it('and the addresses that are not on the map yet, each once', () => {
     const list = unplacedIn([obj('a', { place: 'Salle des fêtes' }), obj('b', { place: 'salle des Fêtes' }), obj('c', { place: 'Gymnase' }), obj('d', { place: 'https://meet.example' }), obj('e', { place: 'Rome geo:1,1' })]);
-    expect(list).toEqual([{ name: 'Salle des fêtes', ids: ['a', 'b'] }, { name: 'Gymnase', ids: ['c'] }]);
+    expect(list.map((l) => [l.name, l.objects.map((o) => o.id)])).toEqual([['Salle des fêtes', ['a', 'b']], ['Gymnase', ['c']]]);
   });
   it('photos of the same spot are placed at once', () => {
     expect(spotsOf([pin('a', PARIS), pin('b', ROME), pin('c', { lat: 48.857, lon: 2.353 })]).map((s) => s.map((p) => p.id))).toEqual([['a', 'c'], ['b']]);

@@ -412,7 +412,7 @@ export function townsIn(text: string): string[] {
 export interface Unplaced {
   /** The address, as it is written. */
   name: string;
-  ids: Id[];
+  objects: AlvObject[];
 }
 /** The addresses nobody put on the map yet, each with all it stands for, those of most things first. */
 export function unplacedIn(objects: readonly AlvObject[]): Unplaced[] {
@@ -422,10 +422,10 @@ export function unplacedIn(objects: readonly AlvObject[]): Unplaced[] {
     if (!name) continue;
     const key = fold(name);
     const known = by.get(key);
-    if (known) known.ids.push(o.id);
-    else by.set(key, { name, ids: [o.id] });
+    if (known) known.objects.push(o);
+    else by.set(key, { name, objects: [o] });
   }
-  return [...by.values()].sort((a, b) => b.ids.length - a.ids.length || a.name.localeCompare(b.name, 'fr'));
+  return [...by.values()].sort((a, b) => b.objects.length - a.objects.length || a.name.localeCompare(b.name, 'fr'));
 }
 
 /** Photos taken around the same spot are placed at once: each keeps its own point. */
